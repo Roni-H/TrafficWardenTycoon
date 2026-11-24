@@ -1,0 +1,7 @@
+* text=auto eol=lf
+
+# Binary Roblox files must never be line-ending converted or text-merged.
+*.rbxm binary
+*.rbxl binary
+*.png binary
+*.jpg binary

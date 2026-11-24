@@ -1,0 +1,60 @@
+# Roadmap & tehtävälista
+
+Merkitse tähän kuka tekee mitä (`@nimi`) ja ruksaa valmiit. Päivittäkää tätä aina kun
+aloitatte tai lopetatte jotain – näin ette tee samaa työtä kahteen kertaan.
+
+Jakoperiaate: **eri palvelut/kontrollerit/kartan osat = ei konflikteja.** Älkää muokatko
+samaa tiedostoa yhtä aikaa.
+
+## Vaihe 0 – Pohja (valmis)
+
+- [x] Rojo-projekti, kansiorakenne, gitignore, CLAUDE.md
+- [x] DataService: lataus/tallennus, autosave, turvallinen virhetilanteissa
+- [x] EconomyService + leaderstats + HUD
+- [x] ViolationService: autot spawnaavat, E-prompt, palkkio, vanheneminen
+- [x] UpgradeService (palvelinpuoli): Sneakers, Better Pen
+- [ ] **Testaa pohja Studiossa** (kumpikin koneellaan) – rojo build + Play, korjaa löydetyt bugit
+
+## Vaihe 1 – Pelattava vertical slice
+
+Tavoite: 5 minuuttia hauskaa pelattavaa yhdellä kartalla.
+
+- [ ] Kartta: Downtown-alue (tiet, rakennukset, parkkipaikat) → `map/Downtown.rbxm`  — @?
+- [ ] Merkitse autopaikat tagilla `ViolationSpot` kartassa (ks. CLAUDE.md)  — @?
+- [ ] Päivityskauppa-UI (client): lista päivityksistä, hinta, osta-nappi → `PurchaseUpgrade`  — @?
+- [ ] Oikeat automallit `assets/`-kansioon, ViolationService käyttää niitä (nyt placeholder-palikat)  — @?
+- [ ] Äänet: sakkolapun ääni, rahan kilahdus, ostoääni
+- [ ] Tutoriaali/ensimmäisen minuutin ohjaus ("Hold E near a car!")
+- [ ] Kävelynopeuden ja palkkioiden balansointi (`Config.luau`)
+
+## Vaihe 2 – Tycoon-osuus
+
+- [ ] Päätös: oma tontti per pelaaja vai yhteinen kaupunki (ks. GAME_DESIGN.md)
+- [ ] PlotService: tontin jako pelaajalle, napit jotka ostavat rakennuksia
+- [ ] Passiivinen tulo: valvontakamerat
+- [ ] Apulaisvalvojat (NPC) jotka sakottavat automaattisesti
+- [ ] Hinausasema / lisäbonukset
+- [ ] Tallennus: ostetut rakennukset DataServiceen (schema + reconcile)
+
+## Vaihe 3 – Eteneminen
+
+- [ ] Uudet kaupunginosat (lukittu rahalla/tasolla)
+- [ ] Ylennys (rebirth) -järjestelmä
+- [ ] Uudet sakkotyypit, VIP-autot, rush hour -tapahtumat
+- [ ] Saavutukset, päivittäinen bonus
+- [ ] Leaderboard (OrderedDataStore) – eniten sakkoja / rahaa
+
+## Vaihe 4 – Viimeistely & julkaisu
+
+- [ ] Session lock / ProfileStore datan turvaksi (ennen julkaisua!)
+- [ ] Mobiili- ja konsoli-UI-testaus
+- [ ] Suorituskyky (MicroProfiler), instanssimäärät
+- [ ] Game passit + developer productit
+- [ ] Ikoni, thumbnailit, kuvaus, ikäluokitus-kysely
+- [ ] Suljettu playtest kavereilla → korjaukset → julkaisu
+
+## Idealoota
+
+(Kirjoittakaa tähän vapaasti mitä tahansa ideoita, Claude voi siivota ne myöhemmin.)
+
+-

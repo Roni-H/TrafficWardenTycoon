@@ -1,0 +1,22 @@
+# Place files are backups. Scripts: src/ is the source of truth. City and models: Team Create.
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+
+# Build output and generated files
+/build/
+sourcemap.json
+
+# Tool-specific
+/Packages/
+/ServerPackages/
+node_modules/
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/

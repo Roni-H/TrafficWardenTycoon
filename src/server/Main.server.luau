@@ -1,0 +1,47 @@
+--!nonstrict
+--[[
+    Server entry point. Only wires services together - game logic lives in Services/.
+
+    To add a system: create Services/MyService.luau (a ModuleScript with init()/start()),
+    require it below and start it here.
+]]
+
+local Players = game:GetService("Players")
+
+local Services = script.Parent.Services
+local CompanyService = require(Services.CompanyService)
+local DataService = require(Services.DataService)
+local SettingsService = require(Services.SettingsService)
+local EconomyService = require(Services.EconomyService)
+local UpgradeService = require(Services.UpgradeService)
+local ViolationService = require(Services.ViolationService)
+
+DataService.init()
+UpgradeService.init()
+ViolationService.start()
+CompanyService.start()
+SettingsService.start()
+
+local function onPlayerAdded(player)
+    local data = DataService.load(player)
+    if not data then
+        return -- player left while loading
+    end
+
+    EconomyService.setup(player, data)
+    CompanyService.setup(player)
+    SettingsService.setup(player)
+
+    local function onCharacterAdded(character)
+        UpgradeService.applyToCharacter(player, character)
+    end
+    player.CharacterAdded:Connect(onCharacterAdded)
+    if player.Character then
+        task.spawn(onCharacterAdded, player.Character)
+    end
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in Players:GetPlayers() do
+    task.spawn(onPlayerAdded, player)
+end

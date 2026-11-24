@@ -1,0 +1,70 @@
+--!nonstrict
+--[[
+    All RemoteEvents / RemoteFunctions live here. The server creates them the first time
+    this module is required; the client waits for them.
+
+    To add a remote: append its name to REMOTE_NAMES, then use
+        Remotes.get("Name"):FireClient(...)      -- server -> client
+        Remotes.get("Name").OnServerEvent        -- client -> server (ALWAYS validate arguments!)
+
+    To add a request/response call: append its name to FUNCTION_NAMES, then use
+        Remotes.getFunction("Name").OnServerInvoke = fn   -- server (ALWAYS validate arguments!)
+        Remotes.getFunction("Name"):InvokeServer(...)     -- client
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local FOLDER_NAME = "Remotes"
+
+local REMOTE_NAMES = {
+    "Notify", -- server -> client: (message: string)
+    "PurchaseUpgrade", -- client -> server: (upgradeId: string)
+    "PhoneOpenCase", -- server -> client: (plate: string) warden pressed "Tarkasta" at a car
+    "CompanyOpen", -- server -> client: () player used the office computer
+}
+
+-- Work phone (see ViolationService). Every call returns plain tables.
+local FUNCTION_NAMES = {
+    "PhoneScan", -- () -> record? : nearest car within Config.Phone.ScanDistance (ANPR)
+    "PhoneLookup", -- (plate: string) -> record?
+    "PhonePhoto", -- (plate: string) -> { ok, photos? , reason? }
+    "PhoneTicket", -- (plate: string, violationId: string) -> { ok, ...ticket | reason }
+    -- Company computer (see CompanyService).
+    "CompanyGet", -- () -> snapshot?
+    "CompanyAction", -- (action: string, args: table) -> { ok, reason?, snapshot? }
+    -- Player settings (see SettingsService / Config.PlayerSettings).
+    "SettingsGet", -- () -> settings table? (nil until the player's data has loaded)
+    "SettingsSet", -- (key: string, value: any) -> boolean
+}
+
+local Remotes = {}
+
+local folder
+if RunService:IsServer() then
+    folder = Instance.new("Folder")
+    folder.Name = FOLDER_NAME
+    for _, name in REMOTE_NAMES do
+        local remote = Instance.new("RemoteEvent")
+        remote.Name = name
+        remote.Parent = folder
+    end
+    for _, name in FUNCTION_NAMES do
+        local remote = Instance.new("RemoteFunction")
+        remote.Name = name
+        remote.Parent = folder
+    end
+    folder.Parent = ReplicatedStorage
+else
+    folder = ReplicatedStorage:WaitForChild(FOLDER_NAME)
+end
+
+function Remotes.get(name: string): RemoteEvent
+    return folder:WaitForChild(name)
+end
+
+function Remotes.getFunction(name: string): RemoteFunction
+    return folder:WaitForChild(name)
+end
+
+return Remotes
