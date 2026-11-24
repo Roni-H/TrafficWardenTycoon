@@ -15,6 +15,16 @@ samaa tiedostoa yhtä aikaa.
 - [x] UpgradeService (palvelinpuoli): Sneakers, Better Pen
 - [ ] **Testaa pohja Studiossa** (kumpikin koneellaan) – rojo build + Play, korjaa löydetyt bugit
 
+## Toteutus SUUNNITELMA.md:n mukaan
+
+- [x] Vaihe 0: projekti, varmuuskopiot, turvallinen Rojo
+- [x] Vaihe 1: yhteinen runko, kello, tallennus v2
+- [ ] Vaihe 2: autot, rikkomukset, alueet (odottaa karttaa)
+- [x] Vaihe 3: tasot, XP, kauppa
+- [x] Vaihe 4: toimisto ja rakennustila (toinen kerros tekemättä)
+- [ ] Vaihe 5: ajettava auto ja vaatteet
+- [ ] Vaihe 6: viimeistely ja tasapaino
+
 ## Vaihe 1 – Pelattava vertical slice
 
 Tavoite: 5 minuuttia hauskaa pelattavaa yhdellä kartalla.

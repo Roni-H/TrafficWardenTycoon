@@ -55,7 +55,7 @@ local function defaultData()
         XP = 0,
         Owned = {}, -- [itemId] = count
         Equipped = {}, -- [slot] = itemId
-        HQ = { Stage = 1, Layout = 1, Style = {}, Items = {} },
+        HQ = { Layout = 1, Style = {}, Items = {}, NextId = 1 },
     }
 end
 

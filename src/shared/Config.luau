@@ -28,7 +28,14 @@ local Config = {
         ActionDistance = 20, -- photos and tickets need the warden this close to the car
         RequiredPhotos = 3, -- evidence photos needed before a ticket can be written
         EmployeeOutput = 1, -- multiplier on employees' tickets per hour
+        EmployeeSlots = 0, -- workstations placed in the office
+        VehicleSlots = 0, -- garage bays placed in the office
         PenaltyFactor = 1, -- multiplier on the warden's own penalties and court fees
+    },
+
+    HQ = {
+        ActionRange = 130, -- how far from the lot's centre building actions work
+        SpawnPosition = Vector3.new(1245, 284.4, -1508.5), -- pavement in front of the lot
     },
 
     Progression = {
@@ -37,7 +44,7 @@ local Config = {
         XpPerLevel = 15,
         LegalCarXp = 5, -- correctly marking a legal car as fine
         EmployeeTicketXp = 4,
-        -- Until the office exists (phase 4) the level alone decides the company's size.
+        -- Most workstations / garage bays the office may have at a level.
         Capacity = {
             Employees = {
                 { Level = 6, Count = 1 },

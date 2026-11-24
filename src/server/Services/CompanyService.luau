@@ -637,9 +637,8 @@ function ACTIONS.hire(player, company, args)
     if locked then
         return false, locked
     end
-    local capacity = Progression.capacity("Employees", levelOf(player))
-    if #company.Employees >= capacity then
-        return false, "Työntekijöitä on jo enimmäismäärä (" .. capacity .. ")"
+    if #company.Employees >= StatService.get(player, "EmployeeSlots") then
+        return false, "Ei vapaata työpistettä - rakenna lisää (Toimisto)"
     end
     if not pay(player, company, level.HireFee, "Purchases", "Rekrytointi: " .. candidate.Name, true) then
         return false, "Rahat eivät riitä (" .. Format.money(level.HireFee) .. ")"
@@ -788,8 +787,8 @@ function ACTIONS.buyVehicle(player, company, args)
     if locked then
         return false, locked
     end
-    if #company.Vehicles >= Progression.capacity("Vehicles", levelOf(player)) then
-        return false, "Ajoneuvoja on jo enimmäismäärä"
+    if #company.Vehicles >= StatService.get(player, "VehicleSlots") then
+        return false, "Ei vapaata tallipaikkaa - rakenna lisää (Toimisto)"
     end
     if not pay(player, company, vehicleType.Cost, "Purchases", "Ajoneuvo: " .. vehicleType.Name, true) then
         return false, "Rahat eivät riitä (" .. Format.money(vehicleType.Cost) .. ")"
@@ -974,6 +973,8 @@ local function snapshot(player)
         Level = data.Level,
         XP = data.XP,
         Upgrades = data.Upgrades,
+        EmployeeSlots = StatService.get(player, "EmployeeSlots"),
+        VehicleSlots = StatService.get(player, "VehicleSlots"),
         Clock = now,
         Name = company.Name,
         LogoIcon = company.LogoIcon,
@@ -1047,6 +1048,36 @@ function CompanyService.setup(player)
     changed(player)
 end
 
+-- For HQService: buying and selling office items goes through the company's books.
+function CompanyService.purchase(player, amount, text): boolean
+    local company = getCompany(player)
+    if not company or not pay(player, company, amount, "Purchases", text, true) then
+        return false
+    end
+    changed(player)
+    return true
+end
+
+function CompanyService.refundPurchase(player, amount, text)
+    local company = getCompany(player)
+    if company and amount > 0 then
+        EconomyService.addMoney(player, amount)
+        company.Ledger.Purchases -= amount
+        addTransaction(company, text, amount)
+        changed(player)
+    end
+end
+
+function CompanyService.employeeCount(player): number
+    local company = getCompany(player)
+    return company and #company.Employees or 0
+end
+
+function CompanyService.vehicleCount(player): number
+    local company = getCompany(player)
+    return company and #company.Vehicles or 0
+end
+
 -- What the client needs to know without opening the computer (see StateService).
 function CompanyService.summary(player)
     local company = getCompany(player)
@@ -1069,6 +1100,7 @@ function CompanyService.start()
     -- Balance and level are part of the snapshot.
     GameEvents.on("MoneyChanged", changed)
     GameEvents.on("ProgressChanged", changed)
+    GameEvents.on("HQChanged", changed)
     GameEvents.on("TicketRejected", function(player, _, kind)
         local company = getCompany(player)
         if company and REJECT_REPUTATION[kind] then

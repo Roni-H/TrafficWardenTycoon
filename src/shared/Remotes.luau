@@ -36,6 +36,7 @@ local FUNCTION_NAMES = {
     -- Company computer (see CompanyService).
     "CompanyGet", -- () -> snapshot?
     "CompanyAction", -- (action: string, args: table) -> { ok, reason?, snapshot? }
+    "HQAction", -- (action: string, args: table) -> { ok, reason?, id? }, see HQService
     -- Player settings (see SettingsService / Config.PlayerSettings).
     "SettingsGet", -- () -> settings table? (nil until the player's data has loaded)
     "SettingsSet", -- (key: string, value: any) -> boolean

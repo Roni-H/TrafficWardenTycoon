@@ -14,6 +14,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local CompanyService = require(script.Parent.CompanyService)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
+local HQService = require(script.Parent.HQService)
 local ShiftService = require(script.Parent.ShiftService)
 local StatService = require(script.Parent.StatService)
 
@@ -34,6 +35,7 @@ local GETTERS = {
     Stats = StatService.getAll,
     Shift = ShiftService.get,
     Company = CompanyService.summary,
+    HQ = HQService.getState,
 }
 
 local TRIGGERS = {
@@ -44,6 +46,7 @@ local TRIGGERS = {
     StatsChanged = { "Stats" },
     ShiftChanged = { "Shift" },
     CompanyChanged = { "Company" },
+    HQChanged = { "HQ" },
 }
 
 local StateService = {}

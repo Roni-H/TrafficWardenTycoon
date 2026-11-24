@@ -39,6 +39,7 @@ local SECTION_ORDER = {
     "Employees",
     "Finance",
     "Shop",
+    "Office",
     "Areas",
     "Vehicles",
     "Support",
@@ -675,6 +676,9 @@ function ComputerController.start()
     closeButton.Activated:Connect(function()
         setOpen(false)
     end)
+    ctx.close = function()
+        setOpen(false)
+    end
     Remotes.get("CompanyOpen").OnClientEvent:Connect(function()
         setOpen(true)
     end)

@@ -5,11 +5,15 @@
 
 local Controllers = script.Parent.Controllers
 
+local BuildController = require(Controllers.BuildController)
+local HQRenderer = require(script.Parent.HQ.HQRenderer)
 local HudController = require(Controllers.HudController)
 local PhoneController = require(Controllers.PhoneController)
 local ComputerController = require(Controllers.ComputerController)
 local MapController = require(Controllers.MapController)
 
+HQRenderer.start()
+BuildController.start()
 PhoneController.start()
 ComputerController.start()
 MapController.start()

@@ -14,7 +14,7 @@ export type PlayerData = {
     XP: number,
     Owned: { [string]: number }, -- itemId -> count
     Equipped: { [string]: string }, -- slot -> itemId
-    HQ: { Stage: number, Layout: number, Style: { [string]: any }, Items: { any } },
+    HQ: { Layout: number, Style: { [string]: number }, Items: { any }, NextId: number },
 }
 
 return {}

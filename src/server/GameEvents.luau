@@ -11,7 +11,7 @@
       CarInspected(player, plate), LegalCarCleared(player, plate)
       EmployeeTickets(player, count), LevelUp(player, level), ProgressChanged(player)
       MoneyChanged(player), TicketsChanged(player), UpgradesChanged(player)
-      StatsChanged(player), CompanyChanged(player), ShiftChanged(player)
+      StatsChanged(player), CompanyChanged(player), ShiftChanged(player), HQChanged(player)
 ]]
 
 local GameEvents = {}

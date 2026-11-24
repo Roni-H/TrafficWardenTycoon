@@ -5,6 +5,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local HQCatalog = require(script.Parent.HQCatalog)
 
 local P = Config.Progression
 local C = Config.Company
@@ -46,6 +47,11 @@ end
 -- Everything that opens exactly at `level`: { text }
 function Progression.unlocksAt(level: number): { string }
     local unlocks = {}
+    for index, stage in HQCatalog.Stages do
+        if stage.UnlockLevel == level and index > 1 then
+            table.insert(unlocks, "Rakennus suurenee: " .. stage.Width .. " x " .. stage.Depth)
+        end
+    end
     for _, id in Config.UpgradeOrder do
         local upgrade = Config.Upgrades[id]
         local tier = (level - upgrade.UnlockLevel) / upgrade.LevelStep
@@ -60,12 +66,12 @@ function Progression.unlocksAt(level: number): { string }
     end
     for _, step in P.Capacity.Employees do
         if step.Level == level then
-            table.insert(unlocks, "Työntekijöitä enintään " .. step.Count)
+            table.insert(unlocks, "Työpisteitä enintään " .. step.Count)
         end
     end
     for _, step in P.Capacity.Vehicles do
         if step.Level == level then
-            table.insert(unlocks, "Yrityksen autoja enintään " .. step.Count)
+            table.insert(unlocks, "Tallipaikkoja enintään " .. step.Count)
         end
     end
     for _, vehicleType in C.VehicleTypes do
@@ -76,6 +82,24 @@ function Progression.unlocksAt(level: number): { string }
     for _, staffLevel in C.Levels do
         if staffLevel.UnlockLevel == level then
             table.insert(unlocks, "Työntekijätaso: " .. staffLevel.Name)
+        end
+    end
+    for _, id in HQCatalog.ItemOrder do
+        local item = HQCatalog.Items[id]
+        if item.UnlockLevel == level and level > 1 then
+            table.insert(unlocks, "Toimistoon: " .. item.Name)
+        end
+    end
+    for _, layout in HQCatalog.Layouts do
+        if layout.UnlockLevel == level and level > 1 then
+            table.insert(unlocks, "Pohja: " .. layout.Name)
+        end
+    end
+    for _, key in HQCatalog.StyleOrder do
+        for _, option in ipairs(HQCatalog.Styles[key]) do
+            if option.UnlockLevel == level and level > 1 then
+                table.insert(unlocks, HQCatalog.Styles[key].Name .. ": " .. option.Name)
+            end
         end
     end
     return unlocks

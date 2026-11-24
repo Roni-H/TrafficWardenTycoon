@@ -70,7 +70,7 @@ function Section.build(page, ctx)
 
     return {
         render = function(s)
-            subtitle.Text = string.format("Enint\u{e4}\u{e4}n %d ty\u{f6}ntekij\u{e4}\u{e4}, nyt %d  \u{b7}  Palkat maksetaan jokaiselta vuorotunnilta", Progression.capacity("Employees", s.Level), #s.Employees)
+            subtitle.Text = string.format("Ty\u{f6}pisteit\u{e4} %d, ty\u{f6}ntekij\u{f6}it\u{e4} %d  \u{b7}  Palkat maksetaan jokaiselta vuorotunnilta", s.EmployeeSlots, #s.Employees)
             Ui.clear(list)
             if #s.Employees == 0 then
                 Ui.text(list, "Ei ty\u{f6}ntekij\u{f6}it\u{e4}. Palkkaa ensimm\u{e4}inen valvoja alta.", 13, {
