@@ -1,7 +1,7 @@
 --!nonstrict
 --[[
     HudController - money / ticket counters (top-left) and message toasts (bottom-centre).
-    Reads the server-owned `leaderstats`; never changes game state itself.
+    Reads ClientState; never changes game state itself.
 ]]
 
 local Players = game:GetService("Players")
@@ -11,6 +11,8 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Format = require(Shared:WaitForChild("Format"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+
+local ClientState = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("ClientState"))
 
 local HudController = {}
 
@@ -86,18 +88,13 @@ function HudController.start()
         end
     end)
 
-    -- Bind counters to the server-owned leaderstats.
-    local leaderstats = player:WaitForChild("leaderstats")
-    local money = leaderstats:WaitForChild("Money")
-    local tickets = leaderstats:WaitForChild("Tickets")
-
-    local function refresh()
-        moneyLabel.Text = Format.money(money.Value)
-        ticketLabel.Text = "Tickets issued: " .. tickets.Value
-    end
-    money:GetPropertyChangedSignal("Value"):Connect(refresh)
-    tickets:GetPropertyChangedSignal("Value"):Connect(refresh)
-    refresh()
+    moneyLabel.Text = "..."
+    ClientState.observe("Money", function(money)
+        moneyLabel.Text = Format.money(money)
+    end)
+    ClientState.observe("TotalTickets", function(tickets)
+        ticketLabel.Text = "Tickets issued: " .. tickets
+    end)
 end
 
 return HudController

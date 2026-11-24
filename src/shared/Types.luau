@@ -10,6 +10,11 @@ export type PlayerData = {
     Money: number,
     TotalTickets: number,
     Upgrades: { [string]: number }, -- upgradeId -> level
+    Level: number,
+    XP: number,
+    Owned: { [string]: number }, -- itemId -> count
+    Equipped: { [string]: string }, -- slot -> itemId
+    HQ: { Stage: number, Layout: number, Style: { [string]: any }, Items: { any } },
 }
 
 return {}

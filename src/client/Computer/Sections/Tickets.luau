@@ -2,6 +2,9 @@
 -- Sakot: every ticket of the company - search by plate, filter by status, open a ticket
 -- to see the evidence photos and payment data, cancel it if needed.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
+
 local Section = { Id = "Tickets", Name = "Sakot", Icon = "\u{1F9FE}" }
 
 local FILTERS = {
@@ -120,7 +123,7 @@ function Section.build(page, ctx)
         Ui.row(info, "Summa", Format.money(ticket.Amount))
         Ui.row(info, "Sijainti", ticket.Location)
         Ui.row(info, "Kirjoittaja", ticket.Issuer)
-        Ui.row(info, "Aika", os.date("%d.%m.%Y %H:%M", ticket.IssuedAt))
+        Ui.row(info, "Aika", GameClock.text(ticket.IssuedAt))
         Ui.row(info, "Maksu", ticket.Evidence.Payment)
         Ui.row(info, "Lupa", ticket.Evidence.Permit)
         Ui.row(info, "Todistekuvat", (ticket.Evidence.Photos or 0) .. " / 3")
@@ -169,7 +172,7 @@ function Section.build(page, ctx)
                     { Text = Format.money(ticket.Amount), Width = 0.09 },
                     { Text = ticket.Issuer, Width = 0.19 },
                     { Text = ticket.Location, Width = 0.23, Color = T.SubText },
-                    { Text = os.date("%d.%m. %H:%M", ticket.IssuedAt), Width = 0.1, Color = T.SubText },
+                    { Text = GameClock.text(ticket.IssuedAt), Width = 0.1, Color = T.SubText },
                     { Text = photos .. "/3", Width = 0.06, Color = if photos >= 3 then T.Green else T.Red },
                     { Width = 0.1, Badge = { Text = status, Tone = tone } },
                 }, function()

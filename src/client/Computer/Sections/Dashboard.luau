@@ -59,7 +59,7 @@ function Section.build(page, ctx)
 
     return {
         render = function(s)
-            subtitleLabel.Text = s.Name .. "  \u{b7}  Pelikello " .. ctx.clockText(s.Clock)
+            subtitleLabel.Text = s.Name
             Anim.countTo(money, s.Balance, Format.money)
             money.TextColor3 = if s.Balance < 0 then T.Red else T.Green
             Anim.countTo(ticketsToday, s.Today.Tickets)

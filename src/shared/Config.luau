@@ -11,13 +11,18 @@ local Config = {
 
     Data = {
         StoreName = "PlayerData_v1",
-        Version = 1,
+        Version = 2,
         LoadRetries = 3,
+        LockTimeoutSeconds = 180, -- keep well above AutosaveSeconds
+        LockRetries = 8,
+        LockRetrySeconds = 5,
         AutosaveSeconds = 60,
     },
 
-    Player = {
-        BaseWalkSpeed = 16,
+    -- Base values of everything StatService combines.
+    Stats = {
+        WalkSpeed = 16,
+        TicketReward = 1, -- multiplier
     },
 
     Economy = {

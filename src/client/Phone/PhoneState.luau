@@ -11,7 +11,11 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameClock = require(Shared:WaitForChild("GameClock"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+
+local ClientState = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("ClientState"))
 
 local MAX_HISTORY = 40
 
@@ -21,8 +25,9 @@ local State = {
     Record = nil,
     LastTicket = nil, -- last accepted ticket (for the printer app)
     History = {}, -- newest first: { Time, Plate, Kind = "check" | "ticket" | "rejected", Text }
+    -- This shift, counted by the server (ShiftService).
     Session = {
-        StartedAt = os.time(),
+        StartedAt = GameClock.unix(),
         Inspections = 0,
         Tickets = 0,
         Rejected = 0,
@@ -37,6 +42,11 @@ local function changed()
     changedEvent:Fire()
 end
 
+ClientState.observe("Shift", function(shift)
+    State.Session = shift
+    changed()
+end)
+
 local function invoke(name, ...)
     local remote = Remotes.getFunction(name)
     local ok, result = pcall(remote.InvokeServer, remote, ...)
@@ -49,7 +59,7 @@ end
 
 local function addHistory(plate, kind, text)
     table.insert(State.History, 1, {
-        Time = os.date("%H:%M"),
+        Time = GameClock.time(GameClock.now()),
         Plate = plate,
         Kind = kind,
         Text = text,
@@ -63,7 +73,6 @@ local function setRecord(record, logIt)
     State.Record = record
     if record and logIt and not inspected[record.Plate] then
         inspected[record.Plate] = true
-        State.Session.Inspections += 1
         addHistory(record.Plate, "check", record.Location .. " \u{b7} " .. record.PaymentText)
     end
     changed()
@@ -131,13 +140,10 @@ function State.ticket(violationId)
     if result.ok then
         record.Ticketed = true
         State.LastTicket = result
-        State.Session.Tickets += 1
-        State.Session.Earned += result.Reward
         addHistory(record.Plate, "ticket", result.ViolationName)
     elseif result.reason ~= "Odota hetki" then
         if result.penalty or string.find(result.reason, "hyl\u{e4}ttiin") then
             record.Rejected = true
-            State.Session.Rejected += 1
             addHistory(record.Plate, "rejected", result.reason)
         end
     end

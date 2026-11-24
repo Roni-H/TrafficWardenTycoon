@@ -21,6 +21,7 @@ local REMOTE_NAMES = {
     "Notify", -- server -> client: (message: string)
     "PurchaseUpgrade", -- client -> server: (upgradeId: string)
     "PhoneOpenCase", -- server -> client: (plate: string) warden pressed "Tarkasta" at a car
+    "StateUpdate", -- server -> client: (patch: { [key]: value }), see StateService
     "CompanyOpen", -- server -> client: () player used the office computer
 }
 
@@ -30,6 +31,7 @@ local FUNCTION_NAMES = {
     "PhoneLookup", -- (plate: string) -> record?
     "PhonePhoto", -- (plate: string) -> { ok, photos? , reason? }
     "PhoneTicket", -- (plate: string, violationId: string) -> { ok, ...ticket | reason }
+    "StateGet", -- () -> full state? (nil until the player's data has loaded)
     -- Company computer (see CompanyService).
     "CompanyGet", -- () -> snapshot?
     "CompanyAction", -- (action: string, args: table) -> { ok, reason?, snapshot? }

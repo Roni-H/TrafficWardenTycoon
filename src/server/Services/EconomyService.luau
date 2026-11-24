@@ -5,6 +5,7 @@
 ]]
 
 local DataService = require(script.Parent.DataService)
+local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local EconomyService = {}
 
@@ -21,7 +22,7 @@ function EconomyService.setup(player, data)
     local leaderstats = Instance.new("Folder")
     leaderstats.Name = "leaderstats"
 
-    local money = Instance.new("IntValue")
+    local money = Instance.new("NumberValue") -- IntValue would overflow at 2^31
     money.Name = "Money"
     money.Value = data.Money
     money.Parent = leaderstats
@@ -47,6 +48,7 @@ function EconomyService.addMoney(player, amount: number): boolean
     end
     data.Money += amount
     setStat(player, "Money", data.Money)
+    GameEvents.fire("MoneyChanged", player)
     return true
 end
 
@@ -59,6 +61,7 @@ function EconomyService.spend(player, amount: number): boolean
     end
     data.Money -= amount
     setStat(player, "Money", data.Money)
+    GameEvents.fire("MoneyChanged", player)
     return true
 end
 
@@ -72,6 +75,7 @@ function EconomyService.charge(player, amount: number): boolean
     end
     data.Money -= amount
     setStat(player, "Money", data.Money)
+    GameEvents.fire("MoneyChanged", player)
     return true
 end
 
@@ -82,7 +86,14 @@ function EconomyService.recordTicket(player, reward: number)
     end
     data.TotalTickets += 1
     setStat(player, "Tickets", data.TotalTickets)
+    GameEvents.fire("TicketsChanged", player)
     EconomyService.addMoney(player, reward)
+end
+
+function EconomyService.start()
+    GameEvents.on("TicketIssued", function(event)
+        EconomyService.recordTicket(event.Player, event.Reward)
+    end)
 end
 
 return EconomyService

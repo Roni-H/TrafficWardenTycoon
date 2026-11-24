@@ -22,6 +22,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
+local GameClock = require(Shared:WaitForChild("GameClock"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Client = script.Parent.Parent
@@ -59,20 +60,10 @@ local WALLPAPERS = {
 }
 
 local DARK_TEXT = Color3.fromRGB(18, 22, 40)
-local FI_DAYS = { "sunnuntai", "maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai" }
-local FI_MONTHS = {
-    "tammikuuta", "helmikuuta", "maaliskuuta", "huhtikuuta", "toukokuuta", "kes\u{e4}kuuta",
-    "hein\u{e4}kuuta", "elokuuta", "syyskuuta", "lokakuuta", "marraskuuta", "joulukuuta",
-}
+local FI_DAYS = { "Maanantai", "Tiistai", "Keskiviikko", "Torstai", "Perjantai", "Lauantai", "Sunnuntai" }
 local TONE_ICONS = { good = "\u{2713}", bad = "!", warn = "!", info = "i", none = "i" }
 
 local PhoneController = {}
-
-local function finnishDate()
-    local now = os.date("*t")
-    local day = FI_DAYS[now.wday]
-    return string.upper(string.sub(day, 1, 1)) .. string.sub(day, 2) .. " " .. now.day .. ". " .. FI_MONTHS[now.month]
-end
 
 function PhoneController.start()
     local player = Players.LocalPlayer
@@ -942,11 +933,11 @@ function PhoneController.start()
     -- Clock.
     task.spawn(function()
         while gui.Parent do
-            local time = os.date("%H:%M")
+            local time = GameClock.time(GameClock.now())
             clockLabel.Text = time
             statusTime.Text = time
-            dateLabel.Text = finnishDate()
-            task.wait(1)
+            dateLabel.Text = FI_DAYS[GameClock.now().Weekday]
+            task.wait(0.25) -- a game minute is half a second
         end
     end)
 end

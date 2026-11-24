@@ -3,25 +3,35 @@
     DataService - loads / saves player data with DataStores.
 
     - Data is only ever modified on the server, through the other services.
+    - Session lock: the saved data carries Lock = { Id, At }. Only the server holding the
+      lock may save, so two servers can never overwrite each other. A lock older than
+      Config.Data.LockTimeoutSeconds (crashed server) may be taken over.
     - If loading fails, the player plays with default data but is NOT saved, so a
       DataStore outage can never overwrite real progress with an empty profile.
-    - In Studio, enable "Enable Studio Access to API Services" (Game Settings > Security)
-      to test saving. Without it, loads fail gracefully and saving is skipped.
-
-    TODO (see docs/ROADMAP.md): session locking (e.g. ProfileStore) before public launch.
+    - Studio uses its own store, so playtests never touch real players' data. Saving in
+      Studio needs "Enable Studio Access to API Services".
 ]]
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
+local D = Config.Data
+local SERVER_ID = HttpService:GenerateGUID(false) -- game.JobId is empty in Studio
+local LOCKED_MESSAGE = "Tietosi ovat vielä auki toisella palvelimella. Odota hetki ja liity uudelleen."
+local RELEASE_RETRIES = 3
+
 local DataService = {}
 
-local store = DataStoreService:GetDataStore(Config.Data.StoreName)
+local store = DataStoreService:GetDataStore(D.StoreName .. (if RunService:IsStudio() then "_Studio" else ""))
 local profiles = {} -- [Player] = PlayerData
-local saveAllowed = {} -- [Player] = true only when the load succeeded
+local saveAllowed = {} -- [Player] = true only while this server holds the lock
+local saving = {} -- [Player] = true during a save
+local releasing = {} -- [userId] = true while the final save runs
 
 local function deepCopy(value)
     if type(value) ~= "table" then
@@ -36,10 +46,16 @@ end
 
 local function defaultData()
     return {
-        Version = Config.Data.Version,
+        Version = D.Version,
         Money = Config.Economy.StartingMoney,
         TotalTickets = 0,
         Upgrades = {},
+        -- v2
+        Level = 1,
+        XP = 0,
+        Owned = {}, -- [itemId] = count
+        Equipped = {}, -- [slot] = itemId
+        HQ = { Stage = 1, Layout = 1, Style = {}, Items = {} },
     }
 end
 
@@ -54,53 +70,117 @@ local function reconcile(target, template)
     end
 end
 
+-- Old saves -> current version. v1 -> v2 only added fields, which reconcile fills in.
+local function migrate(data)
+    reconcile(data, defaultData())
+    data.Version = D.Version
+end
+
 local function storeKey(player)
     return "Player_" .. player.UserId
 end
 
--- Returns the player's data, or nil if they left while it was loading.
-function DataService.load(player)
-    local data
-    local loaded = false
+local function lockedByOther(saved)
+    local lock = type(saved) == "table" and saved.Lock
+    return type(lock) == "table" and lock.Id ~= SERVER_ID and os.time() - (lock.At or 0) < D.LockTimeoutSeconds
+end
 
-    for attempt = 1, Config.Data.LoadRetries do
-        local ok, result = pcall(function()
-            return store:GetAsync(storeKey(player))
+-- Takes the lock and returns the data: "ok", data | "locked" | "error", message
+local function tryLoad(player)
+    local locked = false
+    local ok, result = pcall(function()
+        return (store:UpdateAsync(storeKey(player), function(saved)
+            locked = lockedByOther(saved)
+            if locked then
+                return nil -- cancels the write
+            end
+            local data = if type(saved) == "table" then saved else defaultData()
+            migrate(data)
+            data.Lock = { Id = SERVER_ID, At = os.time() }
+            return data
+        end))
+    end)
+    if not ok then
+        return "error", tostring(result)
+    elseif locked then
+        return "locked", nil
+    end
+    return "ok", result
+end
+
+local function write(player, data, unlock)
+    local lost = false
+    local ok, err = pcall(function()
+        store:UpdateAsync(storeKey(player), function(saved)
+            -- A missing lock also means another server took the data over and released it.
+            local lock = type(saved) == "table" and saved.Lock
+            lost = type(saved) == "table" and not (type(lock) == "table" and lock.Id == SERVER_ID)
+            if lost then
+                return nil
+            end
+            data.Lock = if unlock then nil else { Id = SERVER_ID, At = os.time() }
+            return data
         end)
-        if ok then
-            loaded = true
-            data = result
-            break
+    end)
+    if not ok then
+        warn(string.format("[DataService] Save failed for %s: %s", player.Name, tostring(err)))
+    elseif lost then
+        warn("[DataService] Lost the session lock of " .. player.Name)
+        saveAllowed[player] = nil
+        if player.Parent then
+            player:Kick(LOCKED_MESSAGE)
         end
-        warn(
-            string.format(
-                "[DataService] Load failed for %s (attempt %d): %s",
-                player.Name,
-                attempt,
-                tostring(result)
-            )
-        )
-        task.wait(attempt)
+    end
+    return ok and not lost
+end
+
+-- Returns the player's data, or nil if they left (or were kicked) while it was loading.
+function DataService.load(player)
+    while releasing[player.UserId] do
+        task.wait(0.1)
     end
 
-    if loaded then
-        if type(data) ~= "table" then
-            data = defaultData()
+    local data
+    local errors, lockWaits = 0, 0
+    while true do
+        local status, result = tryLoad(player)
+        if status == "ok" then
+            data = result
+            break
+        elseif status == "locked" then
+            lockWaits += 1
+            if lockWaits > D.LockRetries then
+                player:Kick(LOCKED_MESSAGE)
+                return nil
+            end
+            task.wait(D.LockRetrySeconds)
         else
-            reconcile(data, defaultData())
+            errors += 1
+            warn(string.format("[DataService] Load failed for %s (attempt %d): %s", player.Name, errors, result))
+            -- Retrying can't help when API access is switched off.
+            if string.find(result, "API access is not enabled") or errors >= D.LoadRetries then
+                break
+            end
+            task.wait(errors)
         end
+        if player.Parent == nil then
+            return nil
+        end
+    end
+
+    if player.Parent == nil then
+        if data then
+            write(player, data, true) -- left while loading: give the lock back
+        end
+        return nil
+    end
+    if data then
+        data.Lock = nil
         saveAllowed[player] = true
     else
         warn("[DataService] Using temporary data for " .. player.Name .. " - progress will NOT be saved")
         data = defaultData()
-        saveAllowed[player] = nil
     end
-
-    if player.Parent == nil then
-        saveAllowed[player] = nil
-        return nil
-    end
-
     profiles[player] = data
     return data
 end
@@ -110,23 +190,32 @@ function DataService.get(player)
 end
 
 function DataService.save(player): boolean
-    local data = profiles[player]
-    if not data or not saveAllowed[player] then
+    if not profiles[player] or not saveAllowed[player] or saving[player] or releasing[player.UserId] then
         return false
     end
-    local ok, err = pcall(function()
-        store:SetAsync(storeKey(player), data)
-    end)
-    if not ok then
-        warn(string.format("[DataService] Save failed for %s: %s", player.Name, tostring(err)))
-    end
+    saving[player] = true
+    local ok = write(player, deepCopy(profiles[player]), false)
+    saving[player] = nil
     return ok
 end
 
 function DataService.release(player)
-    DataService.save(player)
+    if not profiles[player] or releasing[player.UserId] then
+        return
+    end
+    releasing[player.UserId] = true
+    while saving[player] do
+        task.wait() -- an older autosave must not land after the final save
+    end
+    for attempt = 1, RELEASE_RETRIES do
+        if not saveAllowed[player] or write(player, deepCopy(profiles[player]), true) then
+            break
+        end
+        task.wait(attempt)
+    end
     profiles[player] = nil
     saveAllowed[player] = nil
+    releasing[player.UserId] = nil
 end
 
 function DataService.init()
@@ -134,7 +223,7 @@ function DataService.init()
 
     task.spawn(function()
         while true do
-            task.wait(Config.Data.AutosaveSeconds)
+            task.wait(D.AutosaveSeconds)
             for _, player in Players:GetPlayers() do
                 task.spawn(DataService.save, player)
             end
@@ -142,15 +231,10 @@ function DataService.init()
     end)
 
     game:BindToClose(function()
-        local pending = 0
-        for _, player in Players:GetPlayers() do
-            pending += 1
-            task.spawn(function()
-                DataService.save(player)
-                pending -= 1
-            end)
+        for player in table.clone(profiles) do
+            task.spawn(DataService.release, player)
         end
-        while pending > 0 do
+        while next(profiles) do
             task.wait()
         end
     end)

@@ -9,18 +9,26 @@
 local Players = game:GetService("Players")
 
 local Services = script.Parent.Services
+local ClockService = require(Services.ClockService)
 local CompanyService = require(Services.CompanyService)
 local DataService = require(Services.DataService)
 local SettingsService = require(Services.SettingsService)
 local EconomyService = require(Services.EconomyService)
+local ShiftService = require(Services.ShiftService)
+local StateService = require(Services.StateService)
 local UpgradeService = require(Services.UpgradeService)
 local ViolationService = require(Services.ViolationService)
 
+-- Order matters for GameEvents: money is paid before the company books the ticket.
 DataService.init()
+ClockService.start()
+EconomyService.start()
 UpgradeService.init()
 ViolationService.start()
 CompanyService.start()
 SettingsService.start()
+ShiftService.start()
+StateService.start()
 
 local function onPlayerAdded(player)
     local data = DataService.load(player)
@@ -31,6 +39,8 @@ local function onPlayerAdded(player)
     EconomyService.setup(player, data)
     CompanyService.setup(player)
     SettingsService.setup(player)
+    ShiftService.setup(player)
+    StateService.setup(player)
 
     local function onCharacterAdded(character)
         UpgradeService.applyToCharacter(player, character)

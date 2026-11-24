@@ -8,7 +8,7 @@
 
     Sections are ModuleScripts in Client/Computer/Sections, listed in SECTION_ORDER:
         { Id, Name, Icon, build(page, ctx) -> { render(snapshot) } }
-    The shell polls CompanyGet while open and calls render() on the visible section
+    The shell fetches CompanyGet when ClientState says the company changed and calls render() on the visible section
     whenever the snapshot changes. ctx.action(name, args) runs a CompanyAction.
 ]]
 
@@ -21,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
+local GameClock = require(Shared:WaitForChild("GameClock"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local ComputerFolder = script.Parent.Parent:WaitForChild("Computer")
@@ -28,6 +29,7 @@ local Ui = require(ComputerFolder:WaitForChild("ComputerUi"))
 local SectionsFolder = ComputerFolder:WaitForChild("Sections")
 local Util = script.Parent.Parent:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
+local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 
 local C = Config.Company
@@ -45,8 +47,8 @@ local SECTION_ORDER = {
 local WINDOW_SIZE = Vector2.new(1040, 640)
 local SIDEBAR_WIDTH = 210
 local TITLE_HEIGHT = 48
-local REFRESH_SECONDS = 2
-local MONITOR_REFRESH_SECONDS = 10
+local REFRESH_SECONDS = 0.5 -- how often an open computer checks for changes
+local MONITOR_REFRESH_SECONDS = 5
 
 local ComputerController = {}
 
@@ -319,7 +321,6 @@ function ComputerController.start()
                 snapshot.Today.Tickets,
                 open
             )
-            refs.Clock.Text = clockText(snapshot.Clock)
         end
     end
 
@@ -331,7 +332,6 @@ function ComputerController.start()
         logo.BackgroundColor3 = C.LogoColors[snapshot.LogoColor] or C.LogoColors[1]
         logoIcon.Text = C.LogoIcons[snapshot.LogoIcon] or C.LogoIcons[1]
         titleLabel.Text = string.upper(snapshot.Name) .. "  \u{2013}  MANAGEMENT SYSTEM"
-        clockLabel.Text = clockText(snapshot.Clock)
         balanceLabel.Text = Format.money(snapshot.Balance)
         balanceLabel.TextColor3 = if snapshot.Balance < 0 then T.Red else T.Green
         reputationLabel.Text = string.format("Maine %d / 100", snapshot.Reputation)
@@ -350,10 +350,18 @@ function ComputerController.start()
         end
     end
 
+    local stale = true -- the server has a newer company than `snapshot`
+    ClientState.observe("Company", function()
+        stale = true
+    end)
+
     local function fetch()
+        stale = false
         local ok, result = pcall(getRemote.InvokeServer, getRemote)
         if ok and result then
             applySnapshot(result)
+        else
+            stale = true
         end
         return ok and result
     end
@@ -656,7 +664,9 @@ function ComputerController.start()
                     setOpen(false)
                     break
                 end
-                fetch()
+                if stale then
+                    fetch()
+                end
             end
         end)
     end
@@ -743,11 +753,23 @@ function ComputerController.start()
     end
     CollectionService:GetInstanceAddedSignal(C.ComputerTag):Connect(addMonitor)
 
+    -- Clocks tick locally from the shared game clock.
+    task.spawn(function()
+        while gui.Parent do
+            local text = GameClock.text()
+            clockLabel.Text = text
+            for _, refs in monitorGuis do
+                refs.Clock.Text = text
+            end
+            task.wait(0.25)
+        end
+    end)
+
     -- Keep the world monitor fresh even while the computer UI is closed.
     task.spawn(function()
         task.wait(3)
         while gui.Parent do
-            if not isOpen and next(monitorGuis) then
+            if stale and not isOpen and next(monitorGuis) then
                 fetch()
             end
             task.wait(MONITOR_REFRESH_SECONDS)

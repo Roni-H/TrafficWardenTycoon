@@ -9,6 +9,9 @@ local App = {
     Title = "TULOSTIN",
 }
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
+
 local PRINT_SECONDS = 1.6
 
 function App.build(page, ctx)
@@ -99,7 +102,7 @@ function App.build(page, ctx)
             return
         end
         numberLine.Text = "Nro:       " .. ticket.TicketNo
-        timeLine.Text = "Aika:      " .. os.date("%d.%m.%Y %H:%M", ticket.IssuedAt)
+        timeLine.Text = "Aika:      " .. GameClock.text(ticket.IssuedAt)
         plateLine.Text = "Rekisteri: " .. ticket.Plate
         reasonLine.Text = "Peruste:   " .. ticket.ViolationName
         placeLine.Text = "Paikka:    " .. ticket.Location

@@ -33,9 +33,9 @@ local Config = require(Shared.Config)
 local Format = require(Shared.Format)
 local Remotes = require(Shared.Remotes)
 
-local CompanyService = require(script.Parent.CompanyService)
 local EconomyService = require(script.Parent.EconomyService)
-local UpgradeService = require(script.Parent.UpgradeService)
+local GameEvents = require(script.Parent.Parent.GameEvents)
+local StatService = require(script.Parent.StatService)
 
 local ViolationService = {}
 
@@ -393,7 +393,11 @@ local function onScan(player)
             end
         end
     end
-    return best and recordFor(player, best) or nil
+    if not best then
+        return nil
+    end
+    GameEvents.fire("CarInspected", player, best.Plate)
+    return recordFor(player, best)
 end
 
 local function onLookup(player, plateArg)
@@ -401,7 +405,11 @@ local function onLookup(player, plateArg)
         return nil
     end
     local case = getCase(plateArg)
-    return case and recordFor(player, case) or nil
+    if not case then
+        return nil
+    end
+    GameEvents.fire("CarInspected", player, case.Plate)
+    return recordFor(player, case)
 end
 
 local function onPhoto(player, plateArg)
@@ -455,6 +463,7 @@ local function onTicket(player, plateArg, violationId)
     if not violation then
         -- Legally parked: the owner complains and wins.
         case.Failed[player.UserId] = true
+        GameEvents.fire("TicketRejected", player, case.Plate)
         local penalty = math.min(Config.Violations.ComplaintPenalty, EconomyService.getMoney(player))
         if penalty > 0 then
             EconomyService.spend(player, penalty)
@@ -468,6 +477,7 @@ local function onTicket(player, plateArg, violationId)
     end
     if violation.Id ~= violationId then
         case.Failed[player.UserId] = true
+        GameEvents.fire("TicketRejected", player, case.Plate)
         return { ok = false, reason = "V\u{e4}\u{e4}r\u{e4} rikkomusperuste - sakko hyl\u{e4}ttiin" }
     end
 
@@ -475,25 +485,30 @@ local function onTicket(player, plateArg, violationId)
     case.Prompt.Enabled = false
     case.Car:SetAttribute("Ticketed", true)
 
-    local reward = math.floor(violation.Reward * UpgradeService.getRewardMultiplier(player) + 0.5)
-    EconomyService.recordTicket(player, reward)
+    local reward = math.floor(violation.Reward * StatService.get(player, "TicketReward") + 0.5)
     notify:FireClient(player, string.format("%s  +%s", violation.PhoneName, Format.money(reward)))
 
     addTicketSlip(case.Car, case.Body)
     Debris:AddItem(case.Car, 3)
 
-    -- Book it in the player's company (Sakot / Talous on the office computer); the
-    -- company numbers its tickets so they stay unique across servers and sessions.
-    ticketCounter += 1
-    local ticketNo = CompanyService.recordPlayerTicket(player, {
+    -- Economy pays, the company books it (and numbers the slip), the shift counts it.
+    local event = {
+        Player = player,
         Plate = case.Plate,
-        ViolationName = violation.PhoneName,
-        Location = case.Record.Location,
+        Violation = violation,
         Reward = reward,
         Photos = photos,
+        Location = case.Record.Location,
         Payment = case.Record.PaymentText,
         Permit = case.Record.PermitText,
-    }) or string.format("PV-%s-%05d", os.date("!%y"), ticketCounter)
+        TicketNo = nil,
+    }
+    GameEvents.fire("TicketIssued", event)
+    local ticketNo = event.TicketNo
+    if not ticketNo then
+        ticketCounter += 1
+        ticketNo = string.format("PV-%05d", ticketCounter)
+    end
     return {
         ok = true,
         TicketNo = ticketNo,

@@ -13,4 +13,4 @@ local MapController = require(Controllers.MapController)
 PhoneController.start()
 ComputerController.start()
 MapController.start()
-HudController.start() -- waits for leaderstats, so it starts last
+HudController.start()

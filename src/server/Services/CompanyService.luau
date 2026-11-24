@@ -26,10 +26,12 @@ local TextService = game:GetService("TextService")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Format = require(Shared.Format)
+local GameClock = require(Shared.GameClock)
 local Remotes = require(Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local C = Config.Company
 local HOUR_SECONDS = C.DayLengthMinutes * 60 / 24 -- one tick = one company hour
@@ -122,6 +124,7 @@ end
 
 local function changed(player)
     versions[player] = (versions[player] or 0) + 1
+    GameEvents.fire("CompanyChanged", player)
 end
 
 local function newId(company)
@@ -149,19 +152,7 @@ local function trim(list, max, keep)
     end
 end
 
--- Company clock: one company day lasts DayLengthMinutes of real time.
-local function clock()
-    local dayLength = C.DayLengthMinutes * 60
-    local now = os.time()
-    local day = now // dayLength
-    local hours = (now % dayLength) / dayLength * 24
-    return {
-        Day = day,
-        Weekday = day % 7 + 1, -- 1 = Ma ... 7 = Su
-        Hour = math.floor(hours),
-        Minute = math.floor((hours % 1) * 60),
-    }
-end
+local clock = GameClock.now
 
 local function isOnShift(employee, now)
     if employee.DaysOff[now.Weekday] then
@@ -183,12 +174,11 @@ local function changeReputation(company, delta)
 end
 
 local function addTransaction(company, text, amount)
-    local now = clock()
     table.insert(company.Transactions, 1, {
         Text = text,
         Amount = amount,
         At = os.time(),
-        Clock = string.format("%s %02d:%02d", C.Weekdays[now.Weekday], now.Hour, now.Minute),
+        Clock = GameClock.text(),
     })
     trim(company.Transactions, C.MaxTransactions)
 end
@@ -305,10 +295,9 @@ local function message(player, company, settingKey, text)
     end
 end
 
--- Called by ViolationService when the player writes a ticket with the work phone.
--- The reward has already been paid there; this only books it for the company.
+-- Books a ticket the player wrote with the work phone (EconomyService pays it).
 -- Returns the company ticket number (printed on the slip).
-function CompanyService.recordPlayerTicket(player, info)
+local function recordPlayerTicket(player, info)
     local company = getCompany(player)
     if not company then
         return nil
@@ -319,7 +308,7 @@ function CompanyService.recordPlayerTicket(player, info)
         Id = number,
         Plate = info.Plate,
         Amount = info.Reward,
-        ViolationName = info.ViolationName,
+        ViolationName = info.Violation.PhoneName,
         Location = info.Location,
         AreaId = "CityCenter",
         Issuer = player.DisplayName .. " (sinä)",
@@ -1000,13 +989,36 @@ function CompanyService.setup(player)
     else
         reconcile(data.Company, defaultCompany())
     end
+    if data.Company.Today.Day == -1 then
+        data.Company.Today.Day = clock().Day -- or the first tick would wipe today's tickets
+    end
     if #data.Company.Candidates == 0 then
         refreshCandidates(data.Company)
     end
     changed(player)
 end
 
+-- What the client needs to know without opening the computer (see StateService).
+function CompanyService.summary(player)
+    local company = getCompany(player)
+    if not company then
+        return nil
+    end
+    local open = 0
+    for _, complaint in company.Complaints do
+        if complaint.Status == "Open" then
+            open += 1
+        end
+    end
+    return { Version = versions[player] or 0, Name = company.Name, OpenComplaints = open }
+end
+
 function CompanyService.start()
+    GameEvents.on("TicketIssued", function(event)
+        event.TicketNo = recordPlayerTicket(event.Player, event)
+    end)
+    GameEvents.on("MoneyChanged", changed) -- the balance is part of the snapshot
+
     for _, part in CollectionService:GetTagged(C.ComputerTag) do
         setupComputer(part)
     end

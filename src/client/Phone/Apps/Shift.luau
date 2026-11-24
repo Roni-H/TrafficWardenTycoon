@@ -1,7 +1,10 @@
 --!nonstrict
 -- Vuoro: today's shift - inspections, tickets, earnings and the daily goal.
 
-local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
+local ClientState = require(script.Parent.Parent.Parent:WaitForChild("Util"):WaitForChild("ClientState"))
 
 local App = {
     Id = "Shift",
@@ -61,8 +64,8 @@ function App.build(page, ctx)
 
     local function refresh()
         local session = State.Session
-        startedValue.Text = "klo " .. os.date("%H:%M", session.StartedAt)
-        local minutes = math.floor((os.time() - session.StartedAt) / 60)
+        startedValue.Text = "klo " .. GameClock.text(session.StartedAt)
+        local minutes = math.floor(math.max(GameClock.unix() - session.StartedAt, 0) / 60)
         durationValue.Text = string.format("%d h %02d min", minutes // 60, minutes % 60)
         inspectionsValue.Text = tostring(session.Inspections)
         ticketsValue.Text = tostring(session.Tickets)
@@ -75,14 +78,13 @@ function App.build(page, ctx)
         local attempts = session.Tickets + session.Rejected
         accuracyValue.Text = if attempts == 0 then "-" else string.format("%d %%", math.floor(session.Tickets / attempts * 100 + 0.5))
 
-        local leaderstats = Players.LocalPlayer:FindFirstChild("leaderstats")
-        local money = leaderstats and leaderstats:FindFirstChild("Money")
-        local tickets = leaderstats and leaderstats:FindFirstChild("Tickets")
-        moneyValue.Text = if money then Format.money(money.Value) else "-"
-        totalTicketsValue.Text = if tickets then tostring(tickets.Value) else "-"
+        local money, tickets = ClientState.get("Money"), ClientState.get("TotalTickets")
+        moneyValue.Text = if money then Format.money(money) else "-"
+        totalTicketsValue.Text = if tickets then tostring(tickets) else "-"
     end
 
     State.Changed:Connect(refresh)
+    ClientState.observe("Money", refresh)
     refresh()
 
     local loopId = 0

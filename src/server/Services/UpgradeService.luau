@@ -15,6 +15,8 @@ local Upgrades = require(Shared.Upgrades)
 
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local GameEvents = require(script.Parent.Parent.GameEvents)
+local StatService = require(script.Parent.StatService)
 
 local UpgradeService = {}
 
@@ -23,16 +25,10 @@ function UpgradeService.getLevel(player, upgradeId: string): number
     return data and data.Upgrades[upgradeId] or 0
 end
 
--- 1.0 at level 0, +PerLevel for every BetterPen level.
-function UpgradeService.getRewardMultiplier(player): number
-    return 1 + Config.Upgrades.BetterPen.PerLevel * UpgradeService.getLevel(player, "BetterPen")
-end
-
 function UpgradeService.applyToCharacter(player, character)
     local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 10)
     if humanoid then
-        humanoid.WalkSpeed = Config.Player.BaseWalkSpeed
-            + Config.Upgrades.Sneakers.PerLevel * UpgradeService.getLevel(player, "Sneakers")
+        humanoid.WalkSpeed = StatService.get(player, "WalkSpeed")
     end
 end
 
@@ -57,13 +53,24 @@ function UpgradeService.purchase(player, upgradeId): (boolean, string)
     end
 
     data.Upgrades[upgradeId] = level + 1
-    if upgradeId == "Sneakers" and player.Character then
-        UpgradeService.applyToCharacter(player, player.Character)
-    end
+    GameEvents.fire("UpgradesChanged", player)
+    StatService.refresh(player)
     return true, string.format("%s upgraded to level %d", definition.DisplayName, level + 1)
 end
 
 function UpgradeService.init()
+    StatService.addProvider(function(player)
+        local upgrades = Config.Upgrades
+        return {
+            WalkSpeed = { Add = upgrades.Sneakers.PerLevel * UpgradeService.getLevel(player, "Sneakers") },
+            TicketReward = { Bonus = upgrades.BetterPen.PerLevel * UpgradeService.getLevel(player, "BetterPen") },
+        }
+    end)
+    GameEvents.on("StatsChanged", function(player)
+        if player.Character then
+            task.spawn(UpgradeService.applyToCharacter, player, player.Character)
+        end
+    end)
     local notify = Remotes.get("Notify")
     Remotes.get("PurchaseUpgrade").OnServerEvent:Connect(function(player, upgradeId)
         if typeof(upgradeId) ~= "string" then

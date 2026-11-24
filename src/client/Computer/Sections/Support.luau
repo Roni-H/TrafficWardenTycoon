@@ -3,6 +3,9 @@
 -- evidence, then cancel the ticket (approve) or keep it (reject). Wrong calls cost
 -- reputation - and a wrongly kept ticket is later overturned in court.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
+
 local Section = { Id = "Support", Name = "Asiakaspalvelu", Icon = "\u{1F4E8}" }
 
 function Section.build(page, ctx)
@@ -40,7 +43,7 @@ function Section.build(page, ctx)
         end
         local ticket = complaint.Ticket
         local open = complaint.Status == "Open"
-        Ui.header(right, "Valitus: " .. ticket.Plate, complaint.Customer .. "  \u{b7}  " .. os.date("%d.%m. %H:%M", complaint.CreatedAt), 1)
+        Ui.header(right, "Valitus: " .. ticket.Plate, complaint.Customer .. "  \u{b7}  " .. GameClock.text(complaint.CreatedAt), 1)
 
         local quote = Ui.card(right, { LayoutOrder = 2, BackgroundColor3 = T.BlueBg })
         Ui.text(quote, "\u{201C}" .. complaint.Message .. "\u{201D}", 14, {
