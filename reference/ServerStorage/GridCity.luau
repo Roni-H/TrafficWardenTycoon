@@ -156,4 +156,103 @@ function GC.intersection(parent, i, j, lights)
   m.Parent = parent
   return m
 end
+function GC.styleFor(pk)
+  if pk > 0.7 then
+    return {name="Financial", style=function() if G.chance(0.72) then return G.STYLES.tower() end return G.STYLES.mid() end,
+      fmin=14, fmax=34, lotMin=34, lotMax=52, depthMin=32, depthMax=46, depthJitter=6, gapMin=3, gapMax=9, cornerBoost=6, lampEvery=40, adChance=0.45, setbackChance=0.35,
+      court=function() return G.chance(0.5) and "parking" or "park" end}
+  elseif pk > 0.45 then
+    return {name="Downtown", style=function() if G.chance(0.45) then return G.STYLES.tower() end return G.STYLES.mid() end,
+      fmin=8, fmax=22, lotMin=28, lotMax=46, depthMin=30, depthMax=44, depthJitter=6, gapMin=1, gapMax=5, cornerBoost=5, lampEvery=40, adChance=0.55,
+      court=function() return G.chance(0.5) and "parking" or "park" end}
+  elseif pk > 0.25 then
+    return {name="Midtown", style=function() if G.chance(0.22) then return G.STYLES.tower() end return G.STYLES.mid() end,
+      fmin=5, fmax=14, lotMin=24, lotMax=40, depthMin=26, depthMax=40, depthJitter=6, gapMin=1, gapMax=4, cornerBoost=4, lampEvery=40, adChance=0.4,
+      court=function() return G.chance(0.6) and "parking" or "park" end}
+  elseif pk > 0.12 then
+    return {name="OldTownMid", style=function() if G.chance(0.55) then return G.STYLES.mid() end return G.STYLES.lowrise() end,
+      fmin=3, fmax=9, lotMin=20, lotMax=36, depthMin=24, depthMax=36, depthJitter=6, gapMin=0, gapMax=3, cornerBoost=3, lampEvery=40, adChance=0.25,
+      court=function() return G.chance(0.5) and "parking" or "park" end}
+  end
+  return {name="OldTown", style=G.STYLES.lowrise, fmin=2, fmax=5, lotMin=16, lotMax=30, depthMin=20, depthMax=32, depthJitter=6, gapMin=0, gapMax=2, cornerBoost=2, lampEvery=40, adChance=0.12,
+    court=function() return G.chance(0.45) and "parking" or "park" end}
+end
+-- extra street furniture on a block's sidewalk ring
+GC.FURN = {"Kiosk","Mailbox","Newspaper","PlanterRound","Bench","Trashbin","phone","adcolumn","bikerack","foodtruck","Mailbox","Newspaper","Kiosk"}
+function GC.phone(parent, x, z, rot)
+  local cf = CFrame.new(x, G.Y0, z)*CFrame.Angles(0, rot, 0)
+  G.part(parent, Vector3.new(3, 7.5, 3), cf*CFrame.new(0, 3.75, 0), C(200,40,40), SP)
+  G.part(parent, Vector3.new(2.4, 4.6, 0.2), cf*CFrame.new(0, 4, -1.55), C(170,210,230), Enum.Material.Glass, {nc=true, tr=0.3})
+  G.part(parent, Vector3.new(3.2, 0.6, 3.2), cf*CFrame.new(0, 7.8, 0), C(160,30,30), SP, {nc=true})
+end
+function GC.adcolumn(parent, x, z)
+  G.cyl(parent, Vector3.new(x, G.Y0+4.5, z), 9, 3.4, C(40,90,60), SP)
+  G.cyl(parent, Vector3.new(x, G.Y0+5, z), 6, 3.6, G.pick({C(250,200,60),C(230,80,80),C(80,160,230),C(240,240,240)}), SP, {nc=true})
+  G.cyl(parent, Vector3.new(x, G.Y0+9.3, z), 0.6, 4, C(40,90,60), SP, {nc=true})
+end
+function GC.bikerack(parent, x, z, rot)
+  local cf = CFrame.new(x, G.Y0, z)*CFrame.Angles(0, rot, 0)
+  for k=-2,2 do G.part(parent, Vector3.new(0.25, 2.4, 1.8), cf*CFrame.new(k*1.2, 1.2, 0), C(150,155,160), Enum.Material.Metal, {nc=true}) end
+end
+function GC.foodtruck(parent, x, z, rot)
+  local cf = CFrame.new(x, G.Y0, z)*CFrame.Angles(0, rot, 0)
+  local col = G.pick({C(250,190,40),C(240,90,80),C(90,180,220),C(130,200,110)})
+  G.part(parent, Vector3.new(5.5, 6.2, 11), cf*CFrame.new(0, 3.9, 0), col, SP)
+  G.part(parent, Vector3.new(5.6, 1.4, 11.1), cf*CFrame.new(0, 7.3, 0), C(245,245,240), SP)
+  G.part(parent, Vector3.new(0.2, 2.6, 5), cf*CFrame.new(-2.8, 4.5, 1), C(40,40,48), SP, {nc=true,ns=true})
+  G.sign(parent, Vector3.new(0.3, 1.6, 6), cf*CFrame.new(-2.9, 6.6, 1)*CFrame.Angles(0, math.pi/2, 0)*CFrame.Angles(0,math.pi,0), G.pick({"TACOS","HOT DOGS","ICE CREAM","COFFEE","BURGERS","WAFFLES"}), col, C(40,30,30))
+  for _,zz in ipairs({-3.5, 3.5}) do G.part(parent, Vector3.new(5.8, 1.8, 1.8), cf*CFrame.new(0, 0.9, zz), C(25,25,28), SP, {nc=true, shape=Enum.PartType.Cylinder}) end
+end
+function GC.furnish(parent, x1, x2, z1, z2, density)
+  local sides = {{x1,z1,x2,z1,0,-1},{x1,z2,x2,z2,0,1},{x1,z1,x1,z2,-1,0},{x2,z1,x2,z2,1,0}}
+  for _,sd in ipairs(sides) do
+    local horiz = sd[5] == 0
+    local L = horiz and (x2-x1) or (z2-z1)
+    local ox, oz = sd[5], sd[6]
+    local t = 16
+    while t < L - 14 do
+      if G.chance(density) then
+        local inset = 5.2
+        local x = horiz and (x1+t) or sd[1] - ox*inset
+        local z = horiz and sd[2] - oz*inset or (z1+t)
+        local rot = math.atan2(ox, oz)
+        local what = G.pick(GC.FURN)
+        if what == "phone" then GC.phone(parent, x, z, rot+math.pi)
+        elseif what == "adcolumn" then GC.adcolumn(parent, x, z)
+        elseif what == "bikerack" then GC.bikerack(parent, x, z, rot)
+        elseif what == "foodtruck" then
+          local fx = horiz and x or sd[1] + ox*4.2
+          local fz = horiz and sd[2] + oz*4.2 or z
+          if G.chance(0.4) then GC.foodtruck(parent, fx, fz, horiz and math.pi/2 or 0) end
+        else G.kit(parent, what, x, z, rot + ((what=="Bench") and math.pi/2 or 0)) end
+      end
+      t = t + G.r(14, 22)
+    end
+  end
+end
+function GC.busStop(parent, x1, x2, z1, z2)
+  local side = G.ri(1,4)
+  local x, z, rot
+  if side == 1 then x, z, rot = G.r(x1+30, x2-30), z1+3.6, 0
+  elseif side == 2 then x, z, rot = G.r(x1+30, x2-30), z2-3.6, math.pi
+  elseif side == 3 then x, z, rot = x1+3.6, G.r(z1+30, z2-30), math.pi/2
+  else x, z, rot = x2-3.6, G.r(z1+30, z2-30), -math.pi/2 end
+  G.kit(parent, "BusStop", x, z, rot)
+end
+function GC.cityBlock(parent, i, j, seed)
+  local x1, x2, z1, z2 = GC.blockRect(i, j)
+  local cx, cz = (x1+x2)/2, (z1+z2)/2
+  local f = Instance.new("Model") f.Name = "Block_"..i.."_"..j
+  GC.slab(f, x1, x2, z1, z2)
+  local pk = GC.peak(cx, cz)
+  local D = GC.styleFor(pk)
+  D.setback = 9
+  G.fillBlock(f, x1, x2, z1, z2, D, seed)
+  G.seed(seed + 77)
+  GC.furnish(f, x1, x2, z1, z2, pk > 0.25 and 0.55 or 0.35)
+  if G.chance(0.45) then GC.busStop(f, x1, x2, z1, z2) end
+  f.Parent = parent
+  return f
+end
+
 return GC
