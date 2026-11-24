@@ -1,0 +1,58 @@
+--!nonstrict
+-- ProgressionService - XP and levels. The only place that changes data.Level / data.XP.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Progression = require(ReplicatedStorage.Shared.Progression)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local DataService = require(script.Parent.DataService)
+local GameEvents = require(script.Parent.Parent.GameEvents)
+local StatService = require(script.Parent.StatService)
+
+local ProgressionService = {}
+
+function ProgressionService.getLevel(player): number
+    local data = DataService.get(player)
+    return data and data.Level or 1
+end
+
+function ProgressionService.addXp(player, baseAmount: number)
+    local data = DataService.get(player)
+    if not data or data.Level >= Progression.MaxLevel then
+        return
+    end
+    data.XP += math.floor(baseAmount * StatService.get(player, "XpGain") + 0.5)
+
+    local before = data.Level
+    local needed = Progression.xpForNext(data.Level)
+    while needed and data.XP >= needed do
+        data.XP -= needed
+        data.Level += 1
+        needed = Progression.xpForNext(data.Level)
+    end
+    if not needed then
+        data.XP = 0
+    end
+
+    GameEvents.fire("ProgressChanged", player)
+    for level = before + 1, data.Level do
+        GameEvents.fire("LevelUp", player, level)
+        Remotes.get("LevelUp"):FireClient(player, level)
+    end
+end
+
+function ProgressionService.start()
+    GameEvents.on("TicketIssued", function(event)
+        ProgressionService.addXp(event.Player, event.Violation.Xp)
+    end)
+    GameEvents.on("LegalCarCleared", function(player)
+        ProgressionService.addXp(player, Config.Progression.LegalCarXp)
+    end)
+    GameEvents.on("EmployeeTickets", function(player, count)
+        ProgressionService.addXp(player, Config.Progression.EmployeeTicketXp * count)
+    end)
+end
+
+return ProgressionService

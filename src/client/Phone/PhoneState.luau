@@ -6,7 +6,8 @@
 
     State.Record is the server's vehicle record:
       Plate, Make, Year, Color, Location, PaymentStatus, PaymentText, PermitStatus,
-      PermitText, PreviousInspections, Photos, RequiredPhotos, Ticketed, Rejected, Distance
+      PermitText, PreviousInspections, Photos, RequiredPhotos, Ticketed, Rejected,
+      Cleared, Distance
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -146,6 +147,24 @@ function State.ticket(violationId)
             record.Rejected = true
             addHistory(record.Plate, "rejected", result.reason)
         end
+    end
+    changed()
+    return result
+end
+
+-- "Kunnossa": the warden thinks the car is parked legally.
+function State.markLegal()
+    local record = State.Record
+    if not record then
+        return { ok = false, reason = "Valitse ensin ajoneuvo" }
+    end
+    local result = invoke("PhoneClear", record.Plate) or { ok = false, reason = "Yhteysvirhe" }
+    if result.ok then
+        record.Cleared = true
+        addHistory(record.Plate, "check", "Kunnossa")
+    elseif result.wrong then
+        record.Rejected = true
+        addHistory(record.Plate, "rejected", result.reason)
     end
     changed()
     return result

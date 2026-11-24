@@ -38,6 +38,7 @@ local SECTION_ORDER = {
     "Tickets",
     "Employees",
     "Finance",
+    "Shop",
     "Areas",
     "Vehicles",
     "Support",

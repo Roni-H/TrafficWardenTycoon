@@ -23,6 +23,38 @@ local Config = {
     Stats = {
         WalkSpeed = 16,
         TicketReward = 1, -- multiplier
+        XpGain = 1, -- multiplier
+        ScanDistance = 25, -- ANPR scan reaches the nearest car within this many studs
+        ActionDistance = 20, -- photos and tickets need the warden this close to the car
+        RequiredPhotos = 3, -- evidence photos needed before a ticket can be written
+        EmployeeOutput = 1, -- multiplier on employees' tickets per hour
+        PenaltyFactor = 1, -- multiplier on the warden's own penalties and court fees
+    },
+
+    Progression = {
+        MaxLevel = 50,
+        XpBase = 40, -- XP to the next level = XpBase + XpPerLevel * level
+        XpPerLevel = 15,
+        LegalCarXp = 5, -- correctly marking a legal car as fine
+        EmployeeTicketXp = 4,
+        -- Until the office exists (phase 4) the level alone decides the company's size.
+        Capacity = {
+            Employees = {
+                { Level = 6, Count = 1 },
+                { Level = 10, Count = 3 },
+                { Level = 20, Count = 5 },
+                { Level = 30, Count = 8 },
+                { Level = 40, Count = 10 },
+                { Level = 50, Count = 12 },
+            },
+            Vehicles = {
+                { Level = 19, Count = 1 },
+                { Level = 20, Count = 3 },
+                { Level = 30, Count = 5 },
+                { Level = 40, Count = 8 },
+                { Level = 50, Count = 12 },
+            },
+        },
     },
 
     Economy = {
@@ -59,19 +91,20 @@ local Config = {
         -- has to check it with the phone - ticketing a legal car costs ComplaintPenalty.
         LegalCarChance = 0.25,
         ComplaintPenalty = 15,
+        WrongReasonPenalty = 10, -- right car, wrong violation
 
         -- Weight = relative spawn chance. Reward = base money per ticket.
         -- PhoneName = reason shown in the phone's ticket app. Location / Payment / Permit =
         -- what the vehicle lookup shows, i.e. the clues the warden uses to pick the reason.
         -- Payment: "Valid" | "Expired" | "None".  Permit: "Resident" | "Disabled" | "None".
         Types = {
-            { Id = "ExpiredMeter", DisplayName = "Expired meter", PhoneName = "Pysäköintiajan ylitys", Location = "Maksullinen pysäköintipaikka", Payment = "Expired", Permit = "None", Reward = 25, Weight = 40 },
-            { Id = "Unpaid", DisplayName = "No payment", PhoneName = "Pysäköinti ilman maksua", Location = "Maksullinen pysäköintipaikka", Payment = "None", Permit = "None", Reward = 30, Weight = 25 },
-            { Id = "NoParking", DisplayName = "No parking zone", PhoneName = "Pysäköinti kielletty", Location = "Pysäköintikieltoalue", Payment = "None", Permit = "None", Reward = 40, Weight = 25 },
-            { Id = "Sidewalk", DisplayName = "Parked on sidewalk", PhoneName = "Pysäköinti jalkakäytävällä", Location = "Jalkakäytävä", Payment = "None", Permit = "None", Reward = 45, Weight = 15 },
-            { Id = "DoubleParked", DisplayName = "Double parked", PhoneName = "Rinnakkaispysäköinti", Location = "Ajorata, toisen auton vieressä", Payment = "None", Permit = "None", Reward = 60, Weight = 12 },
-            { Id = "Hydrant", DisplayName = "Blocking a hydrant", PhoneName = "Paloposti tukittu", Location = "Alle 5 m palopostista", Payment = "None", Permit = "None", Reward = 90, Weight = 6 },
-            { Id = "DisabledBay", DisplayName = "Disabled bay", PhoneName = "Invapaikka ilman lupaa", Location = "Invapysäköintipaikka", Payment = "None", Permit = "None", Reward = 150, Weight = 2 },
+            { Id = "ExpiredMeter", DisplayName = "Expired meter", PhoneName = "Pysäköintiajan ylitys", Location = "Maksullinen pysäköintipaikka", Payment = "Expired", Permit = "None", Reward = 25, Weight = 40, Xp = 20 },
+            { Id = "Unpaid", DisplayName = "No payment", PhoneName = "Pysäköinti ilman maksua", Location = "Maksullinen pysäköintipaikka", Payment = "None", Permit = "None", Reward = 30, Weight = 25, Xp = 20 },
+            { Id = "NoParking", DisplayName = "No parking zone", PhoneName = "Pysäköinti kielletty", Location = "Pysäköintikieltoalue", Payment = "None", Permit = "None", Reward = 40, Weight = 25, Xp = 22 },
+            { Id = "Sidewalk", DisplayName = "Parked on sidewalk", PhoneName = "Pysäköinti jalkakäytävällä", Location = "Jalkakäytävä", Payment = "None", Permit = "None", Reward = 45, Weight = 15, Xp = 25 },
+            { Id = "DoubleParked", DisplayName = "Double parked", PhoneName = "Rinnakkaispysäköinti", Location = "Ajorata, toisen auton vieressä", Payment = "None", Permit = "None", Reward = 60, Weight = 12, Xp = 28 },
+            { Id = "Hydrant", DisplayName = "Blocking a hydrant", PhoneName = "Paloposti tukittu", Location = "Alle 5 m palopostista", Payment = "None", Permit = "None", Reward = 90, Weight = 6, Xp = 35 },
+            { Id = "DisabledBay", DisplayName = "Disabled bay", PhoneName = "Invapaikka ilman lupaa", Location = "Invapysäköintipaikka", Payment = "None", Permit = "None", Reward = 150, Weight = 2, Xp = 45 },
         },
 
         -- Legally parked cars: picked at random when a car rolls LegalCarChance.
@@ -86,10 +119,7 @@ local Config = {
     Phone = {
         ToggleKey = Enum.KeyCode.P,
         ZoneName = "CITY CENTER",
-        RequiredPhotos = 3, -- evidence photos needed before a ticket can be written
         PhotoTargets = { "Ajoneuvo", "Rekisterikilpi", "Liikennemerkki / ympäristö" },
-        ScanDistance = 25, -- ANPR scan reaches the nearest car within this many studs
-        ActionDistance = 20, -- photos and tickets need the warden this close to the car
         DailyGoal = 10, -- tickets per shift shown in the Vuoro app
         -- Fictional makes so no real brand names end up in the game.
         Makes = { "Volta Sedan", "Kaleva Combi", "Nordic Hatch", "Aurora EV", "Saimaa Van", "Polar GT", "Lumi Compact", "Tunturi SUV" },
@@ -105,7 +135,6 @@ local Config = {
         UseDistance = 14,
         DayLengthMinutes = 12,
         StartReputation = 50, -- 0-100, scales ticket income (50 = x1.0)
-        MaxEmployees = 12,
         CandidateCount = 4,
         MaxTickets = 150,
         MaxComplaints = 30,
@@ -135,26 +164,26 @@ local Config = {
 
         -- Index = level. Salary is paid per company hour on shift.
         Levels = {
-            { Name = "Harjoittelija", Salary = 8, HireFee = 100, PromoteCost = 0, Productivity = 1 },
-            { Name = "Valvoja", Salary = 13, HireFee = 220, PromoteCost = 300, Productivity = 1.3 },
-            { Name = "Kokenut valvoja", Salary = 19, HireFee = 0, PromoteCost = 700, Productivity = 1.6 },
-            { Name = "Esimies", Salary = 27, HireFee = 0, PromoteCost = 1500, Productivity = 1.9 },
-            { Name = "Päävalvoja", Salary = 36, HireFee = 0, PromoteCost = 3000, Productivity = 2.3 },
+            { Name = "Harjoittelija", UnlockLevel = 6, Salary = 8, HireFee = 100, PromoteCost = 0, Productivity = 1 },
+            { Name = "Valvoja", UnlockLevel = 14, Salary = 13, HireFee = 220, PromoteCost = 300, Productivity = 1.3 },
+            { Name = "Kokenut valvoja", UnlockLevel = 18, Salary = 19, HireFee = 0, PromoteCost = 700, Productivity = 1.6 },
+            { Name = "Esimies", UnlockLevel = 26, Salary = 27, HireFee = 0, PromoteCost = 1500, Productivity = 1.9 },
+            { Name = "Päävalvoja", UnlockLevel = 41, Salary = 36, HireFee = 0, PromoteCost = 3000, Productivity = 2.3 },
         },
         SupervisorLevel = 4, -- Esimies and up can handle complaints (see Settings)
 
         Areas = {
-            { Id = "CityCenter", Name = "City Center", Difficulty = 1, UnlockCost = 0, Capacity = 3, IncomeMultiplier = 1, ParkingSpots = 40 },
-            { Id = "Mall", Name = "Kauppakeskus", Difficulty = 2, UnlockCost = 1500, Capacity = 3, IncomeMultiplier = 1.25, ParkingSpots = 120 },
-            { Id = "Residential", Name = "Asuinalue", Difficulty = 3, UnlockCost = 3500, Capacity = 4, IncomeMultiplier = 1.5, ParkingSpots = 80 },
-            { Id = "Harbour", Name = "Satama", Difficulty = 4, UnlockCost = 7000, Capacity = 4, IncomeMultiplier = 1.8, ParkingSpots = 60 },
-            { Id = "Airport", Name = "Lentokenttä", Difficulty = 5, UnlockCost = 14000, Capacity = 5, IncomeMultiplier = 2.3, ParkingSpots = 300 },
+            { Id = "CityCenter", UnlockLevel = 1, Name = "City Center", Difficulty = 1, UnlockCost = 0, Capacity = 3, IncomeMultiplier = 1, ParkingSpots = 40 },
+            { Id = "Mall", UnlockLevel = 10, Name = "Kauppakeskus", Difficulty = 2, UnlockCost = 1500, Capacity = 3, IncomeMultiplier = 1.25, ParkingSpots = 120 },
+            { Id = "Residential", UnlockLevel = 20, Name = "Asuinalue", Difficulty = 3, UnlockCost = 3500, Capacity = 4, IncomeMultiplier = 1.5, ParkingSpots = 80 },
+            { Id = "Harbour", UnlockLevel = 30, Name = "Satama", Difficulty = 4, UnlockCost = 7000, Capacity = 4, IncomeMultiplier = 1.8, ParkingSpots = 60 },
+            { Id = "Airport", UnlockLevel = 40, Name = "Lentokenttä", Difficulty = 5, UnlockCost = 14000, Capacity = 5, IncomeMultiplier = 2.3, ParkingSpots = 300 },
         },
 
         VehicleTypes = {
-            { Id = "Compact", Name = "Lumi Compact", Kind = "Henkilöauto", Cost = 600, Upkeep = 2, Bonus = 0.2 },
-            { Id = "Sedan", Name = "Volta Sedan", Kind = "Henkilöauto", Cost = 1100, Upkeep = 3, Bonus = 0.3 },
-            { Id = "Van", Name = "Saimaa Van", Kind = "Pakettiauto", Cost = 1800, Upkeep = 4, Bonus = 0.45 },
+            { Id = "Compact", UnlockLevel = 19, Name = "Lumi Compact", Kind = "Henkilöauto", Cost = 600, Upkeep = 2, Bonus = 0.2 },
+            { Id = "Sedan", UnlockLevel = 22, Name = "Volta Sedan", Kind = "Henkilöauto", Cost = 1100, Upkeep = 3, Bonus = 0.3 },
+            { Id = "Van", UnlockLevel = 28, Name = "Saimaa Van", Kind = "Pakettiauto", Cost = 1800, Upkeep = 4, Bonus = 0.45 },
         },
 
         LogoIcons = { "🅿️", "🚗", "🛡️", "⭐", "🏙️", "🧾" },
@@ -195,24 +224,50 @@ local Config = {
         Send = "rbxassetid://17208399163",
     },
 
-    -- Upgrade cost for level L (0-based current level) = floor(BaseCost * CostGrowth ^ L).
-    -- PerLevel meaning depends on the upgrade (see UpgradeService).
+    -- Cost of tier T (0-based) = floor(BaseCost * CostGrowth ^ T). Tier T needs player level
+    -- UnlockLevel + LevelStep * T. The effect is PerLevel of Kind ("Add" / "Bonus") on Stat.
+    -- Every level 2-50 must open something: see Progression.unlocksAt.
+    UpgradeOrder = { "Sneakers", "BetterPen", "Training", "Reach", "Radio", "Lawyer", "Anpr", "Camera" },
     Upgrades = {
         Sneakers = {
-            DisplayName = "Comfy Sneakers",
-            Description = "Walk faster between cars.",
-            MaxLevel = 10,
-            BaseCost = 50,
-            CostGrowth = 1.5,
-            PerLevel = 2, -- +2 WalkSpeed per level
+            DisplayName = "Lenkkarit", Icon = "\u{1F45F}", Description = "Kävelet nopeammin autolta toiselle.",
+            Stat = "WalkSpeed", Kind = "Add", PerLevel = 2, Effect = "kävelynopeus",
+            MaxLevel = 10, BaseCost = 50, CostGrowth = 1.5, UnlockLevel = 2, LevelStep = 4,
         },
         BetterPen = {
-            DisplayName = "Better Pen",
-            Description = "Earn more money per ticket.",
-            MaxLevel = 20,
-            BaseCost = 100,
-            CostGrowth = 1.6,
-            PerLevel = 0.1, -- +10% reward per level
+            DisplayName = "Parempi kynä", Icon = "\u{1F58A}\u{FE0F}", Description = "Enemmän rahaa jokaisesta omasta sakosta.",
+            Stat = "TicketReward", Kind = "Bonus", PerLevel = 0.1, Effect = "palkkio",
+            MaxLevel = 24, BaseCost = 100, CostGrowth = 1.45, UnlockLevel = 4, LevelStep = 2,
+        },
+        Training = {
+            DisplayName = "Koulutus", Icon = "\u{1F393}", Description = "Saat enemmän kokemusta kaikesta työstä.",
+            Stat = "XpGain", Kind = "Bonus", PerLevel = 0.05, Effect = "XP",
+            MaxLevel = 15, BaseCost = 120, CostGrowth = 1.5, UnlockLevel = 3, LevelStep = 3,
+        },
+        Reach = {
+            DisplayName = "Pitkä kantama", Icon = "\u{1F4CF}", Description = "Kuvaat ja sakotat kauempaa.",
+            Stat = "ActionDistance", Kind = "Add", PerLevel = 2, Effect = "m etäisyys",
+            MaxLevel = 6, BaseCost = 180, CostGrowth = 1.8, UnlockLevel = 5, LevelStep = 7,
+        },
+        Radio = {
+            DisplayName = "Radiokeskus", Icon = "\u{1F4FB}", Description = "Työntekijät kirjoittavat enemmän sakkoja.",
+            Stat = "EmployeeOutput", Kind = "Bonus", PerLevel = 0.05, Effect = "työteho",
+            MaxLevel = 11, BaseCost = 300, CostGrowth = 1.55, UnlockLevel = 7, LevelStep = 4,
+        },
+        Lawyer = {
+            DisplayName = "Lakimies", Icon = "\u{2696}\u{FE0F}", Description = "Pienemmät maksut virheistä ja oikeudesta.",
+            Stat = "PenaltyFactor", Kind = "Bonus", PerLevel = -0.06, Effect = "virhemaksut",
+            MaxLevel = 11, BaseCost = 250, CostGrowth = 1.5, UnlockLevel = 9, LevelStep = 4,
+        },
+        Anpr = {
+            DisplayName = "ANPR-antenni", Icon = "\u{1F4E1}", Description = "Puhelin skannaa kilvet kauempaa.",
+            Stat = "ScanDistance", Kind = "Add", PerLevel = 5, Effect = "m skannaus",
+            MaxLevel = 8, BaseCost = 350, CostGrowth = 1.6, UnlockLevel = 11, LevelStep = 5,
+        },
+        Camera = {
+            DisplayName = "Parempi kamera", Icon = "\u{1F4F7}", Description = "Sakkoon riittää vähemmän todistekuvia.",
+            Stat = "RequiredPhotos", Kind = "Add", PerLevel = -1, Effect = "kuvaa per sakko",
+            MaxLevel = 2, BaseCost = 900, CostGrowth = 8, UnlockLevel = 13, LevelStep = 20,
         },
     },
 }

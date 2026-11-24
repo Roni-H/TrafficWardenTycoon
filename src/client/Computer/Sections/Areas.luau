@@ -55,13 +55,16 @@ function Section.build(page, ctx)
                     })
                 else
                     Ui.row(card, "Kapasiteetti", area.Capacity .. " ty\u{f6}ntekij\u{e4}\u{e4}", { LayoutOrder = 5 })
-                    Ui.button(card, "Avaa alue  \u{b7}  " .. Format.money(area.UnlockCost), function()
+                    local levelOk = s.Level >= area.UnlockLevel
+                    local canBuy = levelOk and s.Balance >= area.UnlockCost
+                    local label = if levelOk then "Avaa alue" else "\u{1F512} Taso " .. area.UnlockLevel
+                    Ui.button(card, label .. "  \u{b7}  " .. Format.money(area.UnlockCost), function()
                         ctx.action("unlockArea", { id = area.Id })
                     end, {
                         LayoutOrder = 6,
                         Size = UDim2.new(1, 0, 0, 34),
-                        BackgroundColor3 = if s.Balance >= area.UnlockCost then T.BlueBg else T.Tile,
-                        TextColor3 = if s.Balance >= area.UnlockCost then T.Blue else T.Muted,
+                        BackgroundColor3 = if canBuy then T.BlueBg else T.Tile,
+                        TextColor3 = if canBuy then T.Blue else T.Muted,
                     })
                 end
             end

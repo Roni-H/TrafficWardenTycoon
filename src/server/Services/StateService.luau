@@ -39,6 +39,7 @@ local GETTERS = {
 local TRIGGERS = {
     MoneyChanged = { "Money" },
     TicketsChanged = { "TotalTickets" },
+    ProgressChanged = { "Level", "XP" },
     UpgradesChanged = { "Upgrades" },
     StatsChanged = { "Stats" },
     ShiftChanged = { "Shift" },

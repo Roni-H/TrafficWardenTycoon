@@ -70,7 +70,7 @@ function App.build(page, ctx)
             box.Text = record.Plate
             ctx.toast("Kilpi tunnistettu: " .. record.Plate, "good")
         else
-            ctx.toast("Ei ajoneuvoa " .. Config.Phone.ScanDistance .. " m s\u{e4}teell\u{e4}", "bad")
+            ctx.toast("Ei ajoneuvoa " .. ctx.stat("ScanDistance") .. " m s\u{e4}teell\u{e4}", "bad")
         end
     end, { LayoutOrder = 2, BackgroundColor3 = T.BlueBg, TextColor3 = T.Blue })
 
@@ -137,7 +137,7 @@ function App.build(page, ctx)
         permitValue.TextColor3 = if permitTone == "none" then T.Text else (Ui.tone(permitTone))
         previousValue.Text = tostring(record.PreviousInspections)
         distanceValue.Text = if record.Distance < 0 then "-" else ("~" .. record.Distance .. " m")
-        distanceValue.TextColor3 = if record.Distance >= 0 and record.Distance <= Config.Phone.ActionDistance
+        distanceValue.TextColor3 = if record.Distance >= 0 and record.Distance <= ctx.stat("ActionDistance")
             then T.Green
             else T.Amber
     end

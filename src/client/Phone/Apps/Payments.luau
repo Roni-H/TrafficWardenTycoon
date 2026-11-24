@@ -22,7 +22,7 @@ function App.build(page, ctx)
 
     local empty = Ui.emptyState(scroll, "\u{1F4B3}", "Valitse ensin ajoneuvo: paina autolla Tarkasta tai skannaa kilpi.", "Skannaa l\u{e4}hin kilpi", function()
         if not State.scan() then
-            ctx.toast("Ei ajoneuvoa " .. Config.Phone.ScanDistance .. " m s\u{e4}teell\u{e4}", "bad")
+            ctx.toast("Ei ajoneuvoa " .. ctx.stat("ScanDistance") .. " m s\u{e4}teell\u{e4}", "bad")
         end
     end)
     empty.LayoutOrder = 1

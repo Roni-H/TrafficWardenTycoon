@@ -7,7 +7,9 @@
     Events:
       TicketIssued(event)   { Player, Plate, Violation, Reward, Photos, Location, Payment,
                               Permit, TicketNo } - CompanyService fills in TicketNo
-      TicketRejected(player, plate), CarInspected(player, plate)
+      TicketRejected(player, plate, kind)   kind: "legal" | "reason" | "cleared"
+      CarInspected(player, plate), LegalCarCleared(player, plate)
+      EmployeeTickets(player, count), LevelUp(player, level), ProgressChanged(player)
       MoneyChanged(player), TicketsChanged(player), UpgradesChanged(player)
       StatsChanged(player), CompanyChanged(player), ShiftChanged(player)
 ]]

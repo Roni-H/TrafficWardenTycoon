@@ -10,6 +10,8 @@ local App = {
     Badge = { Text = "ON DUTY", Tone = "good" },
 }
 
+local CLEAR_TEXT = "\u{2713}  Auto on kunnossa"
+
 function App.build(page, ctx)
     local Ui, State, Config = ctx.Ui, ctx.State, ctx.Config
     local T = Ui.Theme
@@ -89,7 +91,7 @@ function App.build(page, ctx)
         if record then
             ctx.toast("Kilpi tunnistettu: " .. record.Plate, "good")
         else
-            ctx.toast("Ei ajoneuvoa " .. Config.Phone.ScanDistance .. " m s\u{e4}teell\u{e4}", "bad")
+            ctx.toast("Ei ajoneuvoa " .. ctx.stat("ScanDistance") .. " m s\u{e4}teell\u{e4}", "bad")
         end
     end, {
         TextSize = 13,
@@ -109,7 +111,31 @@ function App.build(page, ctx)
         TextColor3 = T.Green,
     })
 
-    local grid = Ui.grid(scroll, 2, 80, 8, { LayoutOrder = 4 })
+    -- Two taps, like writing a ticket: a wrong answer can't be taken back.
+    local clearArmedAt = 0
+    local clearButton
+    clearButton = Ui.button(scroll, CLEAR_TEXT, function()
+        if os.clock() - clearArmedAt > 4 then
+            clearArmedAt = os.clock()
+            clearButton.Text = "Varmista: ei rikkomusta?"
+            task.delay(4, function()
+                if os.clock() - clearArmedAt >= 4 then
+                    clearButton.Text = CLEAR_TEXT
+                end
+            end)
+            return
+        end
+        clearArmedAt = 0
+        clearButton.Text = CLEAR_TEXT
+        local result = State.markLegal()
+        if result.ok then
+            ctx.toast("Oikein, auto on kunnossa  +" .. result.xp .. " XP", "good")
+        else
+            ctx.toast(result.reason, "bad")
+        end
+    end, { TextSize = 13, LayoutOrder = 4 })
+
+    local grid = Ui.grid(scroll, 2, 80, 8, { LayoutOrder = 5 })
     Ui.tile(grid, "\u{1F4F7}", "Ota kuvat", "Dokumentoi rikkomus", function()
         ctx.openApp("Camera")
     end)
@@ -130,6 +156,7 @@ function App.build(page, ctx)
             plateLabel.TextColor3 = T.Muted
             badgeRow.Visible = false
             ticketBadge.Visible = false
+            clearButton.Visible = false
             paymentValue.Text = "-"
             paymentValue.TextColor3 = T.Text
             permitValue.Text = "-"
@@ -144,9 +171,11 @@ function App.build(page, ctx)
         plateLabel.TextColor3 = T.Text
         badgeRow.Visible = true
         locationBadge.Text = string.upper(record.Location)
-        ticketBadge.Visible = record.Ticketed or record.Rejected
-        ticketBadge.Text = if record.Ticketed then "SAKOTETTU" else "HYL\u{c4}TTY"
-        Ui.setTone(ticketBadge, if record.Ticketed then "good" else "bad")
+        local handled = record.Ticketed or record.Rejected or record.Cleared
+        clearButton.Visible = not handled
+        ticketBadge.Visible = handled
+        ticketBadge.Text = if record.Ticketed then "SAKOTETTU" elseif record.Cleared then "KUNNOSSA" else "HYL\u{c4}TTY"
+        Ui.setTone(ticketBadge, if record.Ticketed then "good" elseif record.Cleared then "info" else "bad")
 
         local paymentText, paymentTone = State.paymentSummary(record)
         paymentValue.Text = paymentText
@@ -160,6 +189,10 @@ function App.build(page, ctx)
 
         if record.Ticketed then
             hint.Text = "Sakko kirjattu. Etsi seuraava ajoneuvo."
+        elseif record.Cleared then
+            hint.Text = "Auto on kunnossa. Etsi seuraava ajoneuvo."
+        elseif record.Rejected then
+            hint.Text = "Tapaus on suljettu. Etsi seuraava ajoneuvo."
         elseif record.Photos < record.RequiredPhotos then
             hint.Text = "Tarkista maksu ja luvat, ota todistekuvat ja kirjoita sakko."
         else

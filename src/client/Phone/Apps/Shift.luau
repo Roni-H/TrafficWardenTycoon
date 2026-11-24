@@ -3,7 +3,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameClock = require(Shared:WaitForChild("GameClock"))
+local Progression = require(Shared:WaitForChild("Progression"))
 local ClientState = require(script.Parent.Parent.Parent:WaitForChild("Util"):WaitForChild("ClientState"))
 
 local App = {
@@ -57,7 +59,19 @@ function App.build(page, ctx)
     Ui.corner(fill, 4)
     local accuracyValue = Ui.row(goalCard, "Osumatarkkuus", "-")
 
-    local totals = Ui.card(scroll, { LayoutOrder = 4 })
+    local levelCard = Ui.card(scroll, { LayoutOrder = 4 })
+    local levelValue = Ui.row(levelCard, "Taso", "-")
+    local levelBar = Ui.new("Frame", { BackgroundColor3 = T.Tile, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 8), Parent = levelCard })
+    Ui.corner(levelBar, 4)
+    local levelFill = Ui.new("Frame", { BackgroundColor3 = T.Blue, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = levelBar })
+    Ui.corner(levelFill, 4)
+    local unlockText = Ui.text(levelCard, "", 11, {
+        TextColor3 = T.SubText,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+    })
+
+    local totals = Ui.card(scroll, { LayoutOrder = 5 })
     Ui.text(totals, "KAIKKI VUOROT", 10, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
     local moneyValue = Ui.row(totals, "Rahat", "-")
     local totalTicketsValue = Ui.row(totals, "Sakkoja yhteens\u{e4}", "-")
@@ -78,6 +92,12 @@ function App.build(page, ctx)
         local attempts = session.Tickets + session.Rejected
         accuracyValue.Text = if attempts == 0 then "-" else string.format("%d %%", math.floor(session.Tickets / attempts * 100 + 0.5))
 
+        local level, xp = ClientState.get("Level") or 1, ClientState.get("XP") or 0
+        local needed = Progression.xpForNext(level)
+        levelValue.Text = if needed then string.format("%d  \u{b7}  %d / %d XP", level, xp, needed) else level .. "  \u{b7}  korkein"
+        levelFill.Size = UDim2.fromScale(if needed then xp / needed else 1, 1)
+        unlockText.Text = if needed then "Seuraavaksi: " .. table.concat(Progression.unlocksAt(level + 1), ", ") else ""
+
         local money, tickets = ClientState.get("Money"), ClientState.get("TotalTickets")
         moneyValue.Text = if money then Format.money(money) else "-"
         totalTicketsValue.Text = if tickets then tostring(tickets) else "-"
@@ -85,6 +105,7 @@ function App.build(page, ctx)
 
     State.Changed:Connect(refresh)
     ClientState.observe("Money", refresh)
+    ClientState.observe("XP", refresh)
     refresh()
 
     local loopId = 0

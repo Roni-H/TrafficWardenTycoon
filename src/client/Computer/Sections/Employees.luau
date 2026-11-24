@@ -2,6 +2,9 @@
 -- Ty\u{f6}ntekij\u{e4}t: staff list (level, salary, area, performance), promotions, firing,
 -- and job applicants to hire.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Progression = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Progression"))
+
 local Section = { Id = "Employees", Name = "Ty\u{f6}ntekij\u{e4}t", Icon = "\u{1F465}" }
 
 function Section.build(page, ctx)
@@ -67,7 +70,7 @@ function Section.build(page, ctx)
 
     return {
         render = function(s)
-            subtitle.Text = string.format("%d / %d ty\u{f6}ntekij\u{e4}\u{e4}  \u{b7}  Palkat maksetaan jokaiselta vuorotunnilta", #s.Employees, C.MaxEmployees)
+            subtitle.Text = string.format("Enint\u{e4}\u{e4}n %d ty\u{f6}ntekij\u{e4}\u{e4}, nyt %d  \u{b7}  Palkat maksetaan jokaiselta vuorotunnilta", Progression.capacity("Employees", s.Level), #s.Employees)
             Ui.clear(list)
             if #s.Employees == 0 then
                 Ui.text(list, "Ei ty\u{f6}ntekij\u{f6}it\u{e4}. Palkkaa ensimm\u{e4}inen valvoja alta.", 13, {
@@ -84,8 +87,10 @@ function Section.build(page, ctx)
                 local buttons = {}
                 if nextLevel then
                     table.insert(buttons, {
-                        Text = "Ylenn\u{e4} " .. Format.money(nextLevel.PromoteCost),
-                        Tone = "info",
+                        Text = if s.Level < nextLevel.UnlockLevel
+                            then "\u{1F512} Taso " .. nextLevel.UnlockLevel
+                            else "Ylenn\u{e4} " .. Format.money(nextLevel.PromoteCost),
+                        Tone = if s.Level < nextLevel.UnlockLevel then nil else "info",
                         OnClick = function()
                             ctx.action("promote", { id = employee.Id })
                         end,
@@ -149,14 +154,16 @@ function Section.build(page, ctx)
                     LayoutOrder = 2,
                 })
                 Ui.text(card, "Rekrytointi " .. Format.money(level.HireFee), 11, { TextColor3 = T.SubText, LayoutOrder = 3 })
-                Ui.button(card, "Palkkaa", function()
+                local unlockLevel = math.max(level.UnlockLevel, Progression.firstCapacityLevel("Employees"))
+                local open = s.Level >= unlockLevel
+                Ui.button(card, if open then "Palkkaa" else "\u{1F512} Taso " .. unlockLevel, function()
                     ctx.action("hire", { id = candidate.Id })
                 end, {
                     LayoutOrder = 4,
                     Size = UDim2.new(1, 0, 0, 30),
                     TextSize = 13,
-                    BackgroundColor3 = T.GreenBg,
-                    TextColor3 = T.Green,
+                    BackgroundColor3 = if open then T.GreenBg else T.Tile,
+                    TextColor3 = if open then T.Green else T.Muted,
                 })
             end
         end,

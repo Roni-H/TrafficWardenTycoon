@@ -27,11 +27,14 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Format = require(Shared.Format)
 local GameClock = require(Shared.GameClock)
+local Progression = require(Shared.Progression)
 local Remotes = require(Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
+local StatService = require(script.Parent.StatService)
+local UpgradeService = require(script.Parent.UpgradeService)
 
 local C = Config.Company
 local HOUR_SECONDS = C.DayLengthMinutes * 60 / 24 -- one tick = one company hour
@@ -62,6 +65,9 @@ local SETTING_KEYS = {
     NotifyVehicles = true,
     NotifyDailyReport = true,
 }
+
+-- What the warden's own mistakes do to the reputation (GameEvents "TicketRejected").
+local REJECT_REPUTATION = { legal = -2, reason = -1 }
 
 -- Customer messages. Wrong tickets use the message matching their real flaw; correct
 -- tickets get a random one, so the evidence - not the message - tells the truth.
@@ -120,6 +126,15 @@ end
 local function getCompany(player)
     local data = DataService.get(player)
     return data and data.Company
+end
+
+local function levelOf(player)
+    local data = DataService.get(player)
+    return data and data.Level or 1
+end
+
+local function lockedReason(player, unlockLevel)
+    return if levelOf(player) < unlockLevel then "Aukeaa tasolla " .. unlockLevel else nil
 end
 
 local function changed(player)
@@ -500,6 +515,7 @@ local function tick(player)
             * C.Levels[employee.Level].Productivity
             * (1 + bonus)
             * (1 - 0.06 * (area.Difficulty - 1))
+            * StatService.get(player, "EmployeeOutput")
         local count = math.floor(rate) + (if random:NextNumber() < rate % 1 then 1 else 0)
         for _ = 1, count do
             income += employeeTicket(player, company, employee, area)
@@ -509,6 +525,7 @@ local function tick(player)
 
     if income > 0 then
         earn(player, company, income, string.format("Työntekijöiden sakot (%d kpl)", written))
+        GameEvents.fire("EmployeeTickets", player, written)
     end
     if salaries > 0 then
         pay(player, company, salaries, "Salaries", "Palkat (" .. now.Hour .. ":00)", false)
@@ -527,7 +544,7 @@ local function tick(player)
     local clockNow = os.time()
     for _, ticket in company.Tickets do
         if ticket.CourtAt and clockNow >= ticket.CourtAt then
-            cancelTicket(player, company, ticket, "Hallinto-oikeus kumosi", C.CourtFee)
+            cancelTicket(player, company, ticket, "Hallinto-oikeus kumosi", math.floor(C.CourtFee * StatService.get(player, "PenaltyFactor") + 0.5))
             message(player, company, "NotifyComplaints", "Hallinto-oikeus kumosi sakon " .. ticket.Plate)
         elseif ticket.Status ~= "Cancelled" and not ticket.HasOpenComplaint and not ticket.Complained then
             local chance = if ticket.Valid then C.ComplaintChance else C.InvalidComplaintChance
@@ -615,10 +632,15 @@ function ACTIONS.hire(player, company, args)
     if not candidate then
         return false, "Hakijaa ei löytynyt"
     end
-    if #company.Employees >= C.MaxEmployees then
-        return false, "Työntekijöitä on jo enimmäismäärä (" .. C.MaxEmployees .. ")"
-    end
     local level = C.Levels[candidate.Level]
+    local locked = lockedReason(player, math.max(level.UnlockLevel, Progression.firstCapacityLevel("Employees")))
+    if locked then
+        return false, locked
+    end
+    local capacity = Progression.capacity("Employees", levelOf(player))
+    if #company.Employees >= capacity then
+        return false, "Työntekijöitä on jo enimmäismäärä (" .. capacity .. ")"
+    end
     if not pay(player, company, level.HireFee, "Purchases", "Rekrytointi: " .. candidate.Name, true) then
         return false, "Rahat eivät riitä (" .. Format.money(level.HireFee) .. ")"
     end
@@ -678,6 +700,10 @@ function ACTIONS.promote(player, company, args)
     local nextLevel = C.Levels[employee.Level + 1]
     if not nextLevel then
         return false, "Korkein taso on jo saavutettu"
+    end
+    local locked = lockedReason(player, nextLevel.UnlockLevel)
+    if locked then
+        return false, locked
     end
     if not pay(player, company, nextLevel.PromoteCost, "Purchases", "Ylennys: " .. employee.Name, true) then
         return false, "Rahat eivät riitä (" .. Format.money(nextLevel.PromoteCost) .. ")"
@@ -742,6 +768,10 @@ function ACTIONS.unlockArea(player, company, args)
     if state and state.Unlocked then
         return false, "Alue on jo avattu"
     end
+    local locked = lockedReason(player, area.UnlockLevel)
+    if locked then
+        return false, locked
+    end
     if not pay(player, company, area.UnlockCost, "Purchases", "Uusi alue: " .. area.Name, true) then
         return false, "Rahat eivät riitä (" .. Format.money(area.UnlockCost) .. ")"
     end
@@ -754,7 +784,11 @@ function ACTIONS.buyVehicle(player, company, args)
     if not vehicleType then
         return false, "Ajoneuvoa ei löytynyt"
     end
-    if #company.Vehicles >= C.MaxEmployees then
+    local locked = lockedReason(player, vehicleType.UnlockLevel)
+    if locked then
+        return false, locked
+    end
+    if #company.Vehicles >= Progression.capacity("Vehicles", levelOf(player)) then
         return false, "Ajoneuvoja on jo enimmäismäärä"
     end
     if not pay(player, company, vehicleType.Cost, "Purchases", "Ajoneuvo: " .. vehicleType.Name, true) then
@@ -769,6 +803,18 @@ function ACTIONS.buyVehicle(player, company, args)
         Services = 0,
     })
     return true, vehicleType.Name .. " ostettu"
+end
+
+function ACTIONS.buyUpgrade(player, company, args)
+    local offer, reason = UpgradeService.getOffer(player, args.id)
+    if not offer then
+        return false, reason
+    end
+    if not pay(player, company, offer.Cost, "Purchases", "Päivitys: " .. offer.Name, true) then
+        return false, "Rahat eivät riitä (" .. Format.money(offer.Cost) .. ")"
+    end
+    UpgradeService.grant(player, args.id)
+    return true, offer.Name .. " päivitetty"
 end
 
 function ACTIONS.serviceVehicle(player, company, args)
@@ -925,6 +971,9 @@ local function snapshot(player)
     return {
         Version = versions[player] or 0,
         Balance = data.Money,
+        Level = data.Level,
+        XP = data.XP,
+        Upgrades = data.Upgrades,
         Clock = now,
         Name = company.Name,
         LogoIcon = company.LogoIcon,
@@ -1017,7 +1066,20 @@ function CompanyService.start()
     GameEvents.on("TicketIssued", function(event)
         event.TicketNo = recordPlayerTicket(event.Player, event)
     end)
-    GameEvents.on("MoneyChanged", changed) -- the balance is part of the snapshot
+    -- Balance and level are part of the snapshot.
+    GameEvents.on("MoneyChanged", changed)
+    GameEvents.on("ProgressChanged", changed)
+    GameEvents.on("TicketRejected", function(player, _, kind)
+        local company = getCompany(player)
+        if company and REJECT_REPUTATION[kind] then
+            changeReputation(company, REJECT_REPUTATION[kind])
+            changed(player)
+        end
+    end)
+    StatService.addProvider(function(player)
+        local company = getCompany(player)
+        return { TicketReward = { Bonus = if company then reputationMultiplier(company) - 1 else 0 } }
+    end)
 
     for _, part in CollectionService:GetTagged(C.ComputerTag) do
         setupComputer(part)

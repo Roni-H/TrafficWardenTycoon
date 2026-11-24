@@ -10,7 +10,7 @@
       "Tarkasta" prompt at a car -> PhoneOpenCase opens that car in the phone
       PhoneScan / PhoneLookup    -> vehicle record (plate, payment, permit, location)
       PhonePhoto                 -> evidence photo, warden must stand near the car
-      PhoneTicket                -> needs Config.Phone.RequiredPhotos photos and the
+      PhoneTicket                -> needs RequiredPhotos (stat) photos and the
                                     correct violation; a legal car costs ComplaintPenalty
 
     Map makers: tag any Part with the CollectionService tag "ViolationSpot" (see
@@ -293,6 +293,7 @@ local function spawnViolation()
         Violation = violation,
         Ticketed = false,
         Photos = {}, -- [userId] = count
+        Cleared = {}, -- [userId] = true after the player correctly marked it as legal
         Failed = {}, -- [userId] = true after a rejected ticket (no brute-forcing reasons)
         Record = {
             Plate = plate,
@@ -367,7 +368,8 @@ end
 local function recordFor(player, case)
     local record = table.clone(case.Record)
     record.Photos = case.Photos[player.UserId] or 0
-    record.RequiredPhotos = PHONE.RequiredPhotos
+    record.RequiredPhotos = StatService.get(player, "RequiredPhotos")
+    record.Cleared = case.Cleared[player.UserId] == true
     record.Ticketed = case.Ticketed
     record.Rejected = case.Failed[player.UserId] == true
     local distance = distanceTo(player, case)
@@ -384,9 +386,10 @@ local function onScan(player)
     if throttled(player, "Scan") then
         return nil
     end
-    local best, bestDistance = nil, PHONE.ScanDistance
+    local best, bestDistance = nil, StatService.get(player, "ScanDistance")
     for _, case in cases do
-        if not case.Ticketed then
+        local finished = case.Ticketed or case.Cleared[player.UserId] or case.Failed[player.UserId]
+        if not finished then
             local distance = distanceTo(player, case)
             if distance <= bestDistance then
                 best, bestDistance = case, distance
@@ -423,12 +426,47 @@ local function onPhoto(player, plateArg)
     if case.Ticketed then
         return { ok = false, reason = "Ajoneuvo on jo sakotettu" }
     end
-    if distanceTo(player, case) > PHONE.ActionDistance then
+    if distanceTo(player, case) > StatService.get(player, "ActionDistance") then
         return { ok = false, reason = "Liian kaukana ajoneuvosta" }
     end
-    local count = math.min((case.Photos[player.UserId] or 0) + 1, PHONE.RequiredPhotos)
+    local count = math.min((case.Photos[player.UserId] or 0) + 1, StatService.get(player, "RequiredPhotos"))
     case.Photos[player.UserId] = count
     return { ok = true, photos = count }
+end
+
+-- Mistakes cost money, but never push the balance below zero.
+local function chargePenalty(player, amount)
+    local penalty = math.floor(amount * StatService.get(player, "PenaltyFactor") + 0.5)
+    penalty = math.clamp(penalty, 0, math.max(EconomyService.getMoney(player), 0))
+    if penalty > 0 then
+        EconomyService.spend(player, penalty)
+    end
+    return penalty
+end
+
+-- "Kunnossa": the warden says the car is parked legally. One try per car.
+local function onClear(player, plateArg)
+    if throttled(player, "Clear") then
+        return { ok = false, reason = "Odota hetki" }
+    end
+    local case = getCase(plateArg)
+    if not case then
+        return { ok = false, reason = "Ajoneuvoa ei löytynyt" }
+    end
+    if case.Ticketed or case.Failed[player.UserId] or case.Cleared[player.UserId] then
+        return { ok = false, reason = "Ajoneuvo on jo käsitelty" }
+    end
+    if distanceTo(player, case) > StatService.get(player, "ActionDistance") then
+        return { ok = false, reason = "Liian kaukana ajoneuvosta" }
+    end
+    if case.Violation then
+        case.Failed[player.UserId] = true
+        GameEvents.fire("TicketRejected", player, case.Plate, "cleared")
+        return { ok = false, wrong = true, reason = "Auto oli väärin pysäköity - rikkomus jäi huomaamatta" }
+    end
+    case.Cleared[player.UserId] = true
+    GameEvents.fire("LegalCarCleared", player, case.Plate)
+    return { ok = true, xp = Config.Progression.LegalCarXp }
 end
 
 local function onTicket(player, plateArg, violationId)
@@ -445,17 +483,21 @@ local function onTicket(player, plateArg, violationId)
     if type(violationId) ~= "string" or not violationsById[violationId] then
         return { ok = false, reason = "Valitse rikkomus" }
     end
+    if case.Cleared[player.UserId] then
+        return { ok = false, reason = "Olet jo merkinnyt auton kuntoon" }
+    end
     if case.Failed[player.UserId] then
         return { ok = false, reason = "Olet jo tehnyt t\u{e4}st\u{e4} ajoneuvosta hyl\u{e4}tyn sakon" }
     end
-    if distanceTo(player, case) > PHONE.ActionDistance then
+    if distanceTo(player, case) > StatService.get(player, "ActionDistance") then
         return { ok = false, reason = "Liian kaukana ajoneuvosta" }
     end
     local photos = case.Photos[player.UserId] or 0
-    if photos < PHONE.RequiredPhotos then
+    local requiredPhotos = StatService.get(player, "RequiredPhotos")
+    if photos < requiredPhotos then
         return {
             ok = false,
-            reason = string.format("Dokumentointi puuttuu (%d / %d kuvaa)", photos, PHONE.RequiredPhotos),
+            reason = string.format("Dokumentointi puuttuu (%d / %d kuvaa)", photos, requiredPhotos),
         }
     end
 
@@ -463,11 +505,8 @@ local function onTicket(player, plateArg, violationId)
     if not violation then
         -- Legally parked: the owner complains and wins.
         case.Failed[player.UserId] = true
-        GameEvents.fire("TicketRejected", player, case.Plate)
-        local penalty = math.min(Config.Violations.ComplaintPenalty, EconomyService.getMoney(player))
-        if penalty > 0 then
-            EconomyService.spend(player, penalty)
-        end
+        GameEvents.fire("TicketRejected", player, case.Plate, "legal")
+        local penalty = chargePenalty(player, Config.Violations.ComplaintPenalty)
         notify:FireClient(player, string.format("Aiheeton sakko!  -%s", Format.money(penalty)))
         return {
             ok = false,
@@ -477,8 +516,13 @@ local function onTicket(player, plateArg, violationId)
     end
     if violation.Id ~= violationId then
         case.Failed[player.UserId] = true
-        GameEvents.fire("TicketRejected", player, case.Plate)
-        return { ok = false, reason = "V\u{e4}\u{e4}r\u{e4} rikkomusperuste - sakko hyl\u{e4}ttiin" }
+        GameEvents.fire("TicketRejected", player, case.Plate, "reason")
+        local penalty = chargePenalty(player, Config.Violations.WrongReasonPenalty)
+        return {
+            ok = false,
+            reason = string.format("Väärä rikkomusperuste - sakko hylättiin (-%s)", Format.money(penalty)),
+            penalty = penalty,
+        }
     end
 
     case.Ticketed = true
@@ -528,6 +572,7 @@ function ViolationService.start()
     Remotes.getFunction("PhoneScan").OnServerInvoke = onScan
     Remotes.getFunction("PhoneLookup").OnServerInvoke = onLookup
     Remotes.getFunction("PhonePhoto").OnServerInvoke = onPhoto
+    Remotes.getFunction("PhoneClear").OnServerInvoke = onClear
     Remotes.getFunction("PhoneTicket").OnServerInvoke = onTicket
     Players.PlayerRemoving:Connect(function(player)
         callWindows[player] = nil

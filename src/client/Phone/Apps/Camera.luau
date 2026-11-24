@@ -190,10 +190,11 @@ function App.build(page, ctx)
     local function refresh()
         local record = State.Record
         local photos = record and record.Photos or 0
-        local required = record and record.RequiredPhotos or Config.Phone.RequiredPhotos
+        local required = record and record.RequiredPhotos or ctx.stat("RequiredPhotos")
         countLabel.Text = string.format("%d / %d", photos, required)
         targetLabel.Text = if record then record.Plate .. (if record.Distance >= 0 then "  \u{b7}  ~" .. record.Distance .. " m" else "") else ""
         for index, label in shotLabels do
+            label.Visible = index <= required
             local done = photos >= index
             local isNext = photos + 1 == index
             label.Text = (if done then "\u{2713}  " elseif isNext then "\u{25B6}  " else "\u{25CB}  ")

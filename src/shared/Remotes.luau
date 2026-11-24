@@ -19,7 +19,7 @@ local FOLDER_NAME = "Remotes"
 
 local REMOTE_NAMES = {
     "Notify", -- server -> client: (message: string)
-    "PurchaseUpgrade", -- client -> server: (upgradeId: string)
+    "LevelUp", -- server -> client: (level: number)
     "PhoneOpenCase", -- server -> client: (plate: string) warden pressed "Tarkasta" at a car
     "StateUpdate", -- server -> client: (patch: { [key]: value }), see StateService
     "CompanyOpen", -- server -> client: () player used the office computer
@@ -27,9 +27,10 @@ local REMOTE_NAMES = {
 
 -- Work phone (see ViolationService). Every call returns plain tables.
 local FUNCTION_NAMES = {
-    "PhoneScan", -- () -> record? : nearest car within Config.Phone.ScanDistance (ANPR)
+    "PhoneScan", -- () -> record? : nearest car within the ScanDistance stat (ANPR)
     "PhoneLookup", -- (plate: string) -> record?
     "PhonePhoto", -- (plate: string) -> { ok, photos? , reason? }
+    "PhoneClear", -- (plate: string) -> { ok, reason?, penalty? } : mark a car as legally parked
     "PhoneTicket", -- (plate: string, violationId: string) -> { ok, ...ticket | reason }
     "StateGet", -- () -> full state? (nil until the player's data has loaded)
     -- Company computer (see CompanyService).

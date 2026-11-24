@@ -37,6 +37,7 @@ function Section.build(page, ctx)
 
     Ui.sectionTitle(scroll, "OSTA AJONEUVO", 4)
     local shop = Ui.grid(scroll, 3, 150, 12, { LayoutOrder = 5 })
+    local buyButtons = {}
     for _, vehicleType in C.VehicleTypes do
         local card = Ui.new("Frame", { BackgroundColor3 = T.Card, BorderSizePixel = 0, Parent = shop })
         Ui.corner(card, 12)
@@ -50,7 +51,7 @@ function Section.build(page, ctx)
         Ui.row(card, "Tyyppi", vehicleType.Kind, { LayoutOrder = 2 })
         Ui.row(card, "Tehokkuus", string.format("+%d %%", vehicleType.Bonus * 100), { LayoutOrder = 3 }).TextColor3 = T.Green
         Ui.row(card, "K\u{e4}ytt\u{f6}kulut", Format.money(vehicleType.Upkeep) .. " / h", { LayoutOrder = 4 })
-        Ui.button(card, "Osta  \u{b7}  " .. Format.money(vehicleType.Cost), function()
+        buyButtons[vehicleType] = Ui.button(card, "", function()
             ctx.action("buyVehicle", { typeId = vehicleType.Id })
         end, { LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 30), TextSize = 13, BackgroundColor3 = T.BlueBg, TextColor3 = T.Blue })
     end
@@ -59,6 +60,12 @@ function Section.build(page, ctx)
 
     return {
         render = function(s)
+            for vehicleType, button in buyButtons do
+                local open = s.Level >= vehicleType.UnlockLevel
+                button.Text = if open then "Osta  \u{b7}  " .. Format.money(vehicleType.Cost) else "\u{1F512} Aukeaa tasolla " .. vehicleType.UnlockLevel
+                button.TextColor3 = if open then T.Blue else T.Muted
+                button.BackgroundColor3 = if open then T.BlueBg else T.Tile
+            end
             local employeeNames = {}
             for _, employee in s.Employees do
                 employeeNames[employee.Id] = employee.Name

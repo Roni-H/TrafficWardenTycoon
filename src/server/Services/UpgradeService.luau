@@ -1,26 +1,23 @@
 --!nonstrict
 --[[
-    UpgradeService - owns upgrade levels and their effects.
-
-    The client asks to buy with Remotes "PurchaseUpgrade"(upgradeId). The server checks
-    everything; the client is never trusted.
+    UpgradeService - owns upgrade tiers and their effects. Bought on the company computer
+    (CompanyService action "buyUpgrade", which takes the money and books the cost).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
-local Remotes = require(Shared.Remotes)
+local Progression = require(Shared.Progression)
 local Upgrades = require(Shared.Upgrades)
 
 local DataService = require(script.Parent.DataService)
-local EconomyService = require(script.Parent.EconomyService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
 
 local UpgradeService = {}
 
-function UpgradeService.getLevel(player, upgradeId: string): number
+function UpgradeService.getTier(player, upgradeId: string): number
     local data = DataService.get(player)
     return data and data.Upgrades[upgradeId] or 0
 end
@@ -32,52 +29,48 @@ function UpgradeService.applyToCharacter(player, character)
     end
 end
 
-function UpgradeService.purchase(player, upgradeId): (boolean, string)
-    local definition = Config.Upgrades[upgradeId]
-    if not definition then
-        return false, "Unknown upgrade"
-    end
-
+-- What the next tier costs: { Name, Cost } | nil, reason
+function UpgradeService.getOffer(player, upgradeId)
+    local definition = type(upgradeId) == "string" and Config.Upgrades[upgradeId]
     local data = DataService.get(player)
-    if not data then
-        return false, "Data not loaded yet"
+    if not definition or not data then
+        return nil, "Päivitystä ei löytynyt"
     end
-
-    local level = UpgradeService.getLevel(player, upgradeId)
-    local cost = Upgrades.getCost(upgradeId, level)
+    local tier = UpgradeService.getTier(player, upgradeId)
+    local cost = Upgrades.getCost(upgradeId, tier)
     if not cost then
-        return false, definition.DisplayName .. " is already maxed"
+        return nil, definition.DisplayName .. " on jo täysillä"
     end
-    if not EconomyService.spend(player, cost) then
-        return false, "Not enough money"
+    local needed = Progression.upgradeUnlockLevel(upgradeId, tier)
+    if data.Level < needed then
+        return nil, "Aukeaa tasolla " .. needed
     end
+    return { Name = definition.DisplayName, Cost = cost }, nil
+end
 
-    data.Upgrades[upgradeId] = level + 1
+-- Call after the offer has been paid.
+function UpgradeService.grant(player, upgradeId: string)
+    local data = DataService.get(player)
+    data.Upgrades[upgradeId] = UpgradeService.getTier(player, upgradeId) + 1
     GameEvents.fire("UpgradesChanged", player)
     StatService.refresh(player)
-    return true, string.format("%s upgraded to level %d", definition.DisplayName, level + 1)
 end
 
 function UpgradeService.init()
     StatService.addProvider(function(player)
-        local upgrades = Config.Upgrades
-        return {
-            WalkSpeed = { Add = upgrades.Sneakers.PerLevel * UpgradeService.getLevel(player, "Sneakers") },
-            TicketReward = { Bonus = upgrades.BetterPen.PerLevel * UpgradeService.getLevel(player, "BetterPen") },
-        }
+        local effects = {}
+        for id, definition in Config.Upgrades do
+            local effect = effects[definition.Stat] or {}
+            effects[definition.Stat] = effect
+            effect[definition.Kind] = (effect[definition.Kind] or 0)
+                + definition.PerLevel * UpgradeService.getTier(player, id)
+        end
+        return effects
     end)
     GameEvents.on("StatsChanged", function(player)
         if player.Character then
             task.spawn(UpgradeService.applyToCharacter, player, player.Character)
         end
-    end)
-    local notify = Remotes.get("Notify")
-    Remotes.get("PurchaseUpgrade").OnServerEvent:Connect(function(player, upgradeId)
-        if typeof(upgradeId) ~= "string" then
-            return
-        end
-        local _, message = UpgradeService.purchase(player, upgradeId)
-        notify:FireClient(player, message)
     end)
 end
 

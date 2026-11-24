@@ -23,6 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
 local GameClock = require(Shared:WaitForChild("GameClock"))
+local Progression = require(Shared:WaitForChild("Progression"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Client = script.Parent.Parent
@@ -32,6 +33,7 @@ local State = require(PhoneFolder:WaitForChild("PhoneState"))
 local AppsFolder = PhoneFolder:WaitForChild("Apps")
 local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
+local ClientState = require(Util:WaitForChild("ClientState"))
 local Settings = require(Util:WaitForChild("Settings"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local Waypoint = require(Util:WaitForChild("Waypoint"))
@@ -742,6 +744,7 @@ function PhoneController.start()
         State = State,
         Config = Config,
         Format = Format,
+        stat = ClientState.stat,
         Player = player,
         Settings = Settings,
         Sfx = Sfx,
@@ -883,6 +886,12 @@ function PhoneController.start()
         else
             toast("Ajoneuvon tietoja ei saatu", "bad")
         end
+    end)
+
+    -- The HUD plays the sound; the phone shows it as a notification too.
+    Remotes.get("LevelUp").OnClientEvent:Connect(function(level)
+        local unlocks = Progression.unlocksAt(level)
+        notify("Taso " .. level .. ": " .. table.concat(unlocks, ", "), "good", "Taso nousi", "\u{2B50}", Color3.fromRGB(240, 170, 40), true)
     end)
 
     -- Shift widget on the home screen.

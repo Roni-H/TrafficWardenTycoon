@@ -9,7 +9,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local ClientState = {}
 
@@ -25,6 +27,11 @@ end
 
 function ClientState.get(key: string)
     return values[key]
+end
+
+-- A combined stat (see StatService), or its base value before the state has loaded.
+function ClientState.stat(name: string): number
+    return (values.Stats or Config.Stats)[name]
 end
 
 function ClientState.observe(key: string, callback)

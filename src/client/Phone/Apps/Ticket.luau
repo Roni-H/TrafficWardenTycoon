@@ -19,7 +19,7 @@ function App.build(page, ctx)
 
     local empty = Ui.emptyState(scroll, "\u{1F9FE}", "Valitse ensin ajoneuvo: paina autolla Tarkasta tai skannaa kilpi.", "Skannaa l\u{e4}hin kilpi", function()
         if not State.scan() then
-            ctx.toast("Ei ajoneuvoa " .. Config.Phone.ScanDistance .. " m s\u{e4}teell\u{e4}", "bad")
+            ctx.toast("Ei ajoneuvoa " .. ctx.stat("ScanDistance") .. " m s\u{e4}teell\u{e4}", "bad")
         end
     end)
     empty.LayoutOrder = 1
@@ -149,11 +149,11 @@ function App.build(page, ctx)
         photosValue.Text = string.format("%s %d / %d", if photosOk then "\u{2713}" else "\u{D7}", record.Photos, record.RequiredPhotos)
         photosValue.TextColor3 = if photosOk then T.Green else T.Amber
 
-        local near = record.Distance >= 0 and record.Distance <= Config.Phone.ActionDistance
+        local near = record.Distance >= 0 and record.Distance <= ctx.stat("ActionDistance")
         distanceValue.Text = if record.Distance < 0 then "-" else ("~" .. record.Distance .. " m")
         distanceValue.TextColor3 = if near then T.Green else T.Amber
 
-        local locked = record.Ticketed or record.Rejected
+        local locked = record.Ticketed or record.Rejected or record.Cleared
         options.Visible = not locked
         chooseLabel.Visible = not locked
         confirmButton.Visible = not locked
@@ -162,6 +162,12 @@ function App.build(page, ctx)
             Ui.setTone(stateBadge, "good")
             messageLabel.Text = "Sakko on kirjattu. Maksulappu tulostettu."
             messageLabel.TextColor3 = T.Green
+            messageLabel.Visible = true
+        elseif record.Cleared then
+            stateBadge.Text = "KUNNOSSA"
+            Ui.setTone(stateBadge, "info")
+            messageLabel.Text = "Auto on merkitty laillisesti pysäköidyksi."
+            messageLabel.TextColor3 = T.Blue
             messageLabel.Visible = true
         elseif record.Rejected then
             stateBadge.Text = "HYL\u{c4}TTY"
