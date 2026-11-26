@@ -185,6 +185,10 @@ local function animateRarity(now)
     farTick += 1
     local doFar = farTick % 8 == 0
     for _, tag in CollectionService:GetTagged("RarityTag") do
+        -- a tag stays hidden until its car gets a correct ticket: nothing to animate
+        if not tag.Enabled then
+            continue
+        end
         local tier = Rarity.byId[tag:GetAttribute("Rarity") or ""]
         local card = tag:FindFirstChild("Card")
         local adornee = tag.Parent
