@@ -209,8 +209,8 @@ local function nearLot(player, owner)
         return false
     end
     local plot = (owner or player):GetAttribute("Plot")
-    local origin = if plot then PlotLayout.origin(plot) else HQCatalog.Origin
-    local centre = origin - Vector3.new(0, 0, HQCatalog.Stages[#HQCatalog.Stages].Depth / 2)
+    local fromOrigin = Vector3.new(0, 0, -HQCatalog.Stages[#HQCatalog.Stages].Depth / 2)
+    local centre = if plot then PlotLayout.point(plot, fromOrigin) else HQCatalog.Origin + fromOrigin
     return (root.Position - centre).Magnitude <= Config.HQ.ActionRange
 end
 

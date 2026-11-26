@@ -34,7 +34,10 @@ local Sfx = require(Util:WaitForChild("Sfx"))
 local L, K = Locale.get, Locale.token
 local T = Ui.Theme
 local CELL = HQCatalog.CellSize
-local ORIGIN = HQCatalog.Origin -- the office's origin on this player's plot (set in open)
+-- Build mode works in the canonical office space (HQCatalog.Origin, front towards -Z);
+-- TRANSFORM carries it onto this player's plot (PlotLayout.myTransform, set in open).
+local ORIGIN = HQCatalog.Origin
+local TRANSFORM = CFrame.identity
 local PlotLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlotLayout"))
 local CAMERA_MARGIN = 1.35 -- room around the building for the panels
 local HIDDEN_GUIS = { "WorkPhone", "Minimap" }
@@ -147,7 +150,7 @@ local function updateGhost()
     if not ghost then
         return
     end
-    local cframe = HQLayout.worldCFrame(ghost.ItemId, ghost.X, ghost.Z, ghost.R) + (ORIGIN - HQCatalog.Origin)
+    local cframe = TRANSFORM * HQLayout.worldCFrame(ghost.ItemId, ghost.X, ghost.Z, ghost.R)
     local w, d = HQLayout.footprint(ghost.ItemId, ghost.R)
     local fits, reason = HQLayout.canPlace(hq(), level(), ghost.ItemId, ghost.X, ghost.Z, ghost.R, ghost.MoveId)
     ghost.Fits = fits
@@ -265,6 +268,7 @@ local function pointerCell(position)
         return nil
     end
     local point = ray.Origin + ray.Direction * ((ORIGIN.Y - ray.Origin.Y) / ray.Direction.Y)
+    point = TRANSFORM:PointToObjectSpace(point) -- back into the canonical office space
     return (point.X - ORIGIN.X) / CELL, (ORIGIN.Z - point.Z) / CELL
 end
 
@@ -538,8 +542,9 @@ local function aimCamera()
     local aspect = camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1)
     local needed = math.max(size.Depth, size.Width / aspect) * CAMERA_MARGIN
     local height = needed / 2 / math.tan(math.rad(camera.FieldOfView / 2)) + HQCatalog.WallHeight
-    local target = ORIGIN - Vector3.new(0, 0, size.Depth / 2 + size.Depth * 0.06)
-    camera.CFrame = CFrame.lookAt(target + Vector3.new(0, height, 0), target, Vector3.zAxis)
+    local target = TRANSFORM * (ORIGIN - Vector3.new(0, 0, size.Depth / 2 + size.Depth * 0.06))
+    -- screen-up points at the back wall, so the front door is at the bottom on every plot
+    camera.CFrame = CFrame.lookAt(target + Vector3.new(0, height, 0), target, TRANSFORM:VectorToWorldSpace(Vector3.zAxis))
 end
 
 function BuildController.close()
@@ -568,7 +573,7 @@ function BuildController.close()
 end
 
 function BuildController.open()
-    ORIGIN = PlotLayout.myOrigin()
+    TRANSFORM = PlotLayout.myTransform()
     local player = Players.LocalPlayer
     local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if isOpen or not hq() or not humanoid or humanoid.Health <= 0 then

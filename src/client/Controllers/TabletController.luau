@@ -49,7 +49,7 @@ local PlotLayout = require(Shared:WaitForChild("PlotLayout"))
 
 local function lotCentre()
     local stages = HQCatalog.Stages
-    return PlotLayout.myOrigin() - Vector3.new(0, 0, stages[#stages].Depth / 2)
+    return PlotLayout.myPoint(Vector3.new(0, 0, -stages[#stages].Depth / 2))
 end
 
 local function playerInRange(player)

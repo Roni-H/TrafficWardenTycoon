@@ -63,7 +63,7 @@ local function startMine()
         others[plot].destroy()
         others[plot] = nil
     end
-    mine = Core.create(PlotLayout.origin(plot), mineSource)
+    mine = Core.create(PlotLayout.transform(plot), mineSource)
     mine.start("LocalHQ")
     mine.render()
 end
@@ -80,7 +80,7 @@ local function syncOther(index)
     end
     local renderer = others[index]
     if not renderer then
-        renderer = Core.create(PlotLayout.origin(index), function()
+        renderer = Core.create(PlotLayout.transform(index), function()
             local hq = decode(model:GetAttribute("HQ"))
             return hq, model:GetAttribute("Level") or 1, { Name = model:GetAttribute("CompanyName") or "" }, decode(model:GetAttribute("Upgrades")) or {}
         end)

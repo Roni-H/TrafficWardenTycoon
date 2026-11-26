@@ -39,7 +39,7 @@ local UiBus = require(Util:WaitForChild("UiBus"))
 local L, K = Locale.get, Locale.token
 
 -- In the canonical office position (HQCatalog.Origin); the intro moves them onto the
--- player's own plot in the HQ Park with PlotLayout.offset.
+-- player's own plot in the HQ Park with PlotLayout.myToWorld.
 local HQ_CENTRE = Vector3.new(1245, 290, -1430)
 local LOT_CARS = Vector3.new(1311, 286, -1450) -- the parking lot next to the office
 local PLOT_WAIT = 5 -- seconds to wait for the server to hand out the plot
@@ -352,15 +352,19 @@ function IntroController.play()
 
     -- the shots of the office and its lot follow the player's plot (own, or the party
     -- owner's when working in someone's company)
+    -- (worked out in the canonical office space, carried onto the plot with at(), which also
+    -- turns them for the second row)
     PlotLayout.waitOwnPlot(PLOT_WAIT)
-    local plotOffset = PlotLayout.myOffset()
-    local hqCentre = HQ_CENTRE + plotOffset
-    local lotCars = LOT_CARS + plotOffset
+    local function at(point)
+        return PlotLayout.myToWorld(point)
+    end
+    local hqCentre = HQ_CENTRE
+    local lotCars = LOT_CARS
 
     local here = if rootPart then rootPart.Position else Config.HQ.SpawnPosition
     local cars = carsNear(here)
     local car = cars[1]
-    local carPos = if car then car:GetPivot().Position else lotCars
+    local carPos = if car then car:GetPivot().Position else at(lotCars)
     local heroPos = if rootPart then rootPart.Position else Config.HQ.SpawnPosition
     local heroLook = if rootPart then rootPart.CFrame.LookVector else Vector3.zAxis
     local heroRight = if rootPart then rootPart.CFrame.RightVector else Vector3.xAxis
@@ -375,8 +379,8 @@ function IntroController.play()
     local name = player.DisplayName
     local beats = {
         { 0, function()
-            shot(CFrame.lookAt(hqCentre + Vector3.new(160, 190, -260), hqCentre + Vector3.new(-120, 0, 120)),
-                CFrame.lookAt(hqCentre + Vector3.new(40, 120, -200), hqCentre + Vector3.new(-60, 0, 80)), 2.5)
+            shot(CFrame.lookAt(at(hqCentre + Vector3.new(160, 190, -260)), at(hqCentre + Vector3.new(-120, 0, 120))),
+                CFrame.lookAt(at(hqCentre + Vector3.new(40, 120, -200)), at(hqCentre + Vector3.new(-60, 0, 80))), 2.5)
             tween(cover, 0.5, { BackgroundTransparency = 1 })
             tween(barTop, 0.5, { Position = UDim2.fromScale(0, 0) })
             tween(barBottom, 0.5, { Position = UDim2.fromScale(0, 1) })
@@ -396,8 +400,8 @@ function IntroController.play()
                 shot(CFrame.lookAt(centre + side + cf.LookVector * 16 + Vector3.new(0, 2, 0), centre),
                     CFrame.lookAt(centre + side - cf.LookVector * 10 + Vector3.new(0, 3, 0), centre), 2.3, 62)
             else
-                shot(CFrame.lookAt(lotCars + Vector3.new(-14, 2, 55), lotCars + Vector3.new(0, 0, 20)),
-                    CFrame.lookAt(lotCars + Vector3.new(-14, 3, -30), lotCars + Vector3.new(0, 0, -50)), 2.3, 62)
+                shot(CFrame.lookAt(at(lotCars + Vector3.new(-14, 2, 55)), at(lotCars + Vector3.new(0, 0, 20))),
+                    CFrame.lookAt(at(lotCars + Vector3.new(-14, 3, -30)), at(lotCars + Vector3.new(0, 0, -50))), 2.3, 62)
             end
             say(K("intro.unsafe.kicker"), K("intro.unsafe.title"), nil)
         end },
@@ -435,8 +439,8 @@ function IntroController.play()
         end },
         { 9.4, function()
             doFlash()
-            shot(CFrame.lookAt(hqCentre + Vector3.new(-50, 10, -70), hqCentre),
-                CFrame.lookAt(hqCentre + Vector3.new(-30, 75, -95), hqCentre + Vector3.new(20, 0, 0)), 2.2, 65)
+            shot(CFrame.lookAt(at(hqCentre + Vector3.new(-50, 10, -70)), at(hqCentre)),
+                CFrame.lookAt(at(hqCentre + Vector3.new(-30, 75, -95)), at(hqCentre + Vector3.new(20, 0, 0))), 2.2, 65)
             say(nil, K("intro.empire.title"), nil)
         end },
         { 9.7, function()

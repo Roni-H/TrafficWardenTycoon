@@ -81,13 +81,14 @@ end
 
 local PlotLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlotLayout"))
 
--- Everything is drawn on the plot of the office this player builds in (HQ Park).
-local function off()
-    return PlotLayout.myOffset()
+-- Everything is drawn on the plot of the office this player builds in (HQ Park): worked
+-- out in the canonical office space, then carried onto the plot (it may be turned).
+local function onPlot(cframe)
+    return PlotLayout.myToWorld(cframe)
 end
 
 local function deskCFrame(item)
-    return HQLayout.worldCFrame(item.Item, item.X, item.Z, item.R) + Vector3.new(0, 0.12, 0) + off()
+    return onPlot(HQLayout.worldCFrame(item.Item, item.X, item.Z, item.R) + Vector3.new(0, 0.12, 0))
 end
 
 -- The first place a new desk fits, back of the office first.
@@ -526,7 +527,7 @@ local function slotMark(index)
     end
     local slot = HQCatalog.GarageSlots[index]
     local item = HQCatalog.Items.GarageBay
-    local cf = HQLayout.worldCFrame("GarageBay", slot.X, slot.Z, slot.R) + Vector3.new(0, 0.14, 0) + off()
+    local cf = onPlot(HQLayout.worldCFrame("GarageBay", slot.X, slot.Z, slot.R) + Vector3.new(0, 0.14, 0))
     local hx, hz = item.W * HQCatalog.CellSize / 2 - 0.2, item.D * HQCatalog.CellSize / 2 - 0.2
     local model = Instance.new("Model")
     model.Name = "GarageSlot" .. index
@@ -632,7 +633,7 @@ local function sync()
     if #deskList < maxDesks then
         local x, z, r = HQLayout.autoSpot(hq, level, "Workstation")
         if x then
-            local cf = HQLayout.worldCFrame("Workstation", x, z, r) + off()
+            local cf = onPlot(HQLayout.worldCFrame("Workstation", x, z, r))
             local cost = HQLayout.cost("Workstation", #deskList)
             local pad = makePad("Desk", cf.Position + Vector3.new(0, 0.2, 0), Color3.fromRGB(70, 220, 120), "\u{1F5A5}\u{FE0F}", L("office.pad_desk"), cost)
             pad.Action = function()
@@ -660,7 +661,7 @@ local function sync()
     end
     if fieldOpen then
         local depth = HQCatalog.Stages[HQLayout.stageFor(level)].Depth
-        local position = PlotLayout.myOrigin() + Vector3.new(10, 0.2, -depth - 6)
+        local position = PlotLayout.myPoint(Vector3.new(10, 0.2, -depth - 6))
         local pad = makePad("HireField", position, Color3.fromRGB(255, 160, 60), "\u{1F46E}", L("office.pad_hire_field"), if officeOpen then Config.Company.Levels[1].HireFee else fee)
         pad.Choose = nil
         pad.Action = function()

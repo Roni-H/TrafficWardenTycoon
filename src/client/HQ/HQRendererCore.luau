@@ -33,11 +33,22 @@ end
 
 local HQRenderer = {}
 
--- One renderer per office on the map. ORIGIN: the office origin of that plot; source():
--- hq, level, company ({ Name }), upgrade tiers.
-function HQRenderer.create(ORIGIN, source)
+-- One renderer per office on the map. TRANSFORM: PlotLayout.transform of that plot;
+-- source(): hq, level, company ({ Name }), upgrade tiers.
+-- Everything is built in the canonical place (HQCatalog.Origin, front towards -Z) and then
+-- carried onto the plot in one go (place), so the second row's half turn needs no maths in
+-- the drawing code.
+function HQRenderer.create(TRANSFORM, source)
 local self = {}
-local OFFSET = ORIGIN - HQCatalog.Origin
+local ORIGIN = HQCatalog.Origin
+
+local function place(folder)
+    for _, part in folder:GetDescendants() do
+        if part:IsA("BasePart") then
+            part.CFrame = TRANSFORM * part.CFrame
+        end
+    end
+end
 
 local root, shell, roof, itemFolder, signLabel
 local exteriorGround, exteriorRoof, exteriorKey -- HQExterior: what each level and building upgrade adds outside
@@ -391,7 +402,7 @@ local function syncItems(hq)
         end
         if current.Key ~= key then
             current.Key = key
-            current.Model:PivotTo(HQLayout.worldCFrame(item.Item, item.X, item.Z, item.R) + Vector3.new(0, 0.12, 0) + OFFSET)
+            current.Model:PivotTo(TRANSFORM * (HQLayout.worldCFrame(item.Item, item.X, item.Z, item.R) + Vector3.new(0, 0.12, 0)))
             current.Model.Parent = itemFolder
         end
     end
@@ -417,6 +428,7 @@ local function render()
     if key ~= shellKey then
         shellKey = key
         buildShell(stage, hq.Layout, hq.Style, level)
+        place(shell)
     end
     syncItems(hq)
     -- The outside grows with the level and the building upgrades.
@@ -440,11 +452,12 @@ local function render()
             Level = level,
             Tiers = tiers,
             Name = company and company.Name or "",
-            Offset = OFFSET,
         })
         if not ok then
             warn("[HQRenderer] exterior: " .. tostring(err))
         end
+        place(exteriorGround)
+        place(exteriorRoof)
         self.setRoofVisible(roofVisible)
     end
     if signLabel and company then

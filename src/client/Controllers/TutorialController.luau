@@ -301,7 +301,7 @@ function TutorialController.start()
             if UiBus.get("PropertyInRange") or UiBus.get("TabletOpen") then
                 return nil -- on the lot: the Property button is lit instead
             end
-            return PlotLayout.myOrigin() + Vector3.new(0, 3, -30)
+            return PlotLayout.myPoint(Vector3.new(0, 3, -30))
         elseif kind == "Computer" then
             local screen = CollectionService:GetTagged(Config.Company.ComputerTag)[1]
             return screen and screen.Position
