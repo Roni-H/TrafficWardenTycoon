@@ -289,6 +289,21 @@ local function candidateSpots(player, level, origin, minOverride)
     return list
 end
 
+-- Distance on the ground from a spot to the nearest parked car (capped: far enough is
+-- far enough, so the cap keeps the choice random among the empty parts of the map).
+local function roomAround(spot)
+    local best = V.SpreadDistance
+    local position = spot.Position
+    for other in occupied do
+        local offset = other.Position - position
+        local distance = Vector2.new(offset.X, offset.Z).Magnitude
+        if distance < best then
+            best = distance
+        end
+    end
+    return best
+end
+
 -- Chooses spot + car facts for one new car. Returns spot, carData, truth (nil = legal).
 local function chooseCar(player, origin)
     local level = playerLevel(player)
@@ -355,10 +370,20 @@ local function chooseCar(player, origin)
                 table.insert(fitting, spot)
             end
         end
-        for _ = 1, math.min(#fitting, 12) do
+        -- Best-candidate sampling: of a few random spots, try first the ones furthest from
+        -- the cars already parked, so the cars spread over the whole area instead of piling
+        -- up round the player.
+        local sample = {}
+        for _ = 1, math.min(#fitting, V.SpreadSamples) do
             local index = random:NextInteger(1, #fitting)
-            local spot = fitting[index]
+            table.insert(sample, { Spot = fitting[index], Room = roomAround(fitting[index]) })
             table.remove(fitting, index)
+        end
+        table.sort(sample, function(x, y)
+            return x.Room > y.Room
+        end)
+        for _, candidate in sample do
+            local spot = candidate.Spot
             local car = ParkingRules.makeCar(spot, wanted, observed, random)
             if car then
                 local truth = ParkingRules.evaluate(spot, car)

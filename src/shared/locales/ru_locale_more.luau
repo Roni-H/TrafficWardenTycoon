@@ -77,6 +77,8 @@ return {
     ["extra.Vip"] = "VIP-машины",
     ["gate.locked"] = "🔒 {area} ещё закрыт – открой его на {level} уровне (Компания → Районы)",
     ["gate.sign"] = "Откроется на {level} уровне · Компания → Районы",
+    ["gate.opened"] = "🔓 {area} открыт!",
+    ["gate.opened_sub"] = "Новые улицы для патруля – и штрафы крупнее",
     ["gear.GlowBlue"] = "Синяя",
     ["gear.GlowGold"] = "Золотая",
     ["gear.GlowGreen"] = "Зелёная",

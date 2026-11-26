@@ -77,6 +77,8 @@ return {
     ["extra.Vip"] = "Mga VIP na kotse",
     ["gate.locked"] = "🔒 Sarado pa ang {area} – buksan sa level {level} (Kompanya → Mga Lugar)",
     ["gate.sign"] = "Bubukas sa level {level} · Kompanya → Mga Lugar",
+    ["gate.opened"] = "🔓 Bukas na ang {area}!",
+    ["gate.opened_sub"] = "Bagong kalye na babantayan – at mas malalaking tiket",
     ["gear.GlowBlue"] = "Asul",
     ["gear.GlowGold"] = "Ginto",
     ["gear.GlowGreen"] = "Berde",

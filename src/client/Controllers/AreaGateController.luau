@@ -10,11 +10,16 @@
     (about 3 m): then that wall and its sign fade in, and fade out again when they walk away.
     So the border can be seen from further away, a faint red line runs along the ground under
     every wall, with a small lock icon over the middle of the longer ones (LINE_DISTANCE).
+
+    Running (or driving) into a wall flashes it, plays the error sound and says in the
+    notification bar what opens the area. When the company opens an area, its old walls turn
+    green and sink into the ground in a burst of sparkles, with a big "{area} is open!" card.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -22,10 +27,15 @@ local CityAreas = require(Shared:WaitForChild("CityAreas"))
 local Config = require(Shared:WaitForChild("Config"))
 local Locale = require(Shared:WaitForChild("Locale"))
 
-local Util = script.Parent.Parent:WaitForChild("Util")
+local Client = script.Parent.Parent
+local Ui = require(Client:WaitForChild("Phone"):WaitForChild("Ui"))
+local Util = Client:WaitForChild("Util")
+local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
+local Sfx = require(Util:WaitForChild("Sfx"))
+local UiBus = require(Util:WaitForChild("UiBus"))
 
-local L = Locale.get
+local L, K = Locale.get, Locale.token
 local HEIGHT = 46
 local Y = 284
 local RED = Color3.fromRGB(255, 70, 60)
@@ -33,6 +43,10 @@ local SHOW_DISTANCE = 11 -- studs (1 stud = 0.28 m: about 3 m)
 local FULL_DISTANCE = 5 -- fully visible this close
 local LINE_Y = 284.4 -- just above the kerb / pavement
 local LINE_DISTANCE = 90 -- the lock icon over a border line shows from this far
+local GREEN = Color3.fromRGB(80, 230, 120)
+local BUMP_COOLDOWN = 3 -- seconds between two "closed" messages
+local FLASH_SECONDS = 0.6
+local OPEN_SECONDS = 1.8 -- an opened area's walls sink away this long
 
 local AreaGateController = {}
 
@@ -43,10 +57,171 @@ end
 
 local folder = nil
 local lastKey = nil
+local lastUnlocked = nil -- the opened areas at the last build (nil before the first)
+local lastBump = 0
+
+-- Is `hit` part of the local player's character or of the vehicle they sit in?
+local function isMine(hit)
+    local character = Players.LocalPlayer.Character
+    if not character then
+        return false
+    end
+    if hit:IsDescendantOf(character) then
+        return true
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local seat = humanoid and humanoid.SeatPart
+    local vehicle = seat and seat:FindFirstAncestorWhichIsA("Model")
+    return vehicle ~= nil and vehicle ~= Workspace and hit:IsDescendantOf(vehicle)
+end
+
+-- Ran into a closed area's wall: flash it, buzz and say what opens it.
+local function bump(wall, locked)
+    local now = os.clock()
+    wall:SetAttribute("FlashUntil", now + FLASH_SECONDS)
+    if now - lastBump < BUMP_COOLDOWN then
+        return
+    end
+    lastBump = now
+    Sfx.play("Error")
+    local area = areaById[locked]
+    UiBus.call("Notify", K("gate.locked", { area = K("area." .. locked), level = area and area.UnlockLevel or 1 }), {
+        Icon = "\u{1F512}",
+        Tone = "bad",
+        Quiet = true, -- the error sound already played
+    })
+end
+
+-- Big card in the middle of the screen: "{area} is open!".
+local function openedCard(areaId)
+    local player = Players.LocalPlayer
+    local gui = Ui.new("ScreenGui", {
+        Name = "AreaOpened",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 140,
+        Parent = player:WaitForChild("PlayerGui"),
+    })
+    local card = Ui.new("CanvasGroup", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.4),
+        Size = UDim2.fromOffset(720, 120),
+        BackgroundTransparency = 1,
+        GroupTransparency = 1,
+        Parent = gui,
+    })
+    local scale = Ui.new("UIScale", { Scale = 0.6, Parent = card })
+    local viewport = Workspace.CurrentCamera.ViewportSize
+    local fitScale = math.clamp(math.min(viewport.X / 760, viewport.Y / 380), 0.45, 1.2)
+    local head = Ui.text(card, K("gate.opened", { area = K("area." .. areaId) }), 54, {
+        Size = UDim2.new(1, 0, 0, 64),
+        Font = Enum.Font.FredokaOne,
+        TextColor3 = GREEN,
+        TextStrokeTransparency = 0.2,
+        TextStrokeColor3 = Color3.fromRGB(10, 12, 20),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+    })
+    Ui.fit(head)
+    local sub = Ui.text(card, K("gate.opened_sub"), 20, {
+        Position = UDim2.fromOffset(0, 70),
+        Size = UDim2.new(1, 0, 0, 28),
+        Font = Enum.Font.GothamBold,
+        TextStrokeTransparency = 0.3,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+    })
+    Ui.fit(sub)
+    Anim.tween(card, 0.25, { GroupTransparency = 0 })
+    Anim.tween(scale, 0.5, { Scale = fitScale }, Enum.EasingStyle.Back)
+    task.delay(3.4, function()
+        Anim.tween(card, 0.4, { GroupTransparency = 1, Position = UDim2.fromScale(0.5, 0.34) })
+        task.wait(0.45)
+        gui:Destroy()
+    end)
+end
+
+-- The walls of a just-opened area turn green, sparkle and sink into the ground.
+local function dissolve(walls)
+    if #walls == 0 then
+        return
+    end
+    local holder = Instance.new("Folder")
+    holder.Name = "AreaGatesOpening"
+    holder.Parent = Workspace
+    local info = TweenInfo.new(OPEN_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+    for _, wall in walls do
+        wall.CanCollide = false
+        wall.CanTouch = false
+        wall.Color = GREEN
+        wall.Transparency = 0.25
+        wall.Parent = holder
+        for _, child in wall:GetDescendants() do
+            if child:IsA("BillboardGui") then
+                child.Enabled = false
+            elseif child:IsA("BasePart") then
+                child.Color = GREEN
+            end
+        end
+        local sparkles = Instance.new("ParticleEmitter")
+        sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        sparkles.Color = ColorSequence.new(GREEN, Color3.fromRGB(255, 240, 140))
+        sparkles.LightEmission = 1
+        sparkles.Size = NumberSequence.new(1.4, 0)
+        sparkles.Lifetime = NumberRange.new(0.8, 1.4)
+        sparkles.Speed = NumberRange.new(4, 10)
+        sparkles.SpreadAngle = Vector2.new(30, 30)
+        sparkles.EmissionDirection = Enum.NormalId.Top
+        sparkles.Rate = 0
+        sparkles.Parent = wall
+        sparkles:Emit(math.clamp(math.floor(wall.Size.Z / 4), 6, 40))
+        TweenService:Create(wall, info, {
+            Transparency = 1,
+            CFrame = wall.CFrame - Vector3.new(0, HEIGHT, 0),
+        }):Play()
+        local line = wall:FindFirstChild("GateLine")
+        if line then
+            line.Parent = holder -- stays on the ground while the wall sinks
+            TweenService:Create(line, info, { Transparency = 1 }):Play()
+        end
+    end
+    task.delay(OPEN_SECONDS + 1.5, function()
+        holder:Destroy()
+    end)
+end
 
 local function build(unlocked)
+    -- areas opened since the last build: their walls go out with an effect
+    local opened = {}
+    if lastUnlocked then
+        for id in unlocked do
+            if not lastUnlocked[id] then
+                table.insert(opened, id)
+            end
+        end
+    end
+    lastUnlocked = table.clone(unlocked)
+    local leaving = {}
     if folder then
+        for _, id in opened do
+            for _, wall in folder:GetChildren() do
+                if wall:GetAttribute("Locked") == id then
+                    table.insert(leaving, wall)
+                end
+            end
+        end
+        for _, wall in leaving do
+            wall.Parent = nil
+        end
         folder:Destroy()
+    end
+    dissolve(leaving)
+    if #opened > 0 then
+        Sfx.play("LevelUp")
+        for _, id in opened do
+            openedCard(id)
+            UiBus.call("Notify", K("gate.opened", { area = K("area." .. id) }), { Icon = "\u{1F513}", Tone = "good", Quiet = true })
+        end
     end
     folder = Instance.new("Folder")
     folder.Name = "AreaGates"
@@ -60,13 +235,19 @@ local function build(unlocked)
             wall.Name = "Gate_" .. locked
             wall.Anchored = true
             wall.CanCollide = true
-            wall.CanTouch = false
+            wall.CanTouch = true -- bump feedback (Touched fires here for our own character)
             wall.CastShadow = false
             wall.Material = Enum.Material.ForceField
             wall.Color = RED
             wall.Transparency = 1 -- hidden until the player is near (see start)
             wall:SetAttribute("From", from)
             wall:SetAttribute("To", to)
+            wall:SetAttribute("Locked", locked)
+            wall.Touched:Connect(function(hit)
+                if isMine(hit) then
+                    bump(wall, locked)
+                end
+            end)
             wall.Size = Vector3.new(1.2, HEIGHT, length)
             wall.CFrame = CFrame.lookAt(Vector3.new(middle.X, Y + HEIGHT / 2, middle.Z), Vector3.new(to.X, Y + HEIGHT / 2, to.Z)) * CFrame.Angles(0, 0, 0)
             -- lookAt points -Z along the segment; the wall is long on its Z axis
@@ -180,6 +361,12 @@ function AreaGateController.start()
                 alpha = math.clamp((SHOW_DISTANCE - distance) / (SHOW_DISTANCE - FULL_DISTANCE), 0, 1)
             end
             local shimmer = 0.1 + (math.sin(t * 2) + 1) * 0.08
+            -- just bumped into: fully lit for a moment
+            local flash = (wall:GetAttribute("FlashUntil") or 0) - os.clock()
+            if flash > 0 then
+                alpha = 1
+                shimmer = 0
+            end
             wall.Transparency = 1 - alpha * (1 - shimmer)
             local sign = wall:FindFirstChildOfClass("BillboardGui")
             if sign then

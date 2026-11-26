@@ -3,6 +3,11 @@
     Client entry point. Only starts controllers - UI/input logic lives in Controllers/.
 ]]
 
+-- The HUD, phone and computer are laid out for a wide screen: phones stay in landscape
+-- (either way up). The place's StarterGui allows any orientation, so set it here first.
+local Players = game:GetService("Players")
+Players.LocalPlayer:WaitForChild("PlayerGui").ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+
 local Controllers = script.Parent.Controllers
 
 local BuildController = require(Controllers.BuildController)

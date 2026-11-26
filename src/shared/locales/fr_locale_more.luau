@@ -77,6 +77,8 @@ return {
     ["extra.Vip"] = "Voitures VIP",
     ["gate.locked"] = "🔒 {area} est encore fermé – ouvre-le au niveau {level} (Entreprise → Zones)",
     ["gate.sign"] = "Dès le niveau {level} · Entreprise → Zones",
+    ["gate.opened"] = "🔓 {area} est ouvert !",
+    ["gate.opened_sub"] = "De nouvelles rues à patrouiller – et des amendes plus grosses",
     ["gear.GlowBlue"] = "Bleu",
     ["gear.GlowGold"] = "Or",
     ["gear.GlowGreen"] = "Vert",

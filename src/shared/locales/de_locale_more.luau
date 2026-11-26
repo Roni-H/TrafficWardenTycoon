@@ -77,6 +77,8 @@ return {
     ["extra.Vip"] = "VIP-Autos",
     ["gate.locked"] = "🔒 {area} ist noch gesperrt – öffne es ab Level {level} (Firma → Gebiete)",
     ["gate.sign"] = "Ab Level {level} · Firma → Gebiete",
+    ["gate.opened"] = "🔓 {area} ist jetzt offen!",
+    ["gate.opened_sub"] = "Neue Straßen für deine Streife – und höhere Strafzettel",
     ["gear.GlowBlue"] = "Blau",
     ["gear.GlowGold"] = "Gold",
     ["gear.GlowGreen"] = "Grün",

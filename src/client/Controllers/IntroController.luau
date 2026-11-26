@@ -596,7 +596,11 @@ function IntroController.welcome()
     })
     local scale = Ui.new("UIScale", { Scale = 0.6, Parent = card })
     local camera = Workspace.CurrentCamera
-    local fitScale = math.clamp(camera.ViewportSize.X / 760, 0.45, 1.2)
+    -- on a phone the screen is short: fit the height too
+    local viewport = camera.ViewportSize
+    local fitScale = math.clamp(math.min(viewport.X / 760, viewport.Y / 420), 0.45, 1.2)
+    -- the tutorial card sits in the same spot on small screens: it waits until we are gone
+    UiBus.set("WelcomeShowing", true)
     Ui.text(card, "\u{1F44B}", 44, { Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
     local head = Ui.text(card, headline, 58, {
         Position = UDim2.fromOffset(0, 48),
@@ -626,6 +630,7 @@ function IntroController.welcome()
         tween(card, 0.4, { GroupTransparency = 1, Position = UDim2.fromScale(0.5, 0.3) })
         task.wait(0.45)
         gui:Destroy()
+        UiBus.set("WelcomeShowing", false)
     end)
 end
 

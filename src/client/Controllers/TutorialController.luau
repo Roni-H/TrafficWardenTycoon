@@ -446,6 +446,19 @@ function TutorialController.start()
         placeCard()
     end)
 
+    -- The big welcome after the intro covers the same part of the screen (on a phone the
+    -- two would overlap): the card waits and slides in once the welcome has gone.
+    UiBus.observe("WelcomeShowing", function(showing)
+        if showing then
+            card.Visible = false
+        elseif not card.Visible then
+            card.Visible = true
+            local target = card.Position
+            card.Position = target - UDim2.fromOffset(0, 40)
+            Anim.tween(card, 0.45, { Position = target }, Enum.EasingStyle.Back)
+        end
+    end)
+
     -- Spotlight: the rest of the screen dims a little and a big arrow shows what to press.
     local spotGui = Ui.new("ScreenGui", {
         Name = "TutorialSpotlight",

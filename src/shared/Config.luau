@@ -125,8 +125,14 @@ local Config = {
         PerPlayer = 10,
         SpawnIntervalSeconds = 1,
         MinDistance = 14,
-        SpawnRadius = 300,
-        DespawnDistance = 700, -- no player this close -> the car drives off
+        -- Big enough to reach the whole City Center from the HQ park, so the cars cover the
+        -- area instead of one corner round the player.
+        SpawnRadius = 550,
+        DespawnDistance = 800, -- no player this close -> the car drives off
+        -- Each new car tries SpreadSamples random spots, the emptiest first (furthest from
+        -- other parked cars; anything past SpreadDistance studs counts as empty).
+        SpreadSamples = 12,
+        SpreadDistance = 150,
         ExpireSeconds = 240, -- an untouched car drives off after this long
         TicketHoldSeconds = 1.5,
         DecidedDespawnSeconds = 2, -- a car judged legal / judged wrong drives off this fast

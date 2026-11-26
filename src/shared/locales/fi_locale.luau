@@ -803,6 +803,8 @@ return {
     ["party.role_changed"] = "Roolisi on nyt: {role}",
     ["starter.subtitle"] = "Kaikki mitä tarvitset lähtöön – yhdellä ostolla",
     ["gate.sign"] = "Avautuu tasolla {level} · Yritys → Alueet",
+    ["gate.opened"] = "🔓 {area} on nyt auki!",
+    ["gate.opened_sub"] = "Uusia katuja partioitavaksi – ja isommat sakot",
     ["gate.locked"] = "🔒 {area} on vielä suljettu – avaa se tasolla {level} (Yritys → Alueet)",
     ["office.pad_hire_field"] = "Palkkaa kenttävalvoja",
     ["office.pad_hire_office"] = "Palkkaa toimistoon",

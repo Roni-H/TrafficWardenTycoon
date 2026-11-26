@@ -77,6 +77,8 @@ return {
     ["extra.Vip"] = "Mobil VIP",
     ["gate.locked"] = "🔒 {area} masih tertutup – buka di level {level} (Perusahaan → Area)",
     ["gate.sign"] = "Terbuka di level {level} · Perusahaan → Area",
+    ["gate.opened"] = "🔓 {area} sudah terbuka!",
+    ["gate.opened_sub"] = "Jalan baru untuk dipatroli – dan tilang lebih besar",
     ["gear.GlowBlue"] = "Biru",
     ["gear.GlowGold"] = "Emas",
     ["gear.GlowGreen"] = "Hijau",

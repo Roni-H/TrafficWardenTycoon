@@ -803,6 +803,8 @@ return {
     ["party.role_changed"] = "Your role is now: {role}",
     ["starter.subtitle"] = "Everything for a flying start – in one purchase",
     ["gate.sign"] = "Opens at level {level} · Company → Areas",
+    ["gate.opened"] = "🔓 {area} is open!",
+    ["gate.opened_sub"] = "New streets to patrol – and bigger tickets",
     ["gate.locked"] = "🔒 {area} is still closed – open it at level {level} (Company → Areas)",
     ["office.pad_hire_field"] = "Hire field warden",
     ["office.pad_hire_office"] = "Hire office warden",
