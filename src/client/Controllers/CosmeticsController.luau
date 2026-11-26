@@ -7,13 +7,16 @@
       UI theme   the local player's Equipped.Theme recolours Shared Ui.Theme and everything
                  already on screen (exact colour swap), so every menu follows at once.
       Rare cars  animates the rarity tags over parked cars (CollectionService RarityTag) and
-                 rainbow paint / glow (RarityRainbow) on cars and patrol cars.
+                 rainbow paint / glow (RarityRainbow) on cars and patrol cars. A tag appears
+                 only after a correct ticket (ViolationService); then it pops up with a chime
+                 and, from Ultra Rare up, a burst of sparkles (celebrate).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Gear = require(Shared:WaitForChild("Gear"))
@@ -24,8 +27,11 @@ local Ui = require(Client:WaitForChild("Phone"):WaitForChild("Ui"))
 local Util = Client:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Nametag = require(Util:WaitForChild("Nametag"))
+local Sfx = require(Util:WaitForChild("Sfx"))
 
 local CosmeticsController = {}
+
+local CELEBRATE_HEAR = 70 -- studs: only wardens near the car hear the reveal
 
 local THEME_KEYS = { "Background", "Surface", "Card", "CardStroke", "Tile", "TileHover", "Accent", "AccentDeep", "OnAccent", "Amber", "AmberBg" }
 
@@ -236,8 +242,61 @@ local function animateRarity(now)
     end
 end
 
+-- The rarity tag of a correctly ticketed car pops up: grows in with a bounce, chimes (higher
+-- for rarer cars) and, from Ultra Rare up, throws sparkles in the rarity's colours.
+local function celebrate(tag)
+    local tier = Rarity.byId[tag:GetAttribute("Rarity") or ""]
+    local body = tag.Parent
+    if not tier or not body or not body:IsA("BasePart") then
+        return
+    end
+    local full = tag:GetAttribute("FullSize") or tag.Size
+    tag:SetAttribute("FullSize", full)
+    tag.Size = UDim2.fromOffset(full.X.Offset * 0.2, full.Y.Offset * 0.2)
+    TweenService:Create(tag, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = full }):Play()
+
+    local camera = workspace.CurrentCamera
+    local near = camera and (camera.CFrame.Position - body.Position).Magnitude <= CELEBRATE_HEAR
+    if not near then
+        return
+    end
+    Sfx.playPitched("Success", 0.9 + tier.Index * 0.06)
+    if tier.Index >= 4 then
+        local burst = Instance.new("ParticleEmitter")
+        burst.Name = "RarityBurst"
+        burst.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        burst.Color = Rarity.gradient(tier)
+        burst.LightEmission = 1
+        burst.Enabled = false
+        burst.Lifetime = NumberRange.new(0.6, 1.2)
+        burst.Speed = NumberRange.new(8, 16)
+        burst.SpreadAngle = Vector2.new(180, 180)
+        burst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+        burst.Parent = body
+        burst:Emit(18 + tier.Index * 4)
+        task.delay(2, function()
+            burst:Destroy()
+        end)
+    end
+end
+
+local function watchRarityTag(tag)
+    if not tag:IsA("BillboardGui") then
+        return
+    end
+    tag:GetPropertyChangedSignal("Enabled"):Connect(function()
+        if tag.Enabled then
+            celebrate(tag)
+        end
+    end)
+end
+
 function CosmeticsController.start()
     local player = Players.LocalPlayer
+    CollectionService:GetInstanceAddedSignal("RarityTag"):Connect(watchRarityTag)
+    for _, tag in CollectionService:GetTagged("RarityTag") do
+        watchRarityTag(tag)
+    end
     for _, key in THEME_KEYS do
         baseTheme[key] = Ui.Theme[key]
     end

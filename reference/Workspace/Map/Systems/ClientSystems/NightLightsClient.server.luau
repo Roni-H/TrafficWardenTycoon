@@ -1,7 +1,7 @@
 -- Runs on each client: turns on street lights near the camera and lights windows at night.
 local CS = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
-local RANGE = 260
+local RANGE = 160 -- studs from the camera; every other lamp has a light, the rest glow with Neon only
 local nightOn = nil
 local function isNight() local t = Lighting.ClockTime return t >= 18.3 or t < 6.2 end
 local function setWindows(on)

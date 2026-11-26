@@ -5,6 +5,9 @@
     "NO PARKING", ...) had a fixed 8 px text size. On the client only (the map itself is not
     changed) every board is scaled up by Config.Signs.BoardScale, keeping its bottom edge on
     the pole, and every text on it fills its row (TextScaled, up to Config.Signs.MaxTextSize).
+
+    The map in Studio is already baked this way (boards carry the attribute Scaled = true),
+    so normally there is nothing to do here; this only catches boards added later.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,6 +41,9 @@ local function fixBoard(board)
         return
     end
     done[board] = true
+    if board:GetAttribute("Scaled") then
+        return -- baked into the map already
+    end
     local scale = Config.Signs.BoardScale
     local old = board.Size
     local new = Vector3.new(old.X * scale, old.Y * scale, old.Z)

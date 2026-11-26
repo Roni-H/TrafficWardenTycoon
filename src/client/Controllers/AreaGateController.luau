@@ -8,6 +8,8 @@
 
     The walls are invisible (but solid) until the player comes within SHOW_DISTANCE of one
     (about 3 m): then that wall and its sign fade in, and fade out again when they walk away.
+    So the border can be seen from further away, a faint red line runs along the ground under
+    every wall, with a small lock icon over the middle of the longer ones (LINE_DISTANCE).
 ]]
 
 local Players = game:GetService("Players")
@@ -29,6 +31,8 @@ local Y = 284
 local RED = Color3.fromRGB(255, 70, 60)
 local SHOW_DISTANCE = 11 -- studs (1 stud = 0.28 m: about 3 m)
 local FULL_DISTANCE = 5 -- fully visible this close
+local LINE_Y = 284.4 -- just above the kerb / pavement
+local LINE_DISTANCE = 90 -- the lock icon over a border line shows from this far
 
 local AreaGateController = {}
 
@@ -67,6 +71,36 @@ local function build(unlocked)
             wall.CFrame = CFrame.lookAt(Vector3.new(middle.X, Y + HEIGHT / 2, middle.Z), Vector3.new(to.X, Y + HEIGHT / 2, to.Z)) * CFrame.Angles(0, 0, 0)
             -- lookAt points -Z along the segment; the wall is long on its Z axis
             wall.Parent = folder
+            -- always-visible ground line (a child of the wall: the fade loop only touches walls)
+            local line = Instance.new("Part")
+            line.Name = "GateLine"
+            line.Anchored = true
+            line.CanCollide = false
+            line.CanTouch = false
+            line.CanQuery = false
+            line.CastShadow = false
+            line.Material = Enum.Material.Neon
+            line.Color = RED
+            line.Transparency = 0.45
+            line.Size = Vector3.new(0.5, 0.05, length)
+            line.CFrame = CFrame.lookAt(Vector3.new(middle.X, LINE_Y, middle.Z), Vector3.new(to.X, LINE_Y, to.Z))
+            line.Parent = wall
+            if length > 60 then
+                local icon = Instance.new("BillboardGui")
+                icon.Name = "LockIcon"
+                icon.Size = UDim2.fromOffset(34, 34)
+                icon.StudsOffsetWorldSpace = Vector3.new(0, 3, 0)
+                icon.MaxDistance = LINE_DISTANCE
+                icon.LightInfluence = 0
+                icon.Adornee = line
+                icon.Parent = line
+                local glyph = Instance.new("TextLabel")
+                glyph.BackgroundTransparency = 1
+                glyph.Size = UDim2.fromScale(1, 1)
+                glyph.TextScaled = true
+                glyph.Text = "\u{1F512}"
+                glyph.Parent = icon
+            end
             local sign = Instance.new("BillboardGui")
             sign.Size = UDim2.fromOffset(280, 74)
             sign.StudsOffsetWorldSpace = Vector3.new(0, -HEIGHT / 2 + 9, 0)
