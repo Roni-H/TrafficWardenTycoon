@@ -9,8 +9,11 @@
 
     Big map: drag to move, mouse wheel / + - to zoom, click to set a waypoint (click it
     again to remove). The waypoint also shows in the world and on the minimap.
-    Minimap: bottom-left with a keyboard, top-right on touch devices; click it to open
-    the big map.
+    Minimap: bottom-left with a keyboard, top-right under the round top buttons on touch
+    devices; click it to open the big map. Phones (screen under COMPACT_HEIGHT tall) get no
+    minimap at all - it would cover the top buttons - and the HUD shows a MAP button instead.
+    UiBus state "MinimapBottom" = where the touch minimap ends (0 when there is none), so the
+    HUD's side buttons start below it.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -36,6 +39,7 @@ local UiBus = require(Util:WaitForChild("UiBus"))
 local L, K = Locale.get, Locale.token
 local TOGGLE_KEY = Enum.KeyCode.M
 local MINIMAP_SIZE = 210 -- pixels at 1080p, scaled with the screen
+local COMPACT_HEIGHT = 500 -- shorter touch screens (phones) have no minimap; see HudController
 local MINIMAP_ZOOMS = { 1.1, 0.75, 0.45 } -- pixels per stud for the MinimapZoom setting
 local BIG_MAP_DETAIL_FROM = 0.9 -- pixels per stud where the big map switches to full detail
 local BIG_MAP_MAX_ZOOM = 4
@@ -120,11 +124,18 @@ function MapController.start()
         local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
         if touch then
             size = math.floor(size * 0.75)
+            local compact = viewport.Y < COMPACT_HEIGHT
+            local top = (UiBus.get("TopBarBottom") or 90) + 10
+            minimap.Visible = not compact
             minimap.AnchorPoint = Vector2.new(1, 0)
-            minimap.Position = UDim2.new(1, -12, 0, 12)
+            minimap.Position = UDim2.new(1, -12, 0, top)
+            -- + the "M · Map" line under the frame
+            UiBus.set("MinimapBottom", if compact then 0 else top + size + 24)
         else
+            minimap.Visible = true
             minimap.AnchorPoint = Vector2.new(0, 1)
             minimap.Position = UDim2.new(0, 16, 1, -34)
+            UiBus.set("MinimapBottom", 0)
         end
         minimap.Size = UDim2.fromOffset(size, size)
     end
@@ -565,7 +576,7 @@ function MapController.start()
             MapMarkers.update(bigRenderer, bigMarkers, BIG_OPTIONS)
             updateLabels()
             updateScaleBar()
-        elseif root and hud.Enabled then
+        elseif root and hud.Enabled and minimap.Visible then
             local zoom = MINIMAP_ZOOMS[Settings.get("MinimapZoom")] or MINIMAP_ZOOMS[2]
             miniRenderer:setView(root.Position.X, root.Position.Z, zoom)
             MapMarkers.update(miniRenderer, miniMarkers, MINI_OPTIONS)
@@ -598,6 +609,9 @@ function MapController.start()
     end
     Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
     watchCamera()
+    UiBus.observe("TopBarBottom", function()
+        layoutMinimap()
+    end)
 end
 
 return MapController

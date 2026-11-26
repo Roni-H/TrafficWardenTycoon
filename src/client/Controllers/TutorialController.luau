@@ -387,12 +387,31 @@ function TutorialController.start()
         ClientState.observe(key, render)
     end
 
+    -- Card position: fit() decides x and scale, the HUD's NEXT GOAL bar decides y (below).
+    local cardY = 10
+    local cardX = nil -- nil = centred on the screen
+    local function placeCard()
+        card.Position = if cardX then UDim2.new(0, cardX, 0, cardY) else UDim2.new(0.5, 0, 0, cardY)
+    end
     local function fit()
         local camera = Workspace.CurrentCamera
         local width = camera and camera.ViewportSize.X or 1280
-        scale.Scale = math.clamp((width - 24) / CARD_WIDTH, 0.6, 1)
+        local left = UiBus.get("HudLeftRight") or 0
+        local right = UiBus.get("HudSideWidth") or 0
+        local gap = width - left - right - 24
+        if gap < CARD_WIDTH then
+            -- would cover the HUD: shrink into the gap between the left stack and the buttons
+            scale.Scale = math.clamp(gap / CARD_WIDTH, 0.6, 1)
+            cardX = math.floor(left + 12 + gap / 2)
+        else
+            scale.Scale = math.clamp((width - 24) / CARD_WIDTH, 0.6, 1)
+            cardX = nil
+        end
+        placeCard()
     end
     Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+    UiBus.observe("HudLeftRight", fit)
+    UiBus.observe("HudSideWidth", fit)
     fit()
 
     -- Arrow follows the target every frame.
@@ -420,10 +439,11 @@ function TutorialController.start()
         beam.Enabled = distance > 14
     end)
 
-    -- Card sits under the HUD's NEXT GOAL bar --------------------------------------------
+    -- Card sits under the HUD's NEXT GOAL bar, centred; on screens too narrow for it between
+    -- the left HUD stack and the right side buttons it shrinks and sits in that gap (fit).
     UiBus.observe("HudTopBottom", function(bottom)
-        local y = if type(bottom) == "number" and bottom > 0 then bottom + 8 else 10
-        card.Position = UDim2.new(0.5, 0, 0, y)
+        cardY = if type(bottom) == "number" and bottom > 0 then bottom + 8 else 10
+        placeCard()
     end)
 
     -- Spotlight: the rest of the screen dims a little and a big arrow shows what to press.

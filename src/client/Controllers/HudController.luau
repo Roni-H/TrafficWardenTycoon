@@ -55,7 +55,6 @@ local GOAL_SIZE = Vector2.new(440, 66)
 local GOAL_TOP = 10
 local SIDE_BUTTON = 84
 local SIDE_GAP = 10
-local MINIMAP_SIZE = 210 -- same as MapController (touch layout sits under the minimap)
 
 local PURPLE = Color3.fromRGB(160, 124, 255)
 local PURPLE_DEEP = Color3.fromRGB(108, 72, 224)
@@ -72,8 +71,14 @@ local SIDE_BUTTONS = {
     { Id = "Phone", Icon = "\u{1F4F1}", Color = Color3.fromRGB(255, 196, 61), Key = Config.Phone.ToggleKey, OpenState = "PhoneOpen" },
     { Id = "Property", Icon = "\u{1F3E0}", Color = Color3.fromRGB(255, 140, 90), Key = Enum.KeyCode.T, VisibleState = "PropertyInRange", OpenState = "TabletOpen" },
     { Id = "Car", Icon = "\u{1F693}", Color = Color3.fromRGB(255, 107, 107), Key = Enum.KeyCode.V, VisibleState = "HasCar" },
-    -- no Map button: the minimap (bottom-left) says how to open the big map (M or a click)
+    -- Map button only on phones (CompactTouch): there the minimap is hidden to free the
+    -- screen; everywhere else the minimap says how to open the big map (M or a click)
+    { Id = "Map", Icon = "\u{1F5FA}\u{FE0F}", Color = Color3.fromRGB(90, 200, 255), Key = Enum.KeyCode.M, VisibleState = "CompactTouch" },
 }
+
+-- Phones in landscape are only ~340 px tall: below this height the HUD goes compact (one
+-- task row, no minimap). Same value as MapController's COMPACT_HEIGHT.
+local COMPACT_HEIGHT = 500
 
 local HudController = {}
 
@@ -481,9 +486,13 @@ function HudController.start()
         return entry
     end
 
+    local compactTasks = false -- short screens show one task row (the rest are in ALL TASKS)
     local function renderQuests(quests)
         if type(quests) ~= "table" then
             quests = {}
+        end
+        if compactTasks and #quests > 1 then
+            quests = { quests[1] }
         end
         tasksCard.Visible = #quests > 0
         for index = 1, math.max(#quests, #taskRows) do
@@ -977,6 +986,8 @@ function HudController.start()
     function layoutSide()
         local camera = Workspace.CurrentCamera
         local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+        -- the HUD's own height: the screen minus Roblox's top bar inset
+        local screenHeight = if gui.AbsoluteSize.Y > 0 then gui.AbsoluteSize.Y else viewport.Y
         local count = 0
         for _, entry in sideButtons do
             if entry.Button.Visible then
@@ -990,13 +1001,15 @@ function HudController.start()
         local reserved = (UiBus.get("TopBarBottom") or 100) + 16
         local top, available
         if touch then
-            -- Under the minimap (top-right on touch), above the jump button.
-            local minimap = math.floor(math.floor(math.clamp(viewport.Y / 1080, 0.65, 1.2) * MINIMAP_SIZE) * 0.75)
-            top = math.max(minimap + 22, reserved)
-            available = viewport.Y - top - 150
+            -- Under the top bar and the minimap (MapController publishes where it ends; 0 on
+            -- phones, which have no minimap), and clear of Roblox's jump button in the
+            -- bottom-right corner (70 px on small screens, 120 px on big ones).
+            top = math.max(reserved, (UiBus.get("MinimapBottom") or 0) + 10)
+            local jumpReserve = if math.min(viewport.X, viewport.Y) <= 500 then 110 else 230
+            available = screenHeight - top - jumpReserve
         else
             top = reserved
-            available = viewport.Y - top - 24
+            available = screenHeight - top - 24
         end
         local scale = if touch then hudScale * 0.85 else hudScale
         local cell = SIDE_BUTTON + SIDE_GAP
@@ -1011,16 +1024,23 @@ function HudController.start()
         else
             -- centred in the space below the top bar when it fits, else right under it
             local height = (rows * cell - SIDE_GAP) * scale
-            local centred = (viewport.Y - height) / 2
+            local centred = (screenHeight - height) / 2
             sideBar.Position = UDim2.new(1, -14, 0, math.floor(math.max(top, centred)))
         end
+        -- how much of the right edge the side buttons take (TutorialController keeps its card
+        -- clear of it on small screens)
+        UiBus.set("HudSideWidth", math.ceil((columns * cell - SIDE_GAP) * scale + 14))
     end
     UiBus.observe("TopBarBottom", function()
+        layoutSide()
+    end)
+    UiBus.observe("MinimapBottom", function()
         layoutSide()
     end)
 
     local function publish()
         UiBus.set("HudLeftBottom", math.ceil(MARGIN + stack.AbsoluteSize.Y))
+        UiBus.set("HudLeftRight", math.ceil(MARGIN + stack.AbsoluteSize.X))
         UiBus.set("HudTopBottom", if goalBar.Visible then math.ceil(GOAL_TOP + goalBar.AbsoluteSize.Y) else 0)
     end
     stack:GetPropertyChangedSignal("AbsoluteSize"):Connect(publish)
@@ -1038,6 +1058,12 @@ function HudController.start()
         stackScale.Scale = hudScale
         goalScale.Scale = hudScale
         toastScale.Scale = hudScale
+        local compact = viewport.Y < COMPACT_HEIGHT
+        UiBus.set("CompactTouch", compact and UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+        if compact ~= compactTasks then
+            compactTasks = compact
+            renderAllTasks()
+        end
         layoutSide()
         publish()
     end
