@@ -1,20 +1,23 @@
 --!nonstrict
--- Kauppa: the player's level, what opens next, and every upgrade money can buy.
+-- Shop: the player's level, what opens next, and every upgrade money can buy.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Locale = require(Shared:WaitForChild("Locale"))
 local Progression = require(Shared:WaitForChild("Progression"))
 local Upgrades = require(Shared:WaitForChild("Upgrades"))
 
-local Section = { Id = "Shop", Name = "Kauppa", Icon = "\u{1F6D2}" }
+local L, K = Locale.get, Locale.token
+
+local Section = { Id = "Shop", Name = K("section.Shop"), Icon = "\u{1F6D2}" }
 
 function Section.build(page, ctx)
     local Ui, Format, Config = ctx.Ui, ctx.Format, ctx.Config
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
     Ui.padding(scroll, 18, 20)
-    Ui.header(scroll, "Kauppa", "Taso antaa luvan ostaa, raha ostaa. Päivitykset vaikuttavat heti.", 1)
+    Ui.header(scroll, K("section.Shop"), K("shop.subtitle"), 1)
 
     local levelCard = Ui.card(scroll, { LayoutOrder = 2 })
     local levelTitle = Ui.text(levelCard, "", 17, { Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 1 })
@@ -26,7 +29,7 @@ function Section.build(page, ctx)
         LayoutOrder = 3,
     })
 
-    Ui.sectionTitle(scroll, "PÄIVITYKSET", 3)
+    Ui.sectionTitle(scroll, K("shop.upgrades"), 3)
     local grid = Ui.grid(scroll, 3, 200, 12, { LayoutOrder = 4 })
 
     -- Cards are built once and only updated, so buying doesn't make the page jump.
@@ -38,11 +41,11 @@ function Section.build(page, ctx)
         local stroke = Ui.stroke(frame)
         Ui.padding(frame, 12)
         Ui.list(frame, 4)
-        Ui.text(frame, upgrade.Icon .. "  " .. upgrade.DisplayName, 15, { Font = Enum.Font.GothamBold, LayoutOrder = 1 })
-        Ui.text(frame, upgrade.Description, 11, { TextColor3 = T.SubText, Size = UDim2.new(1, 0, 0, 28), LayoutOrder = 2 })
-        local tier = Ui.row(frame, "Taso", "", { LayoutOrder = 3 })
-        local now = Ui.row(frame, "Nyt", "", { LayoutOrder = 4 })
-        local after = Ui.row(frame, "Seuraava", "", { LayoutOrder = 5 })
+        Ui.text(frame, Locale.format("{icon}  {name}", { icon = upgrade.Icon, name = K("upgrade." .. id .. ".name") }), 15, { Font = Enum.Font.GothamBold, LayoutOrder = 1 })
+        Ui.fit(Ui.text(frame, K("upgrade." .. id .. ".desc"), 11, { TextColor3 = T.SubText, Size = UDim2.new(1, 0, 0, 28), LayoutOrder = 2 }))
+        local tier = Ui.row(frame, K("shop.tier"), "", { LayoutOrder = 3 })
+        local now = Ui.row(frame, K("shop.now"), "", { LayoutOrder = 4 })
+        local after = Ui.row(frame, K("shop.next"), "", { LayoutOrder = 5 })
         after.TextColor3 = T.Green
         local button = Ui.button(frame, "", function()
             ctx.action("buyUpgrade", { id = id })
@@ -54,12 +57,12 @@ function Section.build(page, ctx)
         render = function(s)
             local needed = Progression.xpForNext(s.Level)
             levelTitle.Text = if needed
-                then string.format("Taso %d  \u{b7}  %d / %d XP", s.Level, s.XP, needed)
-                else string.format("Taso %d  \u{b7}  Korkein taso", s.Level)
+                then string.format("%s  \u{b7}  %d / %d XP", L("level.n", { level = s.Level }), s.XP, needed)
+                else L("level.n", { level = s.Level }) .. "  \u{b7}  " .. L("level.max")
             levelFill.Size = UDim2.fromScale(if needed then s.XP / needed else 1, 1)
             nextLabel.Text = if needed
-                then "Tasolla " .. s.Level + 1 .. " aukeaa: " .. table.concat(Progression.unlocksAt(s.Level + 1), ", ")
-                else "Kaikki on avattu."
+                then L("shop.next_unlocks", { level = s.Level + 1, list = table.concat(Progression.unlocksAt(s.Level + 1), ", ") })
+                else L("shop.all_unlocked")
 
             for id, card in cards do
                 local upgrade = Config.Upgrades[id]
@@ -71,12 +74,12 @@ function Section.build(page, ctx)
                 card.After.Text = if cost then Upgrades.effectText(id, tier + 1) else "-"
                 local background, color = T.Tile, T.Muted
                 if not cost then
-                    card.Button.Text = "\u{2713} Täysillä"
+                    card.Button.Text = "\u{2713} " .. L("shop.maxed")
                     color = T.Green
                 elseif s.Level < unlockLevel then
-                    card.Button.Text = "\u{1F512} Aukeaa tasolla " .. unlockLevel
+                    card.Button.Text = "\u{1F512} " .. L("level.unlocks_at", { level = unlockLevel })
                 else
-                    card.Button.Text = "Osta  \u{b7}  " .. Format.money(cost)
+                    card.Button.Text = L("shop.buy") .. "  \u{b7}  " .. Format.money(cost)
                     if s.Balance >= cost then
                         background, color = T.GreenBg, T.Green
                     end

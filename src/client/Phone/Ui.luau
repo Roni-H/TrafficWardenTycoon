@@ -2,7 +2,11 @@
 --[[
     Ui - small helpers for building the work phone in code, plus the shared theme so
     every app looks like the same parking-control system (dark, like a real work app).
+    Any text may be a string or a Locale token; tokens follow the language setting.
 ]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 
 local Ui = {}
 
@@ -38,6 +42,15 @@ function Ui.tone(tone)
     return Ui.Theme[pair[1]], Ui.Theme[pair[2]]
 end
 
+-- Locale tokens stay bound, so the text changes with the language.
+local function setProperty(instance, key, value)
+    if type(value) == "table" then
+        Locale.bind(instance, key, value)
+    else
+        instance[key] = value
+    end
+end
+
 -- Ui.new("Frame", { Size = ..., Parent = ... }) - Parent is set last.
 function Ui.new(className, props)
     local instance = Instance.new(className)
@@ -46,7 +59,7 @@ function Ui.new(className, props)
         if key == "Parent" then
             parent = value
         else
-            instance[key] = value
+            setProperty(instance, key, value)
         end
     end
     if parent then
@@ -57,7 +70,7 @@ end
 
 local function apply(instance, props)
     for key, value in props or {} do
-        instance[key] = value
+        setProperty(instance, key, value)
     end
     return instance
 end
@@ -114,6 +127,13 @@ function Ui.text(parent, text, size, props)
     return label
 end
 
+-- Shrink a fixed-size label's text when a translation is too long for it.
+function Ui.fit(label)
+    Ui.new("UITextSizeConstraint", { MaxTextSize = label.TextSize, MinTextSize = 7, Parent = label })
+    label.TextScaled = true
+    return label
+end
+
 -- Vertical card that grows with its content.
 function Ui.card(parent, props)
     local card = Ui.new("Frame", {
@@ -145,6 +165,7 @@ function Ui.button(parent, text, onClick, props)
     Ui.corner(button, 10)
     Ui.stroke(button)
     apply(button, props)
+    Ui.fit(button)
     button.Parent = parent
     if onClick then
         button.Activated:Connect(onClick)
@@ -185,11 +206,11 @@ function Ui.row(parent, leftText, rightText, props)
         Size = UDim2.new(1, 0, 0, 22),
     })
     apply(row, props)
-    Ui.text(row, leftText, 12, {
+    Ui.fit(Ui.text(row, leftText, 12, {
         Size = UDim2.new(0.4, 0, 1, 0),
         TextColor3 = Ui.Theme.SubText,
         TextWrapped = false,
-    })
+    }))
     local value = Ui.text(row, rightText or "-", 13, {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
@@ -203,10 +224,9 @@ function Ui.row(parent, leftText, rightText, props)
     return value
 end
 
--- Big square action button: icon, title, subtitle (like "Ota kuvat / Dokumentoi rikkomus").
+-- Big square action button: icon, title, subtitle (like "Take photos / Document the violation").
 function Ui.tile(parent, icon, title, subtitle, onClick)
     local tile = Ui.new("TextButton", {
-        Name = title,
         BackgroundColor3 = Ui.Theme.Tile,
         BorderSizePixel = 0,
         AutoButtonColor = true,
@@ -219,18 +239,18 @@ function Ui.tile(parent, icon, title, subtitle, onClick)
         Size = UDim2.new(1, 0, 0, 24),
         TextXAlignment = Enum.TextXAlignment.Center,
     })
-    Ui.text(tile, title, 13, {
+    Ui.fit(Ui.text(tile, title, 13, {
         Position = UDim2.fromOffset(4, 38),
         Size = UDim2.new(1, -8, 0, 16),
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Center,
-    })
-    Ui.text(tile, subtitle, 10, {
+    }))
+    Ui.fit(Ui.text(tile, subtitle, 10, {
         Position = UDim2.fromOffset(4, 56),
         Size = UDim2.new(1, -8, 0, 14),
         TextColor3 = Ui.Theme.SubText,
         TextXAlignment = Enum.TextXAlignment.Center,
-    })
+    }))
     tile.Parent = parent
     if onClick then
         tile.Activated:Connect(onClick)

@@ -18,14 +18,15 @@ local RunService = game:GetService("RunService")
 local FOLDER_NAME = "Remotes"
 
 local REMOTE_NAMES = {
-    "Notify", -- server -> client: (message: string)
+    "Notify", -- server -> client: (message: Locale token)
     "LevelUp", -- server -> client: (level: number)
-    "PhoneOpenCase", -- server -> client: (plate: string) warden pressed "Tarkasta" at a car
+    "PhoneOpenCase", -- server -> client: (plate: string) warden pressed "Inspect" at a car
     "StateUpdate", -- server -> client: (patch: { [key]: value }), see StateService
     "CompanyOpen", -- server -> client: () player used the office computer
 }
 
--- Work phone (see ViolationService). Every call returns plain tables.
+-- Work phone (see ViolationService). Every call returns plain tables; a `reason` is always
+-- a Locale token, never a ready text.
 local FUNCTION_NAMES = {
     "PhoneScan", -- () -> record? : nearest car within the ScanDistance stat (ANPR)
     "PhoneLookup", -- (plate: string) -> record?

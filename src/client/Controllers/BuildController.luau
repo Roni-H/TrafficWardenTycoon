@@ -1,9 +1,9 @@
 --!nonstrict
 --[[
-    BuildController - the office build mode, opened from the computer (Toimisto).
+    BuildController - the office build mode, opened from the computer (Office).
 
     The camera looks down into the building. Pick an item at the bottom, move the ghost and
-    click (or press Aseta on touch) to buy and place it. Click something already placed to
+    click (or press Place on touch) to buy and place it. Click something already placed to
     move, rotate or sell it. R rotates, X cancels. HQLayout decides what is allowed here and
     the server (HQService) checks the same rules again.
 ]]
@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Format = require(Shared:WaitForChild("Format"))
 local HQCatalog = require(Shared:WaitForChild("HQCatalog"))
 local HQLayout = require(Shared:WaitForChild("HQLayout"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Client = script.Parent.Parent
@@ -30,6 +31,7 @@ local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 
+local L, K = Locale.get, Locale.token
 local T = Ui.Theme
 local CELL = HQCatalog.CellSize
 local ORIGIN = HQCatalog.Origin
@@ -69,9 +71,14 @@ local function placedItem(id)
     return nil
 end
 
+-- text: string or Locale token
 local function status(text, color)
-    statusLabel.Text = text
+    Locale.bind(statusLabel, "Text", text)
     statusLabel.TextColor3 = color or T.Text
+end
+
+local function itemName(itemId)
+    return L("hq.item." .. itemId)
 end
 
 local function send(action, args)
@@ -83,7 +90,7 @@ local function send(action, args)
     local ok, result = pcall(remote.InvokeServer, remote, action, args)
     busy = false
     if not ok or type(result) ~= "table" then
-        result = { ok = false, reason = "Yhteysvirhe" }
+        result = { ok = false, reason = K("reason.connection") }
     end
     if not result.ok then
         status(result.reason or "", BAD)
@@ -104,8 +111,8 @@ local function refreshActions()
     actionBar.Visible = cancelButton.Visible
     if item and not ghost then
         local definition = HQCatalog.Items[item.Item]
-        sellButton.Text = "Myy " .. Format.money(HQLayout.sellPrice(item.Item, HQLayout.count(hq(), item.Item)))
-        status(definition.Name .. (if definition.EffectText then "  \u{b7}  " .. definition.EffectText else ""))
+        sellButton.Text = L("common.sell_for", { amount = Format.money(HQLayout.sellPrice(item.Item, HQLayout.count(hq(), item.Item))) })
+        status(itemName(item.Item) .. (if definition.Effects then "  \u{b7}  " .. L("hq.effect." .. item.Item) else ""))
     end
 end
 
@@ -146,10 +153,10 @@ local function updateGhost()
     ghost.Plate.CFrame = CFrame.new(cframe.Position + Vector3.new(0, 0.25, 0))
     ghost.Plate.Color = if fits then GOOD else BAD
     if fits then
-        local definition = HQCatalog.Items[ghost.ItemId]
+        local name = itemName(ghost.ItemId)
         status(if ghost.MoveId
-            then definition.Name
-            else definition.Name .. "  \u{b7}  " .. Format.money(HQLayout.cost(ghost.ItemId, HQLayout.count(hq(), ghost.ItemId))))
+            then name
+            else name .. "  \u{b7}  " .. Format.money(HQLayout.cost(ghost.ItemId, HQLayout.count(hq(), ghost.ItemId))))
     else
         status(reason, BAD)
     end
@@ -190,7 +197,7 @@ end
 local function cancel()
     clearGhost()
     clearSelection()
-    status("Valitse esine alhaalta tai napauta jo sijoitettua.")
+    status(K("build.hint"))
     refreshActions()
 end
 
@@ -318,14 +325,15 @@ local function rebuildCards()
         Ui.stroke(card)
         Ui.padding(card, 8, 10)
         Ui.list(card, 2)
-        Ui.text(card, item.Icon .. "  " .. item.Name, 13, { Font = Enum.Font.GothamBold, TextWrapped = false, LayoutOrder = 1 })
-        Ui.text(card, item.EffectText or "Sisustus", 11, { TextColor3 = T.SubText, TextWrapped = false, LayoutOrder = 2 })
+        Ui.fit(Ui.text(card, item.Icon .. "  " .. itemName(id), 13, { Font = Enum.Font.GothamBold, TextWrapped = false, LayoutOrder = 1 }))
+        local effect = if item.Effects then L("hq.effect." .. id) else L("hq.category.Decor")
+        Ui.fit(Ui.text(card, effect, 11, { TextColor3 = T.SubText, TextWrapped = false, LayoutOrder = 2 }))
         Ui.text(card, owned .. " / " .. max .. "  \u{b7}  " .. item.W .. "x" .. item.D, 11, { TextColor3 = T.SubText, LayoutOrder = 3 })
         local priceText, color = Format.money(cost), if money >= cost then T.Green else T.Red
         if locked then
-            priceText, color = "\u{1F512} Taso " .. item.UnlockLevel, T.Muted
+            priceText, color = "\u{1F512} " .. L("level.n", { level = item.UnlockLevel }), T.Muted
         elseif full then
-            priceText, color = "\u{2713} Täynnä", T.Muted
+            priceText, color = "\u{2713} " .. L("build.full"), T.Muted
         end
         Ui.text(card, priceText, 13, { Font = Enum.Font.GothamBold, TextColor3 = color, LayoutOrder = 4 })
         card.Activated:Connect(function()
@@ -341,10 +349,10 @@ local function rebuildCards()
     local stage = HQLayout.stageFor(level())
     local nextStage = HQCatalog.Stages[stage + 1]
     infoLabel.Text = string.format(
-        "Rakennus %d  \u{b7}  %s%s",
-        stage,
+        "%s  \u{b7}  %s%s",
+        L("build.stage", { n = stage }),
         Format.money(money),
-        if nextStage then "  \u{b7}  suurenee tasolla " .. nextStage.UnlockLevel else ""
+        if nextStage then "  \u{b7}  " .. L("build.grows", { level = nextStage.UnlockLevel }) else ""
     )
     for id, button in tabButtons do
         button.BackgroundColor3 = if id == category then T.BlueBg else T.Tile
@@ -381,7 +389,7 @@ local function buildGui()
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
-    Ui.button(top, "Valmis", function()
+    Ui.button(top, K("build.done"), function()
         BuildController.close()
     end, {
         Name = "Done",
@@ -408,7 +416,7 @@ local function buildGui()
     local tabs = Ui.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 30), Parent = bottom })
     Ui.list(tabs, 8, Enum.FillDirection.Horizontal)
     for index, entry in HQCatalog.Categories do
-        tabButtons[entry.Id] = Ui.button(tabs, entry.Name, function()
+        tabButtons[entry.Id] = Ui.button(tabs, K("hq.category." .. entry.Id), function()
             category = entry.Id
             rebuildCards()
         end, { Name = entry.Id, Size = UDim2.fromOffset(110, 30), TextSize = 12, LayoutOrder = index })
@@ -448,21 +456,21 @@ local function buildGui()
             TextColor3 = color,
         })
     end
-    placeButton = action("Place", "Aseta", 1, T.GreenBg, T.Green, confirm)
-    moveButton = action("Move", "Siirrä", 2, T.BlueBg, T.Blue, function()
+    placeButton = action("Place", K("build.place"), 1, T.GreenBg, T.Green, confirm)
+    moveButton = action("Move", K("build.move"), 2, T.BlueBg, T.Blue, function()
         local item = selectedId and placedItem(selectedId)
         if item then
             startGhost(item.Item, item.Id, item.X, item.Z, item.R)
         end
     end)
-    rotateButton = action("Rotate", "Kierrä (R)", 3, T.Tile, T.Text, rotate)
-    sellButton = action("Sell", "Myy", 4, T.RedBg, T.Red, function()
+    rotateButton = action("Rotate", Locale.format("{text} (R)", { text = K("build.rotate") }), 3, T.Tile, T.Text, rotate)
+    sellButton = action("Sell", "", 4, T.RedBg, T.Red, function()
         if selectedId and send("sell", { id = selectedId }).ok then
             Sfx.play("Success")
             cancel()
         end
     end)
-    cancelButton = action("Cancel", "Peru (X)", 5, T.Tile, T.Text, cancel)
+    cancelButton = action("Cancel", Locale.format("{text} (X)", { text = K("build.cancel") }), 5, T.Tile, T.Text, cancel)
     for _, object in gui:GetDescendants() do
         if object:IsA("GuiButton") then
             Anim.press(object, false)
@@ -558,7 +566,7 @@ function BuildController.open()
                 tap(input.Position)
             end
         elseif input.UserInputType == Enum.UserInputType.Touch then
-            -- Touch: tapping moves the ghost, the Aseta button confirms.
+            -- Touch: tapping moves the ghost, the Place button confirms.
             if ghost then
                 moveGhost(input.Position)
             else
@@ -584,6 +592,7 @@ function BuildController.start()
     for _, key in { "HQ", "Money", "Level" } do
         ClientState.observe(key, refresh)
     end
+    Locale.Changed:Connect(refresh)
 end
 
 return BuildController

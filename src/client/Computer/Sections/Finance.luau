@@ -1,34 +1,40 @@
 --!nonstrict
--- Talous: balance, ticket income, salary / vehicle / purchase costs, refunds and profit.
+-- Finance: balance, ticket income, salary / vehicle / purchase costs, refunds and profit.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
 
 local Anim = require(script.Parent.Parent.Parent:WaitForChild("Util"):WaitForChild("Anim"))
 
-local Section = { Id = "Finance", Name = "Talous", Icon = "\u{1F4B0}" }
+local L, K = Locale.get, Locale.token
+
+local Section = { Id = "Finance", Name = K("section.Finance"), Icon = "\u{1F4B0}" }
 
 function Section.build(page, ctx)
     local Ui, Format = ctx.Ui, ctx.Format
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
     Ui.padding(scroll, 18, 20)
-    Ui.header(scroll, "Talous", "Yrityksen rahat, tulot ja menot (kaikki vuorot yhteens\u{e4})", 1)
+    Ui.header(scroll, K("section.Finance"), K("finance.subtitle"), 1)
 
     local grid = Ui.grid(scroll, 4, 86, 12, { LayoutOrder = 2 })
     local function tile(caption, icon, accent)
         local _, value = Ui.stat(grid, caption, "-", nil, icon, accent)
         return value
     end
-    local balance = tile("Yrityksen saldo", "\u{1F3E6}", T.Blue)
-    local income = tile("Sakkojen tuotot", "\u{1F4C8}", T.Green)
-    local profit = tile("Yrityksen voitto", "\u{1F4B0}", T.Green)
-    local today = tile("Tuotot t\u{e4}n\u{e4}\u{e4}n", "\u{1F4C5}", T.Green)
-    local salaries = tile("Palkkakulut", "\u{1F465}", T.Red)
-    local vehicles = tile("Ajoneuvojen kulut", "\u{1F697}", T.Red)
-    local purchases = tile("Muut hankinnat", "\u{1F6D2}", T.Red)
-    local refunds = tile("Hyvitykset ja oikeus", "\u{2696}\u{FE0F}", T.Red)
+    local balance = tile(K("finance.balance"), "\u{1F3E6}", T.Blue)
+    local income = tile(K("finance.income"), "\u{1F4C8}", T.Green)
+    local profit = tile(K("finance.profit"), "\u{1F4B0}", T.Green)
+    local today = tile(K("finance.today"), "\u{1F4C5}", T.Green)
+    local salaries = tile(K("finance.salaries"), "\u{1F465}", T.Red)
+    local vehicles = tile(K("finance.vehicles"), "\u{1F697}", T.Red)
+    local purchases = tile(K("finance.purchases"), "\u{1F6D2}", T.Red)
+    local refunds = tile(K("finance.refunds"), "\u{2696}\u{FE0F}", T.Red)
 
-    local hourly = Ui.barChart(scroll, "TULOT JA MENOT \u{2013} 24 PELITUNTIA", {
-        { Name = "Tulot", Color = T.Green },
-        { Name = "Menot", Color = T.Red },
+    local hourly = Ui.barChart(scroll, K("finance.hourly"), {
+        { Name = K("label.income"), Color = T.Green },
+        { Name = K("label.costs"), Color = T.Red },
     }, 150, 3, Format.money)
     for _, label in { income, today } do
         label.TextColor3 = T.Green
@@ -38,11 +44,11 @@ function Section.build(page, ctx)
     end
 
     local chart = Ui.card(scroll, { LayoutOrder = 4 })
-    Ui.sectionTitle(chart, "TULOT JA MENOT", 0)
+    Ui.sectionTitle(chart, K("finance.chart"), 0)
     local bars = {}
-    for index, name in { "Sakkojen tuotot", "Palkkakulut", "Ajoneuvojen kulut", "Muut hankinnat", "Hyvitykset" } do
+    for index, id in { "income", "salaries", "vehicles", "purchases", "refunds" } do
         local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = index, Parent = chart })
-        Ui.text(row, name, 12, { Size = UDim2.new(0, 150, 1, 0), TextColor3 = T.SubText })
+        Ui.fit(Ui.text(row, K("finance." .. id), 12, { Size = UDim2.new(0, 150, 1, 0), TextColor3 = T.SubText }))
         local _, fill = Ui.bar(row, 0, if index == 1 then T.Green else T.Red, {
             AnchorPoint = Vector2.new(0, 0.5),
             Position = UDim2.new(0, 160, 0.5, 0),
@@ -58,7 +64,7 @@ function Section.build(page, ctx)
         bars[index] = { Fill = fill, Value = value }
     end
 
-    Ui.sectionTitle(scroll, "VIIMEISIMM\u{c4}T TAPAHTUMAT", 5)
+    Ui.sectionTitle(scroll, K("finance.latest"), 5)
     local list = Ui.new("Frame", {
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 0),
@@ -76,7 +82,7 @@ function Section.build(page, ctx)
             Anim.countTo(balance, s.Balance, Format.money)
             local entries = {}
             for _, hour in s.History or {} do
-                table.insert(entries, { Label = hour.Label, Values = { hour.Income, hour.Costs } })
+                table.insert(entries, { Label = Ui.hourLabel(hour), Values = { hour.Income, hour.Costs } })
             end
             hourly:set(entries)
             balance.TextColor3 = if s.Balance < 0 then T.Red else T.Text
@@ -101,12 +107,12 @@ function Section.build(page, ctx)
 
             Ui.clear(list)
             if #s.Transactions == 0 then
-                Ui.text(list, "Ei tapahtumia.", 13, { TextColor3 = T.SubText })
+                Ui.text(list, L("finance.empty"), 13, { TextColor3 = T.SubText })
             end
             for index, entry in s.Transactions do
                 Ui.tableRow(list, {
-                    { Text = entry.Clock, Width = 0.14, Color = T.Muted },
-                    { Text = entry.Text, Width = 0.66 },
+                    { Text = GameClock.text(entry.At), Width = 0.14, Color = T.Muted },
+                    { Text = Locale.resolve(entry.Text), Width = 0.66 },
                     {
                         Text = (if entry.Amount >= 0 then "+" else "") .. Format.money(entry.Amount),
                         Width = 0.2,

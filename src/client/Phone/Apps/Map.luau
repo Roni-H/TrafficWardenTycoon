@@ -1,22 +1,26 @@
 --!nonstrict
--- Kartta: the real city map (baked MapData) with you, parked cars, the HQ and the shared
+-- Map: the real city map (baked MapData) with you, parked cars, the HQ and the shared
 -- waypoint. Drag to move, + / - to zoom, the target button follows you again.
 -- Tap a car to select it, tap the map to set a waypoint (tap it again to remove).
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Client = script.Parent.Parent.Parent
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local MapRenderer = require(Client:WaitForChild("Map"):WaitForChild("MapRenderer"))
 local MapMarkers = require(Client:WaitForChild("Map"):WaitForChild("MapMarkers"))
 
+local L, K = Locale.get, Locale.token
+
 local App = {
     Id = "Map",
-    Name = "Kartta",
+    Name = K("app.Map.name"),
     Icon = "\u{1F5FA}\u{FE0F}",
     Color = Color3.fromRGB(46, 160, 90),
-    Title = "KARTTA",
+    Title = K("app.Map.title"),
     Badge = { Text = "GPS", Tone = "good" },
 }
 
@@ -91,9 +95,9 @@ function App.build(page, ctx)
         Position = UDim2.fromOffset(12, 320),
         Size = UDim2.new(1, -24, 0, 0),
     })
-    local nearestValue = Ui.row(info, "L\u{e4}hin auto", "-", { LayoutOrder = 1 })
+    local nearestValue = Ui.row(info, K("map.nearest"), "-", { LayoutOrder = 1 })
     local waypointRow = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 2, Parent = info })
-    Ui.text(waypointRow, "Reittipiste", 12, { Size = UDim2.new(0.4, 0, 1, 0), TextColor3 = T.SubText })
+    Ui.text(waypointRow, K("map.waypoint"), 12, { Size = UDim2.new(0.4, 0, 1, 0), TextColor3 = T.SubText })
     local waypointValue = Ui.text(waypointRow, "-", 13, {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, 0, 0, 0),
@@ -102,7 +106,7 @@ function App.build(page, ctx)
         TextXAlignment = Enum.TextXAlignment.Right,
         TextWrapped = false,
     })
-    local clearButton = Ui.badge(waypointRow, "Poista", "bad", {
+    local clearButton = Ui.badge(waypointRow, K("map.remove"), "bad", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.fromScale(1, 0.5),
     })
@@ -112,14 +116,14 @@ function App.build(page, ctx)
         Text = "",
         Parent = clearButton,
     })
-    local navigate = Ui.button(info, "\u{1F9ED}  Navigoi valittuun autoon", nil, {
+    local navigate = Ui.button(info, "", nil, {
         LayoutOrder = 3,
         Size = UDim2.new(1, 0, 0, 34),
         TextSize = 13,
         BackgroundColor3 = T.BlueBg,
         TextColor3 = T.Blue,
     })
-    Ui.text(info, "Napauta autoa valitaksesi sen, karttaa asettaaksesi reittipisteen.", 10, {
+    Ui.text(info, K("map.tap_hint"), 10, {
         LayoutOrder = 4,
         TextColor3 = T.SubText,
         Size = UDim2.new(1, 0, 0, 0),
@@ -147,9 +151,9 @@ function App.build(page, ctx)
     local function selectCar(plate)
         Sfx.play("Select")
         if State.lookup(plate) then
-            ctx.notify("Valittu " .. plate, "info", "Kartta", "\u{1F697}", Color3.fromRGB(46, 160, 90), true)
+            ctx.notify(K("map.selected", { plate = plate }), "info", App.Name, "\u{1F697}", Color3.fromRGB(46, 160, 90), true)
         else
-            ctx.toast("Ajoneuvo on jo poistunut", "bad")
+            ctx.toast(K("phone.car_gone"), "bad")
         end
     end
 
@@ -158,11 +162,11 @@ function App.build(page, ctx)
     local function navigateTo(plate)
         local position = plate and MapMarkers.carPosition(plate)
         if not position then
-            ctx.toast("Valitse ensin auto (napauta karttaa tai Tarkasta)", "warn")
+            ctx.toast(K("map.select_first"), "warn")
             return false
         end
         Waypoint.set(Vector2.new(position.X, position.Z))
-        ctx.notify("Reitti autolle " .. plate, "info", "Kartta", "\u{1F9ED}", Color3.fromRGB(46, 160, 90))
+        ctx.notify(K("map.route_to", { plate = plate }), "info", App.Name, "\u{1F9ED}", Color3.fromRGB(46, 160, 90))
         return true
     end
 
@@ -270,8 +274,8 @@ function App.build(page, ctx)
             waypointValue.Position = UDim2.new(1, if waypoint then -62 else 0, 0, 0)
             waypointValue.Text = if waypoint
                 then math.floor((Vector2.new(rootPart.Position.X, rootPart.Position.Z) - waypoint).Magnitude) .. " m"
-                else "Ei asetettu"
-            navigate.Text = if State.Record then "\u{1F9ED}  Navigoi autoon " .. State.Record.Plate else "\u{1F9ED}  Navigoi valittuun autoon"
+                else L("map.not_set")
+            navigate.Text = "\u{1F9ED}  " .. (if State.Record then L("map.navigate_to", { plate = State.Record.Plate }) else L("map.navigate_selected"))
         end
     end
 

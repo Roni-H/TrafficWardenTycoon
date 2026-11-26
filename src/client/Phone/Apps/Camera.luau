@@ -1,15 +1,19 @@
 --!nonstrict
--- Kamera: evidence photos. The viewfinder is a ViewportFrame with a copy of the car,
+-- Camera: evidence photos. The viewfinder is a ViewportFrame with a copy of the car,
 -- seen from the warden's direction. Each shot is validated by the server (distance).
 
 local Workspace = game:GetService("Workspace")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local L, K = Locale.get, Locale.token
+
 local App = {
     Id = "Camera",
-    Name = "Kamera",
+    Name = K("app.Camera.name"),
     Icon = "\u{1F4F7}",
     Color = Color3.fromRGB(62, 66, 76),
-    Title = "TODISTEKUVAT",
+    Title = K("app.Camera.title"),
 }
 
 local function findCar(plate)
@@ -93,7 +97,7 @@ function App.build(page, ctx)
         Font = Enum.Font.GothamBold,
         ZIndex = 3,
     })
-    local noTarget = Ui.text(finder, "Ei kohdetta", 14, {
+    local noTarget = Ui.text(finder, "", 14, {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
         Size = UDim2.new(1, -20, 0, 20),
@@ -112,11 +116,10 @@ function App.build(page, ctx)
 
     -- Shot list
     local listCard = Ui.card(scroll, { LayoutOrder = 2 })
-    Ui.text(listCard, "KUVATTAVAT KOHTEET", 10, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
+    Ui.text(listCard, K("camera.targets"), 10, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
     local shotLabels = {}
-    for index, name in targets do
+    for index in targets do
         shotLabels[index] = Ui.text(listCard, "", 13, { LayoutOrder = index + 1 })
-        shotLabels[index]:SetAttribute("Target", name)
     end
 
     -- Shutter
@@ -139,7 +142,7 @@ function App.build(page, ctx)
     shutter:SetAttribute("PressSound", "None") -- the shutter sound plays only on success
     Ui.stroke(shutter, Color3.fromRGB(120, 120, 128), 4)
 
-    local continueButton = Ui.button(scroll, "Dokumentointi valmis \u{2014} kirjoita sakko \u{2192}", function()
+    local continueButton = Ui.button(scroll, K("camera.continue"), function()
         ctx.openApp("Ticket")
     end, {
         LayoutOrder = 4,
@@ -161,7 +164,7 @@ function App.build(page, ctx)
                 clone, shownPlate = nil, nil
             end
             noTarget.Visible = true
-            noTarget.Text = if record then "Ajoneuvo ei n\u{e4}kyviss\u{e4}" else "Ei kohdetta"
+            noTarget.Text = if record then L("camera.not_visible") else L("camera.no_target")
             return
         end
         noTarget.Visible = false
@@ -198,7 +201,7 @@ function App.build(page, ctx)
             local done = photos >= index
             local isNext = photos + 1 == index
             label.Text = (if done then "\u{2713}  " elseif isNext then "\u{25B6}  " else "\u{25CB}  ")
-                .. index .. ". " .. label:GetAttribute("Target")
+                .. index .. ". " .. L("photo." .. targets[index])
             label.TextColor3 = if done then T.Green elseif isNext then T.Text else T.Muted
             label.Font = if isNext then Enum.Font.GothamBold else Enum.Font.Gotham
         end
@@ -213,11 +216,11 @@ function App.build(page, ctx)
     shutter.Activated:Connect(function()
         local record = State.Record
         if not record then
-            ctx.toast("Valitse ensin ajoneuvo (Tarkasta / Skannaa)", "warn")
+            ctx.toast(K("camera.select_first"), "warn")
             return
         end
         if record.Photos >= record.RequiredPhotos then
-            ctx.toast("Kaikki kuvat on jo otettu", "info")
+            ctx.toast(K("camera.all_taken"), "info")
             return
         end
         local result = State.photo()
@@ -227,8 +230,8 @@ function App.build(page, ctx)
             ctx.Anim.tween(finderFlash, 0.3, { BackgroundTransparency = 1 })
             ctx.flash()
             ctx.notify(
-                string.format("Kuva tallennettu (%d / %d)", result.photos, record.RequiredPhotos),
-                "good", "Kamera", "\u{1F4F7}", Color3.fromRGB(62, 66, 76), true
+                K("camera.saved", { n = result.photos, max = record.RequiredPhotos }),
+                "good", App.Name, "\u{1F4F7}", Color3.fromRGB(62, 66, 76), true
             )
         else
             ctx.toast(result.reason, "bad")

@@ -1,8 +1,12 @@
 --!nonstrict
--- Alueet: enforcement areas - open new ones, see difficulty, tickets and income per area
--- and which employees work there (assign them in Ty\u{f6}ntekij\u{e4}t or Ty\u{f6}vuorot).
+-- Areas: enforcement areas - open new ones, see difficulty, tickets and income per area
+-- and which employees work there (assign them in Employees or Shifts).
 
-local Section = { Id = "Areas", Name = "Alueet", Icon = "\u{1F5FA}\u{FE0F}" }
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local L, K = Locale.get, Locale.token
+
+local Section = { Id = "Areas", Name = K("section.Areas"), Icon = "\u{1F5FA}\u{FE0F}" }
 
 function Section.build(page, ctx)
     local Ui, Format, Config = ctx.Ui, ctx.Format, ctx.Config
@@ -10,7 +14,7 @@ function Section.build(page, ctx)
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
     Ui.padding(scroll, 18, 20)
-    Ui.header(scroll, "Alueet", "Valvonta-alueet. Vaikeampi alue = enemm\u{e4}n tuloja, mutta enemm\u{e4}n virheit\u{e4} ja valituksia.", 1)
+    Ui.header(scroll, K("section.Areas"), K("areas.subtitle"), 1)
     local grid = Ui.grid(scroll, 2, 196, 12, { LayoutOrder = 2 })
 
     return {
@@ -37,27 +41,27 @@ function Section.build(page, ctx)
                 Ui.list(card, 4)
 
                 local top = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 1, Parent = card })
-                Ui.text(top, area.Name, 17, { Font = Enum.Font.GothamBold, Size = UDim2.new(0.6, 0, 1, 0) })
-                Ui.badge(top, if unlocked then "AVATTU" else "LUKITTU", if unlocked then "good" else "none", {
+                Ui.text(top, L("area." .. area.Id), 17, { Font = Enum.Font.GothamBold, Size = UDim2.new(0.6, 0, 1, 0) })
+                Ui.badge(top, if unlocked then L("areas.open") else L("areas.locked"), if unlocked then "good" else "none", {
                     AnchorPoint = Vector2.new(1, 0.5),
                     Position = UDim2.fromScale(1, 0.5),
                 })
-                Ui.row(card, "Vaikeustaso", Ui.stars(area.Difficulty), { LayoutOrder = 2 }).TextColor3 = T.Amber
-                Ui.row(card, "Pys\u{e4}k\u{f6}intipaikat", tostring(area.ParkingSpots), { LayoutOrder = 3 })
-                Ui.row(card, "Tulokerroin", string.format("x%.2f", area.IncomeMultiplier), { LayoutOrder = 4 })
+                Ui.row(card, L("areas.difficulty"), Ui.stars(area.Difficulty), { LayoutOrder = 2 }).TextColor3 = T.Amber
+                Ui.row(card, L("areas.spots"), tostring(area.ParkingSpots), { LayoutOrder = 3 })
+                Ui.row(card, L("areas.multiplier"), string.format("x%.2f", area.IncomeMultiplier), { LayoutOrder = 4 })
                 if unlocked then
-                    Ui.row(card, "Sakot / tulot", string.format("%d  \u{b7}  %s", state.Tickets, Format.money(state.Income)), { LayoutOrder = 5 })
-                    Ui.row(card, "Ty\u{f6}ntekij\u{e4}t", string.format("%d / %d", #names, area.Capacity), { LayoutOrder = 6 })
-                    Ui.text(card, if #names > 0 then table.concat(names, ", ") else "Ei sijoitettuja ty\u{f6}ntekij\u{f6}it\u{e4}", 11, {
+                    Ui.row(card, L("areas.results"), string.format("%d  \u{b7}  %s", state.Tickets, Format.money(state.Income)), { LayoutOrder = 5 })
+                    Ui.row(card, L("section.Employees"), string.format("%d / %d", #names, area.Capacity), { LayoutOrder = 6 })
+                    Ui.text(card, if #names > 0 then table.concat(names, ", ") else L("areas.nobody"), 11, {
                         TextColor3 = T.SubText,
                         Size = UDim2.new(1, 0, 0, 28),
                         LayoutOrder = 7,
                     })
                 else
-                    Ui.row(card, "Kapasiteetti", area.Capacity .. " ty\u{f6}ntekij\u{e4}\u{e4}", { LayoutOrder = 5 })
+                    Ui.row(card, L("areas.capacity"), tostring(area.Capacity), { LayoutOrder = 5 })
                     local levelOk = s.Level >= area.UnlockLevel
                     local canBuy = levelOk and s.Balance >= area.UnlockCost
-                    local label = if levelOk then "Avaa alue" else "\u{1F512} Taso " .. area.UnlockLevel
+                    local label = if levelOk then L("areas.unlock") else "\u{1F512} " .. L("level.n", { level = area.UnlockLevel })
                     Ui.button(card, label .. "  \u{b7}  " .. Format.money(area.UnlockCost), function()
                         ctx.action("unlockArea", { id = area.Id })
                     end, {

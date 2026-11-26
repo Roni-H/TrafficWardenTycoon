@@ -5,6 +5,7 @@
 ]]
 
 local HQCatalog = require(script.Parent.HQCatalog)
+local Locale = require(script.Parent.Locale)
 local Progression = require(script.Parent.Progression)
 
 local CELL = HQCatalog.CellSize
@@ -72,29 +73,29 @@ local function partitionInside(layoutId, x, z, w, d)
     return false
 end
 
--- true | false, reason. Does not check money or limits.
+-- true | false, reason (a Locale token). Does not check money or limits.
 function HQLayout.canPlace(hq, level: number, itemId: string, x: number, z: number, rotation: number, ignoreId: number?)
     local bounds = HQLayout.bounds(HQLayout.stageFor(level))
     local w, d = HQLayout.footprint(itemId, rotation)
     if x < bounds.MinX or x + w - 1 > bounds.MaxX or z < bounds.MinZ or z + d - 1 > bounds.MaxZ then
-        return false, "Rakennuksen ulkopuolella"
+        return false, Locale.token("hq.reason.outside")
     end
     local zone = HQCatalog.ComputerZone
     if overlaps(x, z, w, d, zone.X, zone.Z, zone.W, zone.D) then
-        return false, "Tietokoneen paikka"
+        return false, Locale.token("hq.reason.computer")
     end
     local door = HQCatalog.DoorCells
     if overlaps(x, z, w, d, -door, bounds.MaxZ - 1, door * 2, 2) then
-        return false, "Oven edessä"
+        return false, Locale.token("hq.reason.door")
     end
     if partitionInside(hq.Layout, x, z, w, d) then
-        return false, "Väliseinän kohdalla"
+        return false, Locale.token("hq.reason.partition")
     end
     for _, other in hq.Items do
         if other.Id ~= ignoreId then
             local ow, od = HQLayout.footprint(other.Item, other.R)
             if overlaps(x, z, w, d, other.X, other.Z, ow, od) then
-                return false, "Toisen esineen päällä"
+                return false, Locale.token("hq.reason.overlap")
             end
         end
     end

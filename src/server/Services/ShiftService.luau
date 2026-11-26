@@ -1,5 +1,5 @@
 --!nonstrict
--- ShiftService - counts the warden's work since joining (phone home screen and Vuoro app).
+-- ShiftService - counts the warden's work since joining (phone home screen and Shift app).
 
 local Players = game:GetService("Players")
 

@@ -1,16 +1,20 @@
 --!nonstrict
--- Valvonta: the parking-control dashboard - the current vehicle and the four main actions.
+-- Control: the parking-control dashboard - the current vehicle and the four main actions.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local L, K = Locale.get, Locale.token
 
 local App = {
     Id = "ParkingControl",
-    Name = "Valvonta",
+    Name = K("app.ParkingControl.name"),
     Icon = "\u{1F17F}\u{FE0F}",
     Color = Color3.fromRGB(34, 34, 40),
-    Title = "PARKING CONTROL",
-    Badge = { Text = "ON DUTY", Tone = "good" },
+    Title = K("app.ParkingControl.title"),
+    Badge = { Text = K("badge.on_duty"), Tone = "good" },
 }
 
-local CLEAR_TEXT = "\u{2713}  Auto on kunnossa"
+local CLEAR_TEXT = Locale.format("\u{2713}  {text}", { text = K("control.car_ok") })
 
 function App.build(page, ctx)
     local Ui, State, Config = ctx.Ui, ctx.State, ctx.Config
@@ -23,13 +27,13 @@ function App.build(page, ctx)
         LayoutOrder = 1,
         Parent = scroll,
     })
-    Ui.text(zone, "\u{1F4CD} VALVONTA-ALUE: " .. Config.Phone.ZoneName, 10, {
+    Ui.text(zone, Locale.format("\u{1F4CD} {text}", { text = K("control.zone", { zone = K("zone.name") }) }), 10, {
         Size = UDim2.new(0.72, 0, 1, 0),
         TextColor3 = T.SubText,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
-    Ui.text(zone, "GPS ACTIVE", 10, {
+    Ui.text(zone, K("control.gps"), 10, {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
         Size = UDim2.new(0.28, 0, 1, 0),
@@ -40,7 +44,7 @@ function App.build(page, ctx)
 
     -- Vehicle card
     local card = Ui.card(scroll, { LayoutOrder = 2 })
-    Ui.text(card, "AJONEUVON REKISTERINUMERO", 10, {
+    Ui.text(card, K("control.plate"), 10, {
         Font = Enum.Font.GothamBold,
         TextColor3 = T.SubText,
         LayoutOrder = 1,
@@ -56,7 +60,7 @@ function App.build(page, ctx)
         Font = Enum.Font.GothamBold,
         TextWrapped = false,
     })
-    local ticketBadge = Ui.badge(plateRow, "SAKOTETTU", "good", {
+    local ticketBadge = Ui.badge(plateRow, "", "good", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.fromScale(1, 0.5),
         Visible = false,
@@ -75,9 +79,9 @@ function App.build(page, ctx)
         LayoutOrder = 4,
         Parent = card,
     })
-    local paymentValue = Ui.row(card, "Pys\u{e4}k\u{f6}innin tila", "-", { LayoutOrder = 5 })
-    local permitValue = Ui.row(card, "Luvat", "-", { LayoutOrder = 6 })
-    local docsValue = Ui.row(card, "Dokumentointi", "-", { LayoutOrder = 7 })
+    local paymentValue = Ui.row(card, K("control.parking_state"), "-", { LayoutOrder = 5 })
+    local permitValue = Ui.row(card, K("label.permits"), "-", { LayoutOrder = 6 })
+    local docsValue = Ui.row(card, K("control.documentation"), "-", { LayoutOrder = 7 })
     local hint = Ui.text(card, "", 11, {
         TextColor3 = T.SubText,
         Size = UDim2.new(1, 0, 0, 0),
@@ -86,22 +90,22 @@ function App.build(page, ctx)
     })
 
     local quick = Ui.grid(scroll, 2, 38, 8, { LayoutOrder = 3 })
-    Ui.button(quick, "\u{1F4E1}  Skannaa (ANPR)", function()
+    Ui.button(quick, Locale.format("\u{1F4E1}  {text}", { text = K("control.scan") }), function()
         local record = State.scan()
         if record then
-            ctx.toast("Kilpi tunnistettu: " .. record.Plate, "good")
+            ctx.toast(K("phone.plate_read", { plate = record.Plate }), "good")
         else
-            ctx.toast("Ei ajoneuvoa " .. ctx.stat("ScanDistance") .. " m s\u{e4}teell\u{e4}", "bad")
+            ctx.toast(K("phone.none_in_range", { n = ctx.stat("ScanDistance") }), "bad")
         end
     end, {
         TextSize = 13,
         BackgroundColor3 = T.BlueBg,
         TextColor3 = T.Blue,
     })
-    -- Waypoint to the selected car, shown in the Kartta app.
-    Ui.button(quick, "\u{1F9ED}  Navigoi", function()
+    -- Waypoint to the selected car, shown in the Map app.
+    Ui.button(quick, Locale.format("\u{1F9ED}  {text}", { text = K("control.navigate") }), function()
         if not State.Record then
-            ctx.toast("Valitse ensin ajoneuvo", "warn")
+            ctx.toast(K("reason.select_vehicle"), "warn")
             return
         end
         ctx.openApp("Map", { navigate = State.Record.Plate })
@@ -117,35 +121,35 @@ function App.build(page, ctx)
     clearButton = Ui.button(scroll, CLEAR_TEXT, function()
         if os.clock() - clearArmedAt > 4 then
             clearArmedAt = os.clock()
-            clearButton.Text = "Varmista: ei rikkomusta?"
+            Locale.bind(clearButton, "Text", K("control.confirm_ok"))
             task.delay(4, function()
                 if os.clock() - clearArmedAt >= 4 then
-                    clearButton.Text = CLEAR_TEXT
+                    Locale.bind(clearButton, "Text", CLEAR_TEXT)
                 end
             end)
             return
         end
         clearArmedAt = 0
-        clearButton.Text = CLEAR_TEXT
+        Locale.bind(clearButton, "Text", CLEAR_TEXT)
         local result = State.markLegal()
         if result.ok then
-            ctx.toast("Oikein, auto on kunnossa  +" .. result.xp .. " XP", "good")
+            ctx.toast(K("control.ok_right", { xp = result.xp }), "good")
         else
             ctx.toast(result.reason, "bad")
         end
     end, { TextSize = 13, LayoutOrder = 4 })
 
     local grid = Ui.grid(scroll, 2, 80, 8, { LayoutOrder = 5 })
-    Ui.tile(grid, "\u{1F4F7}", "Ota kuvat", "Dokumentoi rikkomus", function()
+    Ui.tile(grid, "\u{1F4F7}", K("control.photos"), K("control.photos_sub"), function()
         ctx.openApp("Camera")
     end)
-    Ui.tile(grid, "\u{1F50D}", "Tarkista auto", "Hae ajoneuvon tiedot", function()
+    Ui.tile(grid, "\u{1F50D}", K("control.check"), K("control.check_sub"), function()
         ctx.openApp("PlateLookup")
     end)
-    Ui.tile(grid, "\u{1F5FA}\u{FE0F}", "Kartta", "N\u{e4}yt\u{e4} valvonta-alue", function()
+    Ui.tile(grid, "\u{1F5FA}\u{FE0F}", K("app.Map.name"), K("control.map_sub"), function()
         ctx.openApp("Map")
     end)
-    Ui.tile(grid, "\u{1F9FE}", "Kirjoita sakko", "Luo virhemaksu", function()
+    Ui.tile(grid, "\u{1F9FE}", K("ticket.write"), K("control.ticket_sub"), function()
         ctx.openApp("Ticket")
     end)
 
@@ -162,7 +166,7 @@ function App.build(page, ctx)
             permitValue.Text = "-"
             permitValue.TextColor3 = T.Text
             docsValue.Text = "-"
-            hint.Text = "K\u{e4}vele auton luo ja paina Tarkasta, tai skannaa l\u{e4}hin kilpi."
+            hint.Text = L("control.hint_none")
             hint.Visible = true
             return
         end
@@ -170,11 +174,11 @@ function App.build(page, ctx)
         plateLabel.Text = record.Plate
         plateLabel.TextColor3 = T.Text
         badgeRow.Visible = true
-        locationBadge.Text = string.upper(record.Location)
+        locationBadge.Text = Locale.upper(record.Location)
         local handled = record.Ticketed or record.Rejected or record.Cleared
         clearButton.Visible = not handled
         ticketBadge.Visible = handled
-        ticketBadge.Text = if record.Ticketed then "SAKOTETTU" elseif record.Cleared then "KUNNOSSA" else "HYL\u{c4}TTY"
+        ticketBadge.Text = L(if record.Ticketed then "status.ticketed" elseif record.Cleared then "status.ok" else "status.rejected")
         Ui.setTone(ticketBadge, if record.Ticketed then "good" elseif record.Cleared then "info" else "bad")
 
         local paymentText, paymentTone = State.paymentSummary(record)
@@ -184,19 +188,19 @@ function App.build(page, ctx)
         permitValue.Text = permitText
         permitValue.TextColor3 = if permitTone == "none" then T.Text else (Ui.tone(permitTone))
 
-        docsValue.Text = string.format("%d / %d kuvaa", record.Photos, record.RequiredPhotos)
+        docsValue.Text = L("control.photo_count", { n = record.Photos, max = record.RequiredPhotos })
         docsValue.TextColor3 = if record.Photos >= record.RequiredPhotos then T.Green else T.Text
 
         if record.Ticketed then
-            hint.Text = "Sakko kirjattu. Etsi seuraava ajoneuvo."
+            hint.Text = L("control.hint_ticketed")
         elseif record.Cleared then
-            hint.Text = "Auto on kunnossa. Etsi seuraava ajoneuvo."
+            hint.Text = L("control.hint_ok")
         elseif record.Rejected then
-            hint.Text = "Tapaus on suljettu. Etsi seuraava ajoneuvo."
+            hint.Text = L("control.hint_closed")
         elseif record.Photos < record.RequiredPhotos then
-            hint.Text = "Tarkista maksu ja luvat, ota todistekuvat ja kirjoita sakko."
+            hint.Text = L("control.hint_work")
         else
-            hint.Text = "Dokumentointi valmis - valitse rikkomus Sakko-sovelluksessa."
+            hint.Text = L("control.hint_ready")
         end
     end
 

@@ -1,25 +1,29 @@
 --!nonstrict
--- Sakko: pick the violation and write the parking fine. The server checks distance,
+-- Ticket: pick the violation and write the parking fine. The server checks distance,
 -- photos and whether the reason is right; on success the printer app prints the slip.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local L, K = Locale.get, Locale.token
 
 local App = {
     Id = "Ticket",
-    Name = "Sakko",
+    Name = K("app.Ticket.name"),
     Icon = "\u{1F9FE}",
     Color = Color3.fromRGB(214, 64, 64),
-    Title = "VIRHEMAKSU",
+    Title = K("app.Ticket.title"),
 }
 
-local CONFIRM_WINDOW = 4 -- seconds the "Vahvista" step stays armed
+local CONFIRM_WINDOW = 4 -- seconds the confirm step stays armed
 
 function App.build(page, ctx)
     local Ui, State, Config = ctx.Ui, ctx.State, ctx.Config
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
 
-    local empty = Ui.emptyState(scroll, "\u{1F9FE}", "Valitse ensin ajoneuvo: paina autolla Tarkasta tai skannaa kilpi.", "Skannaa l\u{e4}hin kilpi", function()
+    local empty = Ui.emptyState(scroll, "\u{1F9FE}", K("phone.select_hint"), K("phone.scan_nearest"), function()
         if not State.scan() then
-            ctx.toast("Ei ajoneuvoa " .. ctx.stat("ScanDistance") .. " m s\u{e4}teell\u{e4}", "bad")
+            ctx.toast(K("phone.none_in_range", { n = ctx.stat("ScanDistance") }), "bad")
         end
     end)
     empty.LayoutOrder = 1
@@ -46,11 +50,11 @@ function App.build(page, ctx)
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
     })
-    local paymentValue = Ui.row(summary, "Maksu / lupa", "")
-    local photosValue = Ui.row(summary, "Todistekuvat", "")
-    local distanceValue = Ui.row(summary, "Et\u{e4}isyys", "")
+    local paymentValue = Ui.row(summary, K("ticket.payment_permit"), "")
+    local photosValue = Ui.row(summary, K("label.photos"), "")
+    local distanceValue = Ui.row(summary, K("label.distance"), "")
 
-    local chooseLabel = Ui.text(content, "VALITSE RIKKOMUS", 10, {
+    local chooseLabel = Ui.text(content, K("ticket.choose"), 10, {
         Font = Enum.Font.GothamBold,
         TextColor3 = T.SubText,
         LayoutOrder = 2,
@@ -97,7 +101,7 @@ function App.build(page, ctx)
             Position = UDim2.fromOffset(10, 0),
             Size = UDim2.new(0, 20, 1, 0),
         })
-        Ui.text(button, violation.PhoneName, 13, {
+        Ui.text(button, K("violation." .. violation.Id), 13, {
             Position = UDim2.fromOffset(36, 0),
             Size = UDim2.new(1, -44, 1, 0),
             Font = Enum.Font.GothamMedium,
@@ -106,7 +110,7 @@ function App.build(page, ctx)
         button.Activated:Connect(function()
             selectedId = violation.Id
             confirmArmedAt = 0
-            confirmButton.Text = "Kirjoita sakko"
+            Locale.bind(confirmButton, "Text", K("ticket.write"))
             paintOptions()
         end)
     end
@@ -120,7 +124,7 @@ function App.build(page, ctx)
         LayoutOrder = 4,
     })
 
-    confirmButton = Ui.button(content, "Kirjoita sakko", nil, {
+    confirmButton = Ui.button(content, K("ticket.write"), nil, {
         BackgroundColor3 = Color3.fromRGB(176, 38, 38),
         Size = UDim2.new(1, 0, 0, 42),
         LayoutOrder = 5,
@@ -134,7 +138,7 @@ function App.build(page, ctx)
             return
         end
         plateLabel.Text = record.Plate
-        locationValue.Text = "\u{1F4CD} " .. record.Location
+        locationValue.Text = "\u{1F4CD} " .. Locale.resolve(record.Location)
         local paymentText, paymentTone = State.paymentSummary(record)
         local permitText, permitTone = State.permitSummary(record)
         if permitTone == "good" then
@@ -158,30 +162,30 @@ function App.build(page, ctx)
         chooseLabel.Visible = not locked
         confirmButton.Visible = not locked
         if record.Ticketed then
-            stateBadge.Text = "SAKOTETTU"
+            stateBadge.Text = L("status.ticketed")
             Ui.setTone(stateBadge, "good")
-            messageLabel.Text = "Sakko on kirjattu. Maksulappu tulostettu."
+            Locale.bind(messageLabel, "Text", K("ticket.msg_done"))
             messageLabel.TextColor3 = T.Green
             messageLabel.Visible = true
         elseif record.Cleared then
-            stateBadge.Text = "KUNNOSSA"
+            stateBadge.Text = L("status.ok")
             Ui.setTone(stateBadge, "info")
-            messageLabel.Text = "Auto on merkitty laillisesti pysäköidyksi."
+            Locale.bind(messageLabel, "Text", K("ticket.msg_legal"))
             messageLabel.TextColor3 = T.Blue
             messageLabel.Visible = true
         elseif record.Rejected then
-            stateBadge.Text = "HYL\u{c4}TTY"
+            stateBadge.Text = L("status.rejected")
             Ui.setTone(stateBadge, "bad")
             messageLabel.TextColor3 = T.Red
             messageLabel.Visible = true
             if messageLabel.Text == "" then
-                messageLabel.Text = "Sakko t\u{e4}st\u{e4} ajoneuvosta on hyl\u{e4}tty."
+                Locale.bind(messageLabel, "Text", K("ticket.msg_rejected"))
             end
         else
-            stateBadge.Text = if photosOk then "VALMIS" else "KESKEN"
+            stateBadge.Text = if photosOk then L("status.ready") else L("status.pending")
             Ui.setTone(stateBadge, if photosOk then "good" else "warn")
             if not photosOk then
-                messageLabel.Text = "Ota ensin todistekuvat (Kamera)."
+                Locale.bind(messageLabel, "Text", K("ticket.msg_photos"))
                 messageLabel.TextColor3 = T.Amber
                 messageLabel.Visible = true
             else
@@ -196,35 +200,35 @@ function App.build(page, ctx)
             return
         end
         if not selectedId then
-            ctx.toast("Valitse rikkomus", "warn")
+            ctx.toast(K("reason.pick_violation"), "warn")
             return
         end
         if record.Photos < record.RequiredPhotos then
-            ctx.toast("Dokumentointi puuttuu - ota kuvat", "warn")
+            ctx.toast(K("ticket.need_photos"), "warn")
             ctx.openApp("Camera")
             return
         end
         -- Two taps: the first arms, the second sends.
         if os.clock() - confirmArmedAt > CONFIRM_WINDOW then
             confirmArmedAt = os.clock()
-            confirmButton.Text = "Vahvista ja tulosta?"
+            Locale.bind(confirmButton, "Text", K("ticket.confirm"))
             task.delay(CONFIRM_WINDOW, function()
                 if os.clock() - confirmArmedAt >= CONFIRM_WINDOW then
-                    confirmButton.Text = "Kirjoita sakko"
+                    Locale.bind(confirmButton, "Text", K("ticket.write"))
                 end
             end)
             return
         end
         confirmArmedAt = 0
-        confirmButton.Text = "L\u{e4}hetet\u{e4}\u{e4}n..."
+        Locale.bind(confirmButton, "Text", K("ticket.sending"))
         local result = State.ticket(selectedId)
-        confirmButton.Text = "Kirjoita sakko"
+        Locale.bind(confirmButton, "Text", K("ticket.write"))
         if result.ok then
             ctx.Sfx.play("Success")
-            ctx.notify("Sakko kirjattu  +" .. ctx.Format.money(result.Reward), "good", "Sakko", "\u{1F9FE}", Color3.fromRGB(214, 64, 64), true)
+            ctx.notify(K("ticket.written", { amount = ctx.Format.money(result.Reward) }), "good", App.Name, "\u{1F9FE}", Color3.fromRGB(214, 64, 64), true)
             ctx.openApp("Printer", { print = true })
         else
-            messageLabel.Text = result.reason
+            Locale.bind(messageLabel, "Text", result.reason)
             messageLabel.TextColor3 = T.Red
             messageLabel.Visible = true
             ctx.toast(result.reason, "bad")
@@ -238,8 +242,8 @@ function App.build(page, ctx)
             lastPlate = plate
             selectedId = nil
             confirmArmedAt = 0
-            confirmButton.Text = "Kirjoita sakko"
-            messageLabel.Text = ""
+            Locale.bind(confirmButton, "Text", K("ticket.write"))
+            Locale.bind(messageLabel, "Text", "")
             paintOptions()
         end
         refresh()

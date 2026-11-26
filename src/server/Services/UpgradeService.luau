@@ -8,12 +8,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
+local Locale = require(Shared.Locale)
 local Progression = require(Shared.Progression)
 local Upgrades = require(Shared.Upgrades)
 
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
+
+local K = Locale.token
 
 local UpgradeService = {}
 
@@ -29,23 +32,23 @@ function UpgradeService.applyToCharacter(player, character)
     end
 end
 
--- What the next tier costs: { Name, Cost } | nil, reason
+-- What the next tier costs: { Name, Cost } | nil, reason (Name and reason are Locale tokens)
 function UpgradeService.getOffer(player, upgradeId)
     local definition = type(upgradeId) == "string" and Config.Upgrades[upgradeId]
     local data = DataService.get(player)
     if not definition or not data then
-        return nil, "Päivitystä ei löytynyt"
+        return nil, K("reason.invalid")
     end
     local tier = UpgradeService.getTier(player, upgradeId)
     local cost = Upgrades.getCost(upgradeId, tier)
     if not cost then
-        return nil, definition.DisplayName .. " on jo täysillä"
+        return nil, K("reason.upgrade_max", { name = K("upgrade." .. upgradeId .. ".name") })
     end
     local needed = Progression.upgradeUnlockLevel(upgradeId, tier)
     if data.Level < needed then
-        return nil, "Aukeaa tasolla " .. needed
+        return nil, K("level.unlocks_at", { level = needed })
     end
-    return { Name = definition.DisplayName, Cost = cost }, nil
+    return { Name = K("upgrade." .. upgradeId .. ".name"), Cost = cost }, nil
 end
 
 -- Call after the offer has been paid.

@@ -1,15 +1,20 @@
 --!nonstrict
--- Asetukset: wallpaper, phone size, sounds, animations, banners and minimap. Every change
+-- Settings: language, wallpaper, phone size, sounds, animations, banners and minimap. Every change
 -- applies at once and is saved on the server (Util.Settings -> SettingsService).
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+
+local K = Locale.token
 
 local App = {
     Id = "Settings",
-    Name = "Asetukset",
+    Name = K("app.Settings.name"),
     Icon = "\u{2699}\u{FE0F}",
     Color = Color3.fromRGB(110, 112, 122),
-    Title = "ASETUKSET",
+    Title = K("app.Settings.title"),
 }
 
 function App.build(page, ctx)
@@ -41,7 +46,7 @@ function App.build(page, ctx)
         Font = Enum.Font.GothamBold,
         TextWrapped = false,
     })
-    Ui.text(profileRow, "Pys\u{e4}k\u{f6}inninvalvoja  \u{b7}  PC-Phone X", 11, {
+    Ui.text(profileRow, Locale.format("{text}  \u{b7}  PC-Phone X", { text = K("settings.role") }), 11, {
         Position = UDim2.fromOffset(64, 28),
         Size = UDim2.new(1, -64, 0, 16),
         TextColor3 = T.SubText,
@@ -115,7 +120,7 @@ function App.build(page, ctx)
         render(false)
     end
 
-    -- Segmented control: options = { "Pieni", "Normaali", "Suuri" } -> values 1..n.
+    -- Segmented control: options = { token, token, token } -> values 1..n.
     local function segmentRow(card, title, key, options)
         local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52), Parent = card })
         Ui.text(row, title, 13, { Size = UDim2.new(1, 0, 0, 18), Font = Enum.Font.GothamBold })
@@ -146,6 +151,7 @@ function App.build(page, ctx)
                 ZIndex = 2,
                 Parent = bar,
             })
+            Ui.fit(button)
             button:SetAttribute("AnimPress", true)
             button.Activated:Connect(function()
                 Sfx.play("Click")
@@ -169,9 +175,82 @@ function App.build(page, ctx)
         render(false)
     end
 
+    -- Every language in its own name, so it is found whatever the current language is.
+    local function languageGrid(card)
+        local grid = Ui.grid(card, 2, 34, 6, { LayoutOrder = 1 })
+        local buttons = {}
+        local pending = nil
+        local lastChange = -math.huge
+        local changes = 0 -- since the last pause of Cooldown seconds (same rule as SettingsService)
+        local rule = ctx.Config.PlayerSettings.Language
+        -- A change redraws every text, so it is confirmed first and rate limited.
+        local confirmBox = Ui.new("Frame", {
+            Name = "ConfirmLanguage",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            LayoutOrder = 2,
+            Visible = false,
+            Parent = card,
+        })
+        Ui.list(confirmBox, 6)
+        local question = Ui.text(confirmBox, "", 12, {
+            Font = Enum.Font.GothamBold,
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            LayoutOrder = 1,
+        })
+        local function close()
+            pending = nil
+            confirmBox.Visible = false
+        end
+        local actions = Ui.grid(confirmBox, 2, 34, 6, { LayoutOrder = 2 })
+        Ui.button(actions, K("settings.language_change"), function()
+            local index = pending
+            close()
+            if index then
+                lastChange = os.clock()
+                changes += 1
+                Settings.set("Language", index)
+            end
+        end, { Name = "Yes", TextSize = 12, LayoutOrder = 1, BackgroundColor3 = T.GreenBg, TextColor3 = T.Green })
+        Ui.button(actions, K("settings.language_cancel"), close, { Name = "No", TextSize = 12, LayoutOrder = 2 })
+        local function ask(index, name)
+            if index == Settings.get("Language") then
+                close()
+                return
+            end
+            local wait = math.ceil(lastChange + rule.Cooldown - os.clock())
+            if wait <= 0 then
+                changes = 0
+            end
+            if changes >= rule.Burst then
+                close()
+                ctx.toast(K("settings.language_wait", { n = wait }), "warn")
+                return
+            end
+            pending = index
+            Locale.bind(question, "Text", K("settings.language_confirm", { name = name }))
+            confirmBox.Visible = true
+        end
+        for index, language in Locale.Languages do
+            buttons[index] = Ui.button(grid, language.Name, function()
+                ask(index, language.Name)
+            end, { Name = language.Id, TextSize = 12, LayoutOrder = index })
+        end
+        refreshers.Language = function()
+            for index, button in buttons do
+                local selected = index == Settings.get("Language")
+                button.BackgroundColor3 = if selected then T.BlueBg else T.Tile
+                button.TextColor3 = if selected then T.Blue else T.Text
+            end
+        end
+        refreshers.Language()
+    end
+
     -- Wallpaper picker: small previews of each gradient.
     local function wallpaperRow(card)
-        Ui.text(card, "Taustakuva", 13, { Font = Enum.Font.GothamBold })
+        Ui.text(card, K("settings.wallpaper"), 13, { Font = Enum.Font.GothamBold })
         local strip = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 62), Parent = card })
         Ui.list(strip, 5, Enum.FillDirection.Horizontal)
         local rings = {}
@@ -206,29 +285,32 @@ function App.build(page, ctx)
             for index, ring in rings do
                 ring.Thickness = if index == value then 3 else 0
             end
-            nameLabel.Text = "Valittu: " .. (ctx.Wallpapers[value] and ctx.Wallpapers[value].Name or "-")
+            local paper = ctx.Wallpapers[value] or ctx.Wallpapers[1]
+            Locale.bind(nameLabel, "Text", K("settings.selected", { name = K("wallpaper." .. paper.Id) }))
         end
         refreshers.Wallpaper()
     end
 
-    local appearance = group("ULKOASU")
+    languageGrid(group(K("settings.language")))
+
+    local appearance = group(K("settings.appearance"))
     wallpaperRow(appearance)
-    segmentRow(appearance, "Puhelimen koko", "PhoneSize", { "Pieni", "Normaali", "Suuri" })
+    segmentRow(appearance, K("settings.phone_size"), "PhoneSize", { K("settings.small"), K("settings.normal"), K("settings.large") })
 
-    local feel = group("\u{c4}\u{c4}NET JA LIIKE")
-    switchRow(feel, "\u{c4}\u{e4}net", "Painikkeet ja ilmoitukset", "Sounds")
-    switchRow(feel, "Animaatiot", "Liukumat ja zoomaukset", "Animations")
-    switchRow(feel, "Ilmoitusbannerit", "Pois: pieni ilmoitus alhaalla", "Banners")
+    local feel = group(K("settings.feel"))
+    switchRow(feel, K("settings.sounds"), K("settings.sounds_desc"), "Sounds")
+    switchRow(feel, K("settings.animations"), K("settings.animations_desc"), "Animations")
+    switchRow(feel, K("settings.banners"), K("settings.banners_desc"), "Banners")
 
-    local mapGroup = group("KARTTA")
-    switchRow(mapGroup, "Minikartta", "Kartta ruudun kulmassa", "Minimap")
-    segmentRow(mapGroup, "Minikartan zoom", "MinimapZoom", { "L\u{e4}hell\u{e4}", "Normaali", "Kaukana" })
+    local mapGroup = group(K("app.Map.title"))
+    switchRow(mapGroup, K("settings.minimap"), K("settings.minimap_desc"), "Minimap")
+    segmentRow(mapGroup, K("settings.minimap_zoom"), "MinimapZoom", { K("settings.near"), K("settings.normal"), K("settings.far") })
 
-    local about = group("TIETOJA")
-    Ui.row(about, "Laite", "PC-Phone X")
-    Ui.row(about, "Ohjelmisto", "ParkingOS 2.1")
-    Ui.row(about, "Valvonta-alue", ctx.Config.Phone.ZoneName)
-    Ui.row(about, "Pikan\u{e4}pp\u{e4}imet", "P puhelin \u{b7} M kartta \u{b7} E tarkasta")
+    local about = group(K("settings.about"))
+    Ui.row(about, K("settings.device"), "PC-Phone X")
+    Ui.row(about, K("settings.software"), "ParkingOS 2.1")
+    Ui.row(about, K("settings.zone"), K("zone.name"))
+    Ui.row(about, K("settings.keys"), K("settings.keys_list"))
 
     Settings.Changed:Connect(function(key)
         local render = refreshers[key]

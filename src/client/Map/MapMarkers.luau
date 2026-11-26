@@ -2,7 +2,7 @@
 --[[
     MapMarkers - live markers drawn over a MapRenderer: you, other players, illegally
     parked cars, the company HQ and the waypoint. Used by MapController and the phone's
-    Kartta app.
+    Map app.
 
         local layer = MapMarkers.newLayer(viewportFrame, zIndex)
         MapMarkers.update(renderer, layer, { CarSize = 8, PlayerSize = 8, ArrowSize = 18, PinSize = 20,
@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local Ui = require(script.Parent.Parent:WaitForChild("Phone"):WaitForChild("Ui"))
 local Waypoint = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Waypoint"))
 
@@ -147,7 +148,7 @@ function MapMarkers.label(text, size)
         Size = UDim2.fromOffset(200, size + 6),
         BackgroundTransparency = 1,
         Font = Enum.Font.GothamBlack,
-        Text = string.upper(text),
+        Text = Locale.upper(text),
         TextSize = size,
         TextColor3 = Color3.new(1, 1, 1),
         TextStrokeColor3 = Color3.fromRGB(10, 12, 18),

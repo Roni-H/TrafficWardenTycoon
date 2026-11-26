@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Format = require(Shared:WaitForChild("Format"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local Progression = require(Shared:WaitForChild("Progression"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
@@ -18,6 +19,7 @@ local Util = script.Parent.Parent:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 
+local L, K = Locale.get, Locale.token
 local BANNER_SECONDS = 6
 
 local HudController = {}
@@ -91,7 +93,7 @@ function HudController.start()
     local function showToast(message)
         toastId += 1
         local myId = toastId
-        toast.Text = message
+        toast.Text = Locale.resolve(message)
         toast.TextTransparency = 0
         toast.TextStrokeTransparency = 0.6
         task.delay(2.5, function()
@@ -105,7 +107,7 @@ function HudController.start()
     end
 
     Remotes.get("Notify").OnClientEvent:Connect(function(message)
-        if type(message) == "string" then
+        if Locale.isToken(message) then
             showToast(message)
         end
     end)
@@ -115,7 +117,7 @@ function HudController.start()
         moneyLabel.Text = Format.money(money)
     end)
     ClientState.observe("TotalTickets", function(tickets)
-        ticketLabel.Text = "Sakkoja: " .. tickets
+        Locale.bind(ticketLabel, "Text", K("hud.tickets", { n = tickets }))
     end)
 
     local function showLevel()
@@ -124,13 +126,14 @@ function HudController.start()
             return
         end
         local needed = Progression.xpForNext(level)
-        levelLabel.Text = if needed then string.format("Taso %d  ·  %d / %d XP", level, xp, needed) else "Taso " .. level
+        levelLabel.Text = L("level.n", { level = level }) .. (if needed then string.format("  ·  %d / %d XP", xp, needed) else "")
         TweenService:Create(xpFill, TweenInfo.new(0.3), {
             Size = UDim2.fromScale(if needed then xp / needed else 1, 1),
         }):Play()
     end
     ClientState.observe("Level", showLevel)
     ClientState.observe("XP", showLevel)
+    Locale.Changed:Connect(showLevel)
 
     -- Level-up banner: the new level and what it opened.
     local banner = Instance.new("Frame")
@@ -166,7 +169,7 @@ function HudController.start()
     Remotes.get("LevelUp").OnClientEvent:Connect(function(level)
         bannerId += 1
         local myId = bannerId
-        title.Text = "⭐ TASO " .. level
+        title.Text = "⭐ " .. Locale.upper(L("level.n", { level = level }))
         list.Text = table.concat(Progression.unlocksAt(level), "\n")
         banner.Visible = true
         Sfx.play("Success")

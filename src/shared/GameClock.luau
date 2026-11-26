@@ -8,6 +8,7 @@
 local Workspace = game:GetService("Workspace")
 
 local Config = require(script.Parent.Config)
+local Locale = require(script.Parent.Locale)
 
 local DAY_SECONDS = Config.Company.DayLengthMinutes * 60
 
@@ -23,7 +24,7 @@ function GameClock.at(unix: number)
     local hours = (unix % DAY_SECONDS) / DAY_SECONDS * 24
     return {
         Day = day,
-        Weekday = day % 7 + 1, -- 1 = Ma ... 7 = Su
+        Weekday = day % 7 + 1, -- 1 = Monday ... 7 = Sunday
         Hour = math.floor(hours),
         Minute = math.floor((hours % 1) * 60),
         Hours = hours, -- 0-24 with decimals, for Lighting.ClockTime
@@ -39,10 +40,10 @@ function GameClock.time(clock): string
     return string.format("%02d:%02d", clock.Hour, clock.Minute)
 end
 
--- "Ma 14:05" for a stored timestamp (or now).
+-- "Mon 14:05" in the current language, for a stored timestamp (or now).
 function GameClock.text(unix: number?): string
     local clock = GameClock.at(unix or GameClock.unix())
-    return Config.Company.Weekdays[clock.Weekday] .. " " .. GameClock.time(clock)
+    return Locale.get("weekday.short." .. clock.Weekday) .. " " .. GameClock.time(clock)
 end
 
 return GameClock

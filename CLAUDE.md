@@ -46,6 +46,9 @@ docs/                                              design, roadmap, teamwork
 - **All tunable numbers live in `src/shared/Config.luau`** (rewards, costs, timings). Do not
   hard-code balance numbers in services.
 - **All RemoteEvents are declared in `src/shared/Remotes.luau`.** Don't create remotes ad hoc.
+- **Every text the player sees is a key in `src/shared/locales/*_locale.luau`** (8 languages, same
+  keys, English is the default). Use `Locale.get` / `Locale.token` (`src/shared/Locale.luau`); the
+  server sends and saves tokens, never ready texts. New text = add the key to all 8 files.
 - Data schema lives in `src/shared/Types.luau` + `DataService.defaultData()`. Adding a field =
   add it to the default; `reconcile` fills it in for old saves. Never break old saves.
 - Use `CollectionService` tags + Attributes to connect map content to code (example: parts

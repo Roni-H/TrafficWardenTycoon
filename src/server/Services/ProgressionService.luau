@@ -43,6 +43,20 @@ function ProgressionService.addXp(player, baseAmount: number)
     end
 end
 
+-- Admin command. One banner for the top level instead of one for every level on the way.
+function ProgressionService.setMaxLevel(player): boolean
+    local data = DataService.get(player)
+    if not data or data.Level >= Progression.MaxLevel then
+        return false
+    end
+    data.Level = Progression.MaxLevel
+    data.XP = 0
+    GameEvents.fire("ProgressChanged", player)
+    GameEvents.fire("LevelUp", player, data.Level)
+    Remotes.get("LevelUp"):FireClient(player, data.Level)
+    return true
+end
+
 function ProgressionService.start()
     GameEvents.on("TicketIssued", function(event)
         ProgressionService.addXp(event.Player, event.Violation.Xp)

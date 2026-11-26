@@ -19,6 +19,7 @@ local Config = require(Shared.Config)
 local Format = require(Shared.Format)
 local HQCatalog = require(Shared.HQCatalog)
 local HQLayout = require(Shared.HQLayout)
+local Locale = require(Shared.Locale)
 local Remotes = require(Shared.Remotes)
 
 local CompanyService = require(script.Parent.CompanyService)
@@ -26,6 +27,7 @@ local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
 
+local K = Locale.token
 local MIN_ACTION_SECONDS = 0.08
 local GRID_LIMIT = 100 -- sanity limit for coordinates from the client
 
@@ -65,22 +67,22 @@ function ACTIONS.place(player, data, args)
     local item = type(args.item) == "string" and HQCatalog.Items[args.item]
     local x, z, r = readSpot(args)
     if not item or not x then
-        return { ok = false, reason = "Virheellinen sijoitus" }
+        return { ok = false, reason = K("reason.invalid") }
     end
     if data.Level < item.UnlockLevel then
-        return { ok = false, reason = "Aukeaa tasolla " .. item.UnlockLevel }
+        return { ok = false, reason = K("level.unlocks_at", { level = item.UnlockLevel }) }
     end
     local owned = HQLayout.count(hq, args.item)
     if owned >= HQLayout.maxCount(args.item, data.Level) or #hq.Items >= HQCatalog.MaxItems then
-        return { ok = false, reason = "Enimmäismäärä on käytössä" }
+        return { ok = false, reason = K("hq.reason.max") }
     end
     local fits, reason = HQLayout.canPlace(hq, data.Level, args.item, x, z, r)
     if not fits then
         return { ok = false, reason = reason }
     end
     local cost = HQLayout.cost(args.item, owned)
-    if not CompanyService.purchase(player, cost, "Toimisto: " .. item.Name) then
-        return { ok = false, reason = "Rahat eivät riitä (" .. Format.money(cost) .. ")" }
+    if not CompanyService.purchase(player, cost, K("tx.office", { name = K("hq.item." .. args.item) })) then
+        return { ok = false, reason = K("reason.no_money", { amount = Format.money(cost) }) }
     end
     local id = hq.NextId
     hq.NextId += 1
@@ -93,7 +95,7 @@ function ACTIONS.move(player, data, args)
     local item = findItem(data.HQ, args.id)
     local x, z, r = readSpot(args)
     if not item or not x then
-        return { ok = false, reason = "Virheellinen siirto" }
+        return { ok = false, reason = K("reason.invalid") }
     end
     local fits, reason = HQLayout.canPlace(data.HQ, data.Level, item.Item, x, z, r, item.Id)
     if not fits then
@@ -108,17 +110,17 @@ function ACTIONS.sell(player, data, args)
     local hq = data.HQ
     local item, index = findItem(hq, args.id)
     if not item then
-        return { ok = false, reason = "Esinettä ei löytynyt" }
+        return { ok = false, reason = K("hq.reason.no_item") }
     end
     local owned = HQLayout.count(hq, item.Item)
     if item.Item == "Workstation" and CompanyService.employeeCount(player) >= owned then
-        return { ok = false, reason = "Työpiste on käytössä - irtisano ensin työntekijä" }
+        return { ok = false, reason = K("hq.reason.workstation_used") }
     end
     if item.Item == "GarageBay" and CompanyService.vehicleCount(player) >= owned then
-        return { ok = false, reason = "Tallipaikka on käytössä - myy ensin auto" }
+        return { ok = false, reason = K("hq.reason.garage_used") }
     end
     table.remove(hq.Items, index)
-    CompanyService.refundPurchase(player, HQLayout.sellPrice(item.Item, owned), "Myyty: " .. HQCatalog.Items[item.Item].Name)
+    CompanyService.refundPurchase(player, HQLayout.sellPrice(item.Item, owned), K("tx.sold", { name = K("hq.item." .. item.Item) }))
     changed(player)
     return { ok = true }
 end
@@ -126,27 +128,27 @@ end
 function ACTIONS.setLayout(player, data, args)
     local layout = type(args.layout) == "number" and HQCatalog.Layouts[args.layout]
     if not layout then
-        return { ok = false, reason = "Virheellinen pohja" }
+        return { ok = false, reason = K("reason.invalid") }
     end
     if data.Level < layout.UnlockLevel then
-        return { ok = false, reason = "Aukeaa tasolla " .. layout.UnlockLevel }
+        return { ok = false, reason = K("level.unlocks_at", { level = layout.UnlockLevel }) }
     end
     if not HQLayout.layoutFits(data.HQ, args.layout) then
-        return { ok = false, reason = "Siirrä ensin esineet väliseinien kohdalta" }
+        return { ok = false, reason = K("hq.reason.layout_blocked") }
     end
     data.HQ.Layout = args.layout
     changed(player)
-    return { ok = true, reason = "Pohja: " .. layout.Name }
+    return { ok = true, reason = K("unlock.layout", { name = K("hq.layout." .. layout.Id) }) }
 end
 
 function ACTIONS.setStyle(player, data, args)
     local style = type(args.key) == "string" and HQCatalog.Styles[args.key]
     local option = style and type(args.value) == "number" and style[args.value]
     if not option then
-        return { ok = false, reason = "Virheellinen tyyli" }
+        return { ok = false, reason = K("reason.invalid") }
     end
     if data.Level < option.UnlockLevel then
-        return { ok = false, reason = "Aukeaa tasolla " .. option.UnlockLevel }
+        return { ok = false, reason = K("level.unlocks_at", { level = option.UnlockLevel }) }
     end
     data.HQ.Style[args.key] = args.value
     changed(player)
@@ -165,16 +167,16 @@ end
 local function onAction(player, action, args)
     local now = os.clock()
     if lastAction[player] and now - lastAction[player] < MIN_ACTION_SECONDS then
-        return { ok = false, reason = "Odota hetki" }
+        return { ok = false, reason = K("reason.wait") }
     end
     lastAction[player] = now
     local handler = type(action) == "string" and ACTIONS[action]
     local data = DataService.get(player)
     if not handler or not data or not data.Company then
-        return { ok = false, reason = "Tuntematon toiminto" }
+        return { ok = false, reason = K("reason.invalid") }
     end
     if not nearLot(player) then
-        return { ok = false, reason = "Mene toimiston luo" }
+        return { ok = false, reason = K("reason.go_to_office") }
     end
     return handler(player, data, if type(args) == "table" then args else {})
 end

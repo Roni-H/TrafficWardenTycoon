@@ -7,11 +7,11 @@
     notification banners, navigation and animations. Each app is a ModuleScript in
     Client/Phone/Apps that returns
         { Id, Name, Icon, Color, Title, Badge = { Text, Tone }?, build(page, ctx) -> { onShow(args)? } }
-    and is listed in DOCK or GRID below.
+    and is listed in DOCK or GRID below. Names, titles and messages are Locale tokens.
 
     Open/close: Config.Phone.ToggleKey (P) or the phone button on the right edge.
-    The server opens it too (PhoneOpenCase) when the warden presses "Tarkasta" at a car.
-    Wallpaper, size, sounds and animations follow the player's settings (Asetukset app).
+    The server opens it too (PhoneOpenCase) when the warden presses "Inspect" at a car.
+    Wallpaper, size, sounds and animations follow the player's settings (Settings app).
 ]]
 
 local Players = game:GetService("Players")
@@ -23,6 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
 local GameClock = require(Shared:WaitForChild("GameClock"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local Progression = require(Shared:WaitForChild("Progression"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
@@ -51,18 +52,18 @@ local OPEN_POSITION = UDim2.new(1, -84, 0.5, 0)
 local CLOSED_POSITION = UDim2.new(1, 420, 0.5, 0)
 local PHONE_SIZES = { 0.85, 1, 1.15 } -- PhoneSize setting
 
--- Wallpapers (Wallpaper setting). Dark = dark text on a light wallpaper.
+-- Wallpapers (Wallpaper setting), named by the text wallpaper.<Id>. Dark = dark text on a light wallpaper.
 local WALLPAPERS = {
-    { Name = "Aamu", Dark = true, Colors = { Color3.fromRGB(238, 242, 252), Color3.fromRGB(196, 208, 242), Color3.fromRGB(140, 160, 226) } },
-    { Name = "Y\u{f6}", Dark = false, Colors = { Color3.fromRGB(14, 20, 44), Color3.fromRGB(40, 52, 112), Color3.fromRGB(96, 70, 164) } },
-    { Name = "Revontulet", Dark = false, Colors = { Color3.fromRGB(8, 30, 36), Color3.fromRGB(18, 110, 96), Color3.fromRGB(120, 204, 140) } },
-    { Name = "Iltarusko", Dark = false, Colors = { Color3.fromRGB(255, 186, 120), Color3.fromRGB(232, 104, 112), Color3.fromRGB(104, 56, 136) } },
-    { Name = "Grafiitti", Dark = false, Colors = { Color3.fromRGB(52, 54, 62), Color3.fromRGB(30, 32, 38), Color3.fromRGB(14, 14, 16) } },
-    { Name = "Valvonta", Dark = false, Colors = { Color3.fromRGB(64, 140, 255), Color3.fromRGB(30, 70, 160), Color3.fromRGB(12, 20, 46) } },
+    { Id = "Morning", Dark = true, Colors = { Color3.fromRGB(238, 242, 252), Color3.fromRGB(196, 208, 242), Color3.fromRGB(140, 160, 226) } },
+    { Id = "Night", Dark = false, Colors = { Color3.fromRGB(14, 20, 44), Color3.fromRGB(40, 52, 112), Color3.fromRGB(96, 70, 164) } },
+    { Id = "Aurora", Dark = false, Colors = { Color3.fromRGB(8, 30, 36), Color3.fromRGB(18, 110, 96), Color3.fromRGB(120, 204, 140) } },
+    { Id = "Sunset", Dark = false, Colors = { Color3.fromRGB(255, 186, 120), Color3.fromRGB(232, 104, 112), Color3.fromRGB(104, 56, 136) } },
+    { Id = "Graphite", Dark = false, Colors = { Color3.fromRGB(52, 54, 62), Color3.fromRGB(30, 32, 38), Color3.fromRGB(14, 14, 16) } },
+    { Id = "Control", Dark = false, Colors = { Color3.fromRGB(64, 140, 255), Color3.fromRGB(30, 70, 160), Color3.fromRGB(12, 20, 46) } },
 }
 
 local DARK_TEXT = Color3.fromRGB(18, 22, 40)
-local FI_DAYS = { "Maanantai", "Tiistai", "Keskiviikko", "Torstai", "Perjantai", "Lauantai", "Sunnuntai" }
+local L, K = Locale.get, Locale.token
 local TONE_ICONS = { good = "\u{2713}", bad = "!", warn = "!", info = "i", none = "i" }
 
 local PhoneController = {}
@@ -198,7 +199,7 @@ function PhoneController.start()
         Size = UDim2.new(1, -48, 0, 20),
         Font = Enum.Font.GothamBold,
     })
-    local subtitleLabel = Ui.text(home, "TY\u{d6}PUHELIN \u{b7} PARKING CONTROL", 10, {
+    local subtitleLabel = Ui.text(home, K("phone.subtitle"), 10, {
         Position = UDim2.fromOffset(24, 125),
         Size = UDim2.new(1, -48, 0, 14),
         Font = Enum.Font.GothamBold,
@@ -217,7 +218,7 @@ function PhoneController.start()
         Parent = home,
     })
     Ui.corner(widget, 18)
-    local widgetTitle = Ui.text(widget, "\u{23F1}\u{FE0F}  VUORO K\u{c4}YNNISS\u{c4}", 10, {
+    local widgetTitle = Ui.text(widget, Locale.format("\u{23F1}\u{FE0F}  {text}", { text = K("phone.widget.title") }), 10, {
         Position = UDim2.fromOffset(14, 9),
         Size = UDim2.new(1, -28, 0, 14),
         Font = Enum.Font.GothamBold,
@@ -524,8 +525,8 @@ function PhoneController.start()
             Sfx.play("Notify")
         end
         local fg = Ui.tone(tone)
-        bannerTitle.Text = string.upper(title or (current and current.App.Name) or "Puhelin")
-        bannerText.Text = message
+        bannerTitle.Text = Locale.upper(title or (current and current.App.Name) or K("phone.name"))
+        bannerText.Text = Locale.resolve(message)
         bannerIcon.BackgroundColor3 = color or fg
         bannerGlyph.Text = glyph or TONE_ICONS[tone] or "i"
         bannerGlyph.TextColor3 = if color then Color3.new(1, 1, 1) else Color3.fromRGB(16, 16, 20)
@@ -701,11 +702,11 @@ function PhoneController.start()
         current = entry
         layerToken += 1
 
-        titleLabel.Text = entry.App.Title or string.upper(entry.App.Name)
+        Locale.bind(titleLabel, "Text", entry.App.Title)
         local badge = entry.App.Badge
         headerBadge.Visible = badge ~= nil
         if badge then
-            headerBadge.Text = badge.Text
+            Locale.bind(headerBadge, "Text", badge.Text)
             Ui.setTone(headerBadge, badge.Tone)
         end
         entry.Page.Visible = true
@@ -791,14 +792,14 @@ function PhoneController.start()
             TextXAlignment = Enum.TextXAlignment.Center,
         })
         if not inDock then
-            Ui.text(icon, app.Name, 11, {
+            Ui.fit(Ui.text(icon, app.Name, 11, {
                 Name = "AppName",
                 Position = UDim2.new(0, -6, 0, 57),
                 Size = UDim2.new(1, 12, 0, 15),
                 Font = Enum.Font.GothamMedium,
                 TextXAlignment = Enum.TextXAlignment.Center,
                 TextWrapped = false,
-            })
+            }))
         end
         Anim.press(icon, "Click")
         icon.Activated:Connect(function()
@@ -873,7 +874,7 @@ function PhoneController.start()
         end
     end)
 
-    -- "Tarkasta" at a car: open the phone straight on that vehicle.
+    -- "Inspect" at a car: open the phone straight on that vehicle.
     Remotes.get("PhoneOpenCase").OnClientEvent:Connect(function(plate)
         if type(plate) ~= "string" then
             return
@@ -882,26 +883,26 @@ function PhoneController.start()
         local record = State.lookup(plate)
         openApp("ParkingControl")
         if record then
-            notify("Ajoneuvo " .. plate .. " valittu", "info", "Valvonta", "\u{1F17F}\u{FE0F}", Color3.fromRGB(34, 34, 40))
+            notify(K("phone.vehicle_selected", { plate = plate }), "info", K("app.ParkingControl.name"), "\u{1F17F}\u{FE0F}", Color3.fromRGB(34, 34, 40))
         else
-            toast("Ajoneuvon tietoja ei saatu", "bad")
+            toast(K("phone.no_info"), "bad")
         end
     end)
 
     -- The HUD plays the sound; the phone shows it as a notification too.
     Remotes.get("LevelUp").OnClientEvent:Connect(function(level)
         local unlocks = Progression.unlocksAt(level)
-        notify("Taso " .. level .. ": " .. table.concat(unlocks, ", "), "good", "Taso nousi", "\u{2B50}", Color3.fromRGB(240, 170, 40), true)
+        notify(L("level.n", { level = level }) .. ": " .. table.concat(unlocks, ", "), "good", K("level.up"), "\u{2B50}", Color3.fromRGB(240, 170, 40), true)
     end)
 
     -- Shift widget on the home screen.
     local function updateWidget()
         local session = State.Session
-        widgetMain.Text = string.format("%d sakkoa  \u{b7}  %s", session.Tickets, Format.money(session.Earned))
+        widgetMain.Text = L("phone.widget.main", { n = session.Tickets, amount = Format.money(session.Earned) })
         local record = State.Record
         widgetSub.Text = if record
-            then "Valittu: " .. record.Plate .. "  \u{b7}  " .. record.Location
-            else string.format("%d tarkastusta  \u{b7}  tavoite %d sakkoa", session.Inspections, Config.Phone.DailyGoal)
+            then L("phone.widget.selected", { plate = record.Plate, place = record.Location })
+            else L("phone.widget.sub", { n = session.Inspections, goal = Config.Phone.DailyGoal })
     end
     State.Changed:Connect(updateWidget)
     updateWidget()
@@ -945,7 +946,7 @@ function PhoneController.start()
             local time = GameClock.time(GameClock.now())
             clockLabel.Text = time
             statusTime.Text = time
-            dateLabel.Text = FI_DAYS[GameClock.now().Weekday]
+            dateLabel.Text = L("weekday.long." .. GameClock.now().Weekday)
             task.wait(0.25) -- a game minute is half a second
         end
     end)

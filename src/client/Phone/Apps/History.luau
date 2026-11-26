@@ -1,18 +1,22 @@
 --!nonstrict
--- Historia: every inspection and ticket of this shift, newest first. Tap to reopen a car.
+-- History: every inspection and ticket of this shift, newest first. Tap to reopen a car.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local L, K = Locale.get, Locale.token
 
 local App = {
     Id = "History",
-    Name = "Historia",
+    Name = K("app.History.name"),
     Icon = "\u{1F4CB}",
     Color = Color3.fromRGB(22, 150, 136),
-    Title = "TARKASTUSHISTORIA",
+    Title = K("app.History.title"),
 }
 
 local KINDS = {
-    check = { "TARKASTUS", "info" },
-    ticket = { "SAKKO", "good" },
-    rejected = { "HYL\u{c4}TTY", "bad" },
+    check = { "history.check", "info" },
+    ticket = { "history.ticket", "good" },
+    rejected = { "status.rejected", "bad" },
 }
 
 function App.build(page, ctx)
@@ -20,7 +24,7 @@ function App.build(page, ctx)
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
 
-    local empty = Ui.emptyState(scroll, "\u{1F4CB}", "Ei viel\u{e4} tarkastuksia t\u{e4}ss\u{e4} vuorossa.")
+    local empty = Ui.emptyState(scroll, "\u{1F4CB}", K("history.empty"))
     empty.LayoutOrder = 0
     local rows = {}
 
@@ -55,11 +59,11 @@ function App.build(page, ctx)
                 Font = Enum.Font.GothamBold,
                 TextWrapped = false,
             })
-            Ui.badge(top, kind[1], kind[2], {
+            Ui.badge(top, L(kind[1]), kind[2], {
                 AnchorPoint = Vector2.new(1, 0.5),
                 Position = UDim2.fromScale(1, 0.5),
             })
-            Ui.text(row, entry.Text, 11, {
+            Ui.text(row, Locale.resolve(entry.Text), 11, {
                 TextColor3 = T.SubText,
                 Size = UDim2.new(1, 0, 0, 0),
                 AutomaticSize = Enum.AutomaticSize.Y,
@@ -68,7 +72,7 @@ function App.build(page, ctx)
                 if State.lookup(entry.Plate) then
                     ctx.openApp("ParkingControl")
                 else
-                    ctx.toast("Ajoneuvo on jo poistunut alueelta", "bad")
+                    ctx.toast(K("phone.car_gone"), "bad")
                 end
             end)
             table.insert(rows, row)

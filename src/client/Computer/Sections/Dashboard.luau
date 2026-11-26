@@ -1,9 +1,15 @@
 --!nonstrict
 -- Dashboard: company overview - money, today's tickets and income, staff, vehicles, complaints.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+
 local Anim = require(script.Parent.Parent.Parent:WaitForChild("Util"):WaitForChild("Anim"))
 
-local Section = { Id = "Dashboard", Name = "Dashboard", Icon = "\u{1F4CA}" }
+local L, K = Locale.get, Locale.token
+
+local Section = { Id = "Dashboard", Name = K("section.Dashboard"), Icon = "\u{1F4CA}" }
 
 function Section.build(page, ctx)
     local Ui, Format = ctx.Ui, ctx.Format
@@ -11,7 +17,7 @@ function Section.build(page, ctx)
     local scroll = Ui.scroll(page)
     Ui.padding(scroll, 18, 20)
 
-    local header = Ui.header(scroll, "Dashboard", "", 1)
+    local header = Ui.header(scroll, K("section.Dashboard"), "", 1)
     local subtitleLabel = header:GetChildren()[2]
 
     local grid = Ui.grid(scroll, 4, 86, 12, { LayoutOrder = 2 })
@@ -21,18 +27,18 @@ function Section.build(page, ctx)
         end, icon, accent)
         return value
     end
-    local money = tile("Yrityksen rahat", "Finance", "\u{1F4B0}", T.Green)
-    local ticketsToday = tile("Sakot t\u{e4}n\u{e4}\u{e4}n", "Tickets", "\u{1F9FE}", T.Red)
-    local incomeToday = tile("Ansaittu t\u{e4}n\u{e4}\u{e4}n", "Finance", "\u{1F4C8}", T.Green)
-    local employees = tile("Ty\u{f6}ntekij\u{e4}t", "Employees", "\u{1F465}", T.Blue)
-    local onShift = tile("Vuorossa nyt", "Shifts", "\u{1F4C5}", T.Blue)
-    local vehicles = tile("Yrityksen autot", "Vehicles", "\u{1F697}", T.Amber)
-    local complaints = tile("Avoimet valitukset", "Support", "\u{1F4E8}", T.Amber)
-    local reputation = tile("Maine", "Support", "\u{2B50}", Color3.fromRGB(170, 120, 255))
+    local money = tile(K("dashboard.money"), "Finance", "\u{1F4B0}", T.Green)
+    local ticketsToday = tile(K("dashboard.tickets_today"), "Tickets", "\u{1F9FE}", T.Red)
+    local incomeToday = tile(K("dashboard.income_today"), "Finance", "\u{1F4C8}", T.Green)
+    local employees = tile(K("section.Employees"), "Employees", "\u{1F465}", T.Blue)
+    local onShift = tile(K("dashboard.on_shift"), "Shifts", "\u{1F4C5}", T.Blue)
+    local vehicles = tile(K("dashboard.vehicles"), "Vehicles", "\u{1F697}", T.Amber)
+    local complaints = tile(K("dashboard.complaints"), "Support", "\u{1F4E8}", T.Amber)
+    local reputation = tile(K("label.reputation"), "Support", "\u{2B50}", Color3.fromRGB(170, 120, 255))
 
-    local chart = Ui.barChart(scroll, "TULOT JA SAKOT \u{2013} 24 PELITUNTIA", {
-        { Name = "Tulot", Color = T.Green },
-        { Name = "Sakot (kpl)", Color = T.Blue },
+    local chart = Ui.barChart(scroll, K("dashboard.chart"), {
+        { Name = K("label.income"), Color = T.Green },
+        { Name = K("section.Tickets"), Color = T.Blue },
     }, 130, 3, function(value)
         return tostring(value)
     end)
@@ -54,8 +60,8 @@ function Section.build(page, ctx)
         Ui.list(list, 4)
         return list
     end
-    local latestTickets = panel("VIIMEISIMM\u{c4}T SAKOT")
-    local latestEvents = panel("TAPAHTUMAT")
+    local latestTickets = panel(K("dashboard.latest_tickets"))
+    local latestEvents = panel(K("dashboard.events"))
 
     return {
         render = function(s)
@@ -68,7 +74,7 @@ function Section.build(page, ctx)
 
             local entries = {}
             for _, hour in s.History or {} do
-                table.insert(entries, { Label = hour.Label, Values = { hour.Income, hour.Tickets } })
+                table.insert(entries, { Label = Ui.hourLabel(hour), Values = { hour.Income, hour.Tickets } })
             end
             chart:set(entries)
             local working = 0
@@ -93,7 +99,7 @@ function Section.build(page, ctx)
 
             Ui.clear(latestTickets)
             if #s.Tickets == 0 then
-                Ui.text(latestTickets, "Ei viel\u{e4} sakkoja. Kirjoita sakko puhelimella tai palkkaa ty\u{f6}ntekij\u{e4}.", 12, {
+                Ui.text(latestTickets, L("dashboard.no_tickets"), 12, {
                     TextColor3 = T.SubText,
                     Size = UDim2.new(1, 0, 0, 34),
                 })
@@ -103,7 +109,7 @@ function Section.build(page, ctx)
                 local status, tone = Ui.ticketStatus(ticket)
                 Ui.tableRow(latestTickets, {
                     { Text = ticket.Plate, Width = 0.24, Bold = true },
-                    { Text = ticket.Issuer, Width = 0.34, Color = T.SubText },
+                    { Text = Locale.resolve(ticket.Issuer), Width = 0.34, Color = T.SubText },
                     { Text = Format.money(ticket.Amount), Width = 0.16, Align = "Right" },
                     { Width = 0.26, Badge = { Text = status, Tone = tone } },
                 }, function()
@@ -113,13 +119,13 @@ function Section.build(page, ctx)
 
             Ui.clear(latestEvents)
             if #s.Transactions == 0 then
-                Ui.text(latestEvents, "Ei tapahtumia.", 12, { TextColor3 = T.SubText })
+                Ui.text(latestEvents, L("finance.empty"), 12, { TextColor3 = T.SubText })
             end
             for index = 1, math.min(#s.Transactions, 7) do
                 local entry = s.Transactions[index]
                 Ui.tableRow(latestEvents, {
-                    { Text = entry.Clock, Width = 0.2, Color = T.Muted },
-                    { Text = entry.Text, Width = 0.56 },
+                    { Text = GameClock.text(entry.At), Width = 0.2, Color = T.Muted },
+                    { Text = Locale.resolve(entry.Text), Width = 0.56 },
                     {
                         Text = (if entry.Amount >= 0 then "+" else "") .. Format.money(entry.Amount),
                         Width = 0.24,

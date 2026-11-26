@@ -15,10 +15,12 @@ local DataService = require(script.Parent.DataService)
 
 local SCHEMA = Config.PlayerSettings
 local MAX_SETS_PER_SECOND = 10
+local COOLDOWN_SLACK = 1 -- the client waits the full Cooldown; network jitter must not reject it
 
 local SettingsService = {}
 
 local setWindows = {} -- [player] = { Start, Count }
+local bursts = {} -- [player] = { [key] = { Last, Count } }, settings with a Cooldown only
 
 local function isValid(key, value)
     local entry = SCHEMA[key]
@@ -78,12 +80,28 @@ function SettingsService.start()
         if not data or not data.Settings or type(key) ~= "string" or not isValid(key, value) then
             return false
         end
+        local cooldown = SCHEMA[key].Cooldown
+        if cooldown then
+            local playerBursts = bursts[player] or {}
+            bursts[player] = playerBursts
+            local burst = playerBursts[key]
+            if not burst or now - burst.Last >= cooldown - COOLDOWN_SLACK then
+                burst = { Last = now, Count = 0 }
+                playerBursts[key] = burst
+            end
+            if burst.Count >= SCHEMA[key].Burst then
+                return false
+            end
+            burst.Last = now
+            burst.Count += 1
+        end
         data.Settings[key] = value
         return true
     end
 
     Players.PlayerRemoving:Connect(function(player)
         setWindows[player] = nil
+        bursts[player] = nil
     end)
 end
 

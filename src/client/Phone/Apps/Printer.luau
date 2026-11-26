@@ -1,15 +1,18 @@
 --!nonstrict
--- Tulostin: the Bluetooth thermal printer that prints the parking-fine slip.
+-- Printer: the Bluetooth thermal printer that prints the parking-fine slip.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local L, K = Locale.get, Locale.token
 
 local App = {
     Id = "Printer",
-    Name = "Tulostin",
+    Name = K("app.Printer.name"),
     Icon = "\u{1F5A8}\u{FE0F}",
     Color = Color3.fromRGB(84, 96, 118),
-    Title = "TULOSTIN",
+    Title = K("app.Printer.title"),
 }
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
 
 local PRINT_SECONDS = 1.6
@@ -22,11 +25,11 @@ function App.build(page, ctx)
     local paper = 100
 
     local status = Ui.card(scroll, { LayoutOrder = 1 })
-    Ui.text(status, "PT-80 L\u{c4}MP\u{d6}TULOSTIN", 12, { Font = Enum.Font.GothamBold })
-    local link = Ui.row(status, "Yhteys", "Bluetooth \u{b7} Yhdistetty")
+    Ui.text(status, K("printer.model"), 12, { Font = Enum.Font.GothamBold })
+    local link = Ui.row(status, K("printer.link"), Locale.format("Bluetooth \u{b7} {text}", { text = K("printer.connected") }))
     link.TextColor3 = T.Green
-    Ui.row(status, "Akku", "76 %")
-    local paperValue = Ui.row(status, "Paperia", "100 %")
+    Ui.row(status, K("printer.battery"), K("common.percent", { n = 76 }))
+    local paperValue = Ui.row(status, K("printer.paper"), "")
 
     local progressCard = Ui.card(scroll, { LayoutOrder = 2, Visible = false })
     local progressLabel = Ui.text(progressCard, "", 12, { Font = Enum.Font.GothamBold })
@@ -45,7 +48,7 @@ function App.build(page, ctx)
     })
     Ui.corner(fill, 4)
 
-    local empty = Ui.emptyState(scroll, "\u{1F5A8}\u{FE0F}", "Ei tulostettavaa. Kirjoita ensin sakko Sakko-sovelluksessa.")
+    local empty = Ui.emptyState(scroll, "\u{1F5A8}\u{FE0F}", K("printer.empty"))
     empty.LayoutOrder = 3
 
     -- Receipt preview (white thermal paper).
@@ -74,10 +77,10 @@ function App.build(page, ctx)
     end
     local title = line(1, 13, true)
     title.TextXAlignment = Enum.TextXAlignment.Center
-    title.Text = "PYS\u{c4}K\u{d6}INTIVIRHEMAKSU"
+    Locale.bind(title, "Text", K("printer.slip_title"))
     local subtitle = line(2, 10, false)
     subtitle.TextXAlignment = Enum.TextXAlignment.Center
-    subtitle.Text = "Pys\u{e4}k\u{f6}inninvalvonta \u{b7} " .. ctx.Config.Phone.ZoneName
+    Locale.bind(subtitle, "Text", Locale.format("{a} \u{b7} {b}", { a = K("printer.authority"), b = K("zone.name") }))
     line(3, 11, false).Text = "------------------------------"
     local numberLine = line(4, 11, false)
     local timeLine = line(5, 11, false)
@@ -87,26 +90,26 @@ function App.build(page, ctx)
     local wardenLine = line(9, 11, false)
     line(10, 11, false).Text = "------------------------------"
     local footer = line(11, 10, false)
-    footer.Text = "Maksettava 14 vrk kuluessa.\nOhjeet ja muistutus: kaupungin pys\u{e4}k\u{f6}intipalvelu."
+    Locale.bind(footer, "Text", K("printer.footer"))
 
     local printing = false
-    local reprint = Ui.button(scroll, "\u{1F5A8}\u{FE0F}  Tulosta uudelleen", nil, { LayoutOrder = 5 })
+    local reprint = Ui.button(scroll, Locale.format("\u{1F5A8}\u{FE0F}  {text}", { text = K("printer.again") }), nil, { LayoutOrder = 5 })
 
     local function render()
         local ticket = State.LastTicket
         empty.Visible = ticket == nil
         receipt.Visible = ticket ~= nil
         reprint.Visible = ticket ~= nil
-        paperValue.Text = paper .. " %"
+        paperValue.Text = L("common.percent", { n = paper })
         if not ticket then
             return
         end
-        numberLine.Text = "Nro:       " .. ticket.TicketNo
-        timeLine.Text = "Aika:      " .. GameClock.text(ticket.IssuedAt)
-        plateLine.Text = "Rekisteri: " .. ticket.Plate
-        reasonLine.Text = "Peruste:   " .. ticket.ViolationName
-        placeLine.Text = "Paikka:    " .. ticket.Location
-        wardenLine.Text = "Valvoja:   " .. ctx.Player.DisplayName
+        numberLine.Text = L("printer.number") .. ": " .. ticket.TicketNo
+        timeLine.Text = L("label.time") .. ": " .. GameClock.text(ticket.IssuedAt)
+        plateLine.Text = L("label.plate") .. ": " .. ticket.Plate
+        reasonLine.Text = L("label.violation") .. ": " .. Locale.resolve(ticket.ViolationName)
+        placeLine.Text = L("label.location") .. ": " .. Locale.resolve(ticket.Location)
+        wardenLine.Text = L("printer.warden") .. ": " .. ctx.Player.DisplayName
     end
 
     local function runPrint()
@@ -116,7 +119,7 @@ function App.build(page, ctx)
         printing = true
         ctx.Sfx.play("Send")
         progressCard.Visible = true
-        progressLabel.Text = "L\u{e4}hetet\u{e4}\u{e4}n tulostimeen..."
+        Locale.bind(progressLabel, "Text", K("printer.sending"))
         progressLabel.TextColor3 = T.Text
         fill.Size = UDim2.fromScale(0, 1)
         local tween = TweenService:Create(fill, TweenInfo.new(PRINT_SECONDS, Enum.EasingStyle.Linear), {
@@ -124,8 +127,8 @@ function App.build(page, ctx)
         })
         tween.Completed:Once(function()
             paper = math.max(paper - 2, 0)
-            paperValue.Text = paper .. " %"
-            progressLabel.Text = "\u{2713} Tulostettu - lappu kiinnitetty tuulilasiin"
+            paperValue.Text = L("common.percent", { n = paper })
+            Locale.bind(progressLabel, "Text", Locale.format("\u{2713} {text}", { text = K("printer.done") }))
             progressLabel.TextColor3 = T.Green
             printing = false
             ctx.Sfx.play("Success")

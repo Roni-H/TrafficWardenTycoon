@@ -6,7 +6,9 @@
 
 local Config = require(script.Parent.Config)
 local HQCatalog = require(script.Parent.HQCatalog)
+local Locale = require(script.Parent.Locale)
 
+local L = Locale.get
 local P = Config.Progression
 local C = Config.Company
 
@@ -44,61 +46,62 @@ function Progression.firstCapacityLevel(kind: string): number
     return P.Capacity[kind][1].Level
 end
 
--- Everything that opens exactly at `level`: { text }
+-- Everything that opens exactly at `level`: { text in the current language }
 function Progression.unlocksAt(level: number): { string }
     local unlocks = {}
     for index, stage in HQCatalog.Stages do
         if stage.UnlockLevel == level and index > 1 then
-            table.insert(unlocks, "Rakennus suurenee: " .. stage.Width .. " x " .. stage.Depth)
+            table.insert(unlocks, L("unlock.building", { w = stage.Width, d = stage.Depth }))
         end
     end
     for _, id in Config.UpgradeOrder do
         local upgrade = Config.Upgrades[id]
         local tier = (level - upgrade.UnlockLevel) / upgrade.LevelStep
         if tier % 1 == 0 and tier >= 0 and tier < upgrade.MaxLevel then
-            table.insert(unlocks, if tier == 0 then "Uutta: " .. upgrade.DisplayName else upgrade.DisplayName .. " " .. tier + 1)
+            local name = L("upgrade." .. id .. ".name")
+            table.insert(unlocks, if tier == 0 then L("unlock.new", { name = name }) else name .. " " .. tier + 1)
         end
     end
     for _, area in C.Areas do
         if area.UnlockLevel == level and level > 1 then
-            table.insert(unlocks, "Alue: " .. area.Name)
+            table.insert(unlocks, L("unlock.area", { name = L("area." .. area.Id) }))
         end
     end
     for _, step in P.Capacity.Employees do
         if step.Level == level then
-            table.insert(unlocks, "Työpisteitä enintään " .. step.Count)
+            table.insert(unlocks, L("unlock.workstations", { n = step.Count }))
         end
     end
     for _, step in P.Capacity.Vehicles do
         if step.Level == level then
-            table.insert(unlocks, "Tallipaikkoja enintään " .. step.Count)
+            table.insert(unlocks, L("unlock.garage", { n = step.Count }))
         end
     end
     for _, vehicleType in C.VehicleTypes do
         if vehicleType.UnlockLevel == level then
-            table.insert(unlocks, "Ajoneuvo: " .. vehicleType.Name)
+            table.insert(unlocks, L("unlock.vehicle", { name = vehicleType.Name }))
         end
     end
-    for _, staffLevel in C.Levels do
+    for index, staffLevel in C.Levels do
         if staffLevel.UnlockLevel == level then
-            table.insert(unlocks, "Työntekijätaso: " .. staffLevel.Name)
+            table.insert(unlocks, L("unlock.staff", { name = L("staff." .. index) }))
         end
     end
     for _, id in HQCatalog.ItemOrder do
         local item = HQCatalog.Items[id]
         if item.UnlockLevel == level and level > 1 then
-            table.insert(unlocks, "Toimistoon: " .. item.Name)
+            table.insert(unlocks, L("unlock.item", { name = L("hq.item." .. id) }))
         end
     end
     for _, layout in HQCatalog.Layouts do
         if layout.UnlockLevel == level and level > 1 then
-            table.insert(unlocks, "Pohja: " .. layout.Name)
+            table.insert(unlocks, L("unlock.layout", { name = L("hq.layout." .. layout.Id) }))
         end
     end
     for _, key in HQCatalog.StyleOrder do
         for _, option in ipairs(HQCatalog.Styles[key]) do
             if option.UnlockLevel == level and level > 1 then
-                table.insert(unlocks, HQCatalog.Styles[key].Name .. ": " .. option.Name)
+                table.insert(unlocks, L("hq.style." .. key) .. ": " .. L("hq.look." .. option.Id))
             end
         end
     end

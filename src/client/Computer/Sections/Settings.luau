@@ -1,16 +1,20 @@
 --!nonstrict
--- Asetukset: company name and logo, permissions and notifications.
+-- Settings: company name and logo, permissions and notifications.
 
-local Section = { Id = "Settings", Name = "Asetukset", Icon = "\u{2699}\u{FE0F}" }
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local K = Locale.token
+
+local Section = { Id = "Settings", Name = K("section.Settings"), Icon = "\u{2699}\u{FE0F}" }
 
 local PERMISSIONS = {
-    { Key = "SupervisorComplaints", Title = "Esimies k\u{e4}sittelee valitukset", Description = "Esimies-tason ty\u{f6}ntekij\u{e4} ratkaisee yhden valituksen tunnissa (75 % oikein)." },
-    { Key = "EmployeesUseVehicles", Title = "Ty\u{f6}ntekij\u{e4}t k\u{e4}ytt\u{e4}v\u{e4}t yritysautoja", Description = "Autot nostavat tehokkuutta, mutta kuluvat ja maksavat k\u{e4}yt\u{f6}st\u{e4}." },
+    { Key = "SupervisorComplaints", Title = K("company.supervisor"), Description = K("company.supervisor_desc") },
+    { Key = "EmployeesUseVehicles", Title = K("company.use_vehicles"), Description = K("company.use_vehicles_desc") },
 }
 local NOTIFICATIONS = {
-    { Key = "NotifyComplaints", Title = "Uudet valitukset", Description = "Ilmoitus, kun asiakas valittaa sakosta tai oikeus kumoaa sakon." },
-    { Key = "NotifyVehicles", Title = "Huoltoa vaativat ajoneuvot", Description = "Ilmoitus, kun ajoneuvon kunto laskee alle 30 %." },
-    { Key = "NotifyDailyReport", Title = "P\u{e4}iv\u{e4}raportti", Description = "Yhteenveto sakoista ja tuloista jokaisen pelip\u{e4}iv\u{e4}n lopussa." },
+    { Key = "NotifyComplaints", Title = K("company.n_complaints"), Description = K("company.n_complaints_desc") },
+    { Key = "NotifyVehicles", Title = K("company.n_vehicles"), Description = K("company.n_vehicles_desc") },
+    { Key = "NotifyDailyReport", Title = K("company.n_report"), Description = K("company.n_report_desc") },
 }
 
 function Section.build(page, ctx)
@@ -19,11 +23,11 @@ function Section.build(page, ctx)
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
     Ui.padding(scroll, 18, 20)
-    Ui.header(scroll, "Asetukset", "Yrityksen tiedot, k\u{e4}ytt\u{f6}oikeudet ja ilmoitukset", 1)
+    Ui.header(scroll, K("section.Settings"), K("company.subtitle"), 1)
 
     -- Name + logo
     local identity = Ui.card(scroll, { LayoutOrder = 2 })
-    Ui.sectionTitle(identity, "YRITYKSEN NIMI JA LOGO", 0)
+    Ui.sectionTitle(identity, K("company.identity"), 0)
     local nameRow = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = 1, Parent = identity })
     local preview = Ui.new("Frame", { Size = UDim2.fromOffset(38, 38), BorderSizePixel = 0, Parent = nameRow })
     Ui.corner(preview, 10)
@@ -44,7 +48,7 @@ function Section.build(page, ctx)
     })
     Ui.corner(nameBox, 8)
     Ui.stroke(nameBox)
-    Ui.button(nameRow, "Tallenna nimi", function()
+    Ui.button(nameRow, K("company.save_name"), function()
         ctx.action("rename", { name = nameBox.Text })
     end, {
         AnchorPoint = Vector2.new(1, 0),
@@ -85,9 +89,9 @@ function Section.build(page, ctx)
     end
 
     -- Permissions
-    Ui.sectionTitle(scroll, "K\u{c4}YTT\u{d6}OIKEUDET", 3)
+    Ui.sectionTitle(scroll, K("company.permissions"), 3)
     local ownerRow = Ui.card(scroll, { LayoutOrder = 4 })
-    Ui.row(ownerRow, "Omistaja", ctx.Player.DisplayName .. " \u{b7} t\u{e4}ydet oikeudet")
+    Ui.row(ownerRow, K("company.owner"), Locale.format("{name} \u{b7} {text}", { name = ctx.Player.DisplayName, text = K("company.full_rights") }))
     local toggles = {}
     local order = 5
     for _, option in PERMISSIONS do
@@ -98,7 +102,7 @@ function Section.build(page, ctx)
     end
 
     -- Notifications
-    Ui.sectionTitle(scroll, "ILMOITUKSET", order)
+    Ui.sectionTitle(scroll, K("company.notifications"), order)
     order += 1
     for _, option in NOTIFICATIONS do
         toggles[option.Key] = Ui.toggle(scroll, option.Title, option.Description, function(value)

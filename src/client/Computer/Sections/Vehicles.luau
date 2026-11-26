@@ -1,8 +1,12 @@
 --!nonstrict
--- Ajoneuvot: company cars and vans - condition, servicing, drivers, buying and selling.
+-- Vehicles: company cars and vans - condition, servicing, drivers, buying and selling.
 -- A car makes its driver write more tickets but wears down and costs upkeep.
 
-local Section = { Id = "Vehicles", Name = "Ajoneuvot", Icon = "\u{1F697}" }
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local L, K = Locale.get, Locale.token
+
+local Section = { Id = "Vehicles", Name = K("section.Vehicles"), Icon = "\u{1F697}" }
 
 function Section.build(page, ctx)
     local Ui, Format, Config = ctx.Ui, ctx.Format, ctx.Config
@@ -10,7 +14,7 @@ function Section.build(page, ctx)
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
     Ui.padding(scroll, 18, 20)
-    Ui.header(scroll, "Ajoneuvot", "Yrityksen autot ja pakettiautot. Kuljettaja kirjoittaa enemm\u{e4}n sakkoja.", 1)
+    Ui.header(scroll, K("section.Vehicles"), K("vehicles.subtitle"), 1)
 
     local typesById = {}
     for _, vehicleType in C.VehicleTypes do
@@ -18,11 +22,11 @@ function Section.build(page, ctx)
     end
 
     local COLUMNS = {
-        { Text = "AJONEUVO", Width = 0.2 },
-        { Text = "REKISTERI", Width = 0.1 },
-        { Text = "KUNTO", Width = 0.18 },
-        { Text = "KULJETTAJA", Width = 0.2 },
-        { Text = "HUOLLOT", Width = 0.08 },
+        { Text = K("column.vehicle"), Width = 0.2 },
+        { Text = K("column.plate"), Width = 0.1 },
+        { Text = K("column.condition"), Width = 0.18 },
+        { Text = K("column.driver"), Width = 0.2 },
+        { Text = K("column.services"), Width = 0.08 },
         { Text = "", Width = 0.24 },
     }
     Ui.tableHeader(scroll, COLUMNS, 2)
@@ -35,7 +39,7 @@ function Section.build(page, ctx)
     })
     Ui.list(list, 4)
 
-    Ui.sectionTitle(scroll, "OSTA AJONEUVO", 4)
+    Ui.sectionTitle(scroll, K("vehicles.buy_title"), 4)
     local shop = Ui.grid(scroll, 3, 150, 12, { LayoutOrder = 5 })
     local buyButtons = {}
     for _, vehicleType in C.VehicleTypes do
@@ -44,13 +48,13 @@ function Section.build(page, ctx)
         Ui.stroke(card)
         Ui.padding(card, 12)
         Ui.list(card, 4)
-        Ui.text(card, (if vehicleType.Kind == "Pakettiauto" then "\u{1F690}  " else "\u{1F697}  ") .. vehicleType.Name, 15, {
+        Ui.text(card, (if vehicleType.Kind == "Van" then "\u{1F690}  " else "\u{1F697}  ") .. vehicleType.Name, 15, {
             Font = Enum.Font.GothamBold,
             LayoutOrder = 1,
         })
-        Ui.row(card, "Tyyppi", vehicleType.Kind, { LayoutOrder = 2 })
-        Ui.row(card, "Tehokkuus", string.format("+%d %%", vehicleType.Bonus * 100), { LayoutOrder = 3 }).TextColor3 = T.Green
-        Ui.row(card, "K\u{e4}ytt\u{f6}kulut", Format.money(vehicleType.Upkeep) .. " / h", { LayoutOrder = 4 })
+        Ui.row(card, K("vehicles.type"), K("vehicle.kind." .. vehicleType.Kind), { LayoutOrder = 2 })
+        Ui.row(card, K("vehicles.efficiency"), K("common.percent", { n = string.format("+%d", math.round(vehicleType.Bonus * 100)) }), { LayoutOrder = 3 }).TextColor3 = T.Green
+        Ui.row(card, K("vehicles.upkeep"), Format.money(vehicleType.Upkeep) .. " / h", { LayoutOrder = 4 })
         buyButtons[vehicleType] = Ui.button(card, "", function()
             ctx.action("buyVehicle", { typeId = vehicleType.Id })
         end, { LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 30), TextSize = 13, BackgroundColor3 = T.BlueBg, TextColor3 = T.Blue })
@@ -62,7 +66,7 @@ function Section.build(page, ctx)
         render = function(s)
             for vehicleType, button in buyButtons do
                 local open = s.Level >= vehicleType.UnlockLevel
-                button.Text = if open then "Osta  \u{b7}  " .. Format.money(vehicleType.Cost) else "\u{1F512} Aukeaa tasolla " .. vehicleType.UnlockLevel
+                button.Text = if open then L("shop.buy") .. "  \u{b7}  " .. Format.money(vehicleType.Cost) else "\u{1F512} " .. L("level.unlocks_at", { level = vehicleType.UnlockLevel })
                 button.TextColor3 = if open then T.Blue else T.Muted
                 button.BackgroundColor3 = if open then T.BlueBg else T.Tile
             end
@@ -72,7 +76,7 @@ function Section.build(page, ctx)
             end
             Ui.clear(list)
             if #s.Vehicles == 0 then
-                Ui.text(list, "Yrityksell\u{e4} ei ole viel\u{e4} ajoneuvoja.", 13, {
+                Ui.text(list, L("vehicles.empty"), 13, {
                     TextColor3 = T.SubText,
                     Size = UDim2.new(1, 0, 0, 30),
                 })
@@ -88,7 +92,7 @@ function Section.build(page, ctx)
                     {
                         Width = 0.2,
                         Buttons = { {
-                            Text = (if vehicle.AssignedTo then employeeNames[vehicle.AssignedTo] or "?" else "Ei kuljettajaa") .. " \u{203A}",
+                            Text = (if vehicle.AssignedTo then employeeNames[vehicle.AssignedTo] or "?" else L("vehicles.no_driver")) .. " \u{203A}",
                             OnClick = function()
                                 ctx.action("assignVehicle", { id = vehicle.Id })
                             end,
@@ -99,14 +103,14 @@ function Section.build(page, ctx)
                         Width = 0.24,
                         Buttons = {
                             {
-                                Text = if serviceCost > 0 then "Huolla " .. Format.money(serviceCost) else "Kunnossa",
+                                Text = if serviceCost > 0 then L("vehicles.service", { amount = Format.money(serviceCost) }) else L("vehicles.ok"),
                                 Tone = if serviceCost > 0 then "info" else nil,
                                 OnClick = function()
                                     ctx.action("serviceVehicle", { id = vehicle.Id })
                                 end,
                             },
                             {
-                                Text = if confirmSell == vehicle.Id then "Myy " .. Format.money(sellPrice) .. "?" else "Myy",
+                                Text = if confirmSell == vehicle.Id then L("common.sell_for", { amount = Format.money(sellPrice) }) .. "?" else L("common.sell"),
                                 Tone = "bad",
                                 OnClick = function()
                                     if confirmSell == vehicle.Id then
@@ -131,7 +135,7 @@ function Section.build(page, ctx)
                     Position = UDim2.fromScale(0, 0.5),
                     Size = UDim2.new(1, -44, 0, 8),
                 })
-                Ui.text(cell, vehicle.Condition .. " %", 11, {
+                Ui.text(cell, L("common.percent", { n = vehicle.Condition }), 11, {
                     AnchorPoint = Vector2.new(1, 0),
                     Position = UDim2.fromScale(1, 0),
                     Size = UDim2.new(0, 40, 1, 0),

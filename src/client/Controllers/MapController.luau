@@ -15,9 +15,12 @@
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 
 local ClientFolder = script.Parent.Parent
 local Ui = require(ClientFolder:WaitForChild("Phone"):WaitForChild("Ui"))
@@ -29,10 +32,11 @@ local Settings = require(Util:WaitForChild("Settings"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local Waypoint = require(Util:WaitForChild("Waypoint"))
 
+local L, K = Locale.get, Locale.token
 local TOGGLE_KEY = Enum.KeyCode.M
 local MINIMAP_SIZE = 210 -- pixels at 1080p, scaled with the screen
 local MINIMAP_ZOOMS = { 1.1, 0.75, 0.45 } -- pixels per stud for the MinimapZoom setting
-local BIG_MAP_DETAIL_FROM = 1.5 -- pixels per stud where the big map switches to full detail
+local BIG_MAP_DETAIL_FROM = 0.9 -- pixels per stud where the big map switches to full detail
 local BIG_MAP_MAX_ZOOM = 4
 local BIG_MAP_OPEN_ZOOM = 1
 local DRAG_THRESHOLD = 6
@@ -154,13 +158,13 @@ function MapController.start()
     Ui.stroke(panel, Color3.fromRGB(60, 66, 82), 2)
     Ui.new("UISizeConstraint", { MaxSize = Vector2.new(1700, 1000), Parent = panel })
 
-    Ui.text(panel, "\u{1F5FA}\u{FE0F}  KAUPUNKIKARTTA", 18, {
+    Ui.text(panel, Locale.format("\u{1F5FA}\u{FE0F}  {text}", { text = K("citymap.title") }), 18, {
         Position = UDim2.fromOffset(20, 12),
         Size = UDim2.new(0, 300, 0, 28),
         Font = Enum.Font.GothamBlack,
         TextWrapped = false,
     })
-    Ui.text(panel, "Ved\u{e4} siirt\u{e4}\u{e4}ksesi  \u{b7}  rulla zoomaa  \u{b7}  klikkaa = reittipiste  \u{b7}  M sulkee", 12, {
+    Ui.text(panel, K("citymap.help"), 12, {
         Position = UDim2.fromOffset(300, 12),
         Size = UDim2.new(1, -370, 0, 28),
         TextColor3 = T.SubText,
@@ -204,16 +208,16 @@ function MapController.start()
     Ui.list(legend, 5)
     local palette = MapRenderer.Data.Palette
     local legendRows = {
-        { "Tie", palette[2], "square" },
-        { "Jalkak\u{e4}yt\u{e4}v\u{e4} / aukio", palette[3], "square" },
-        { "Puisto", palette[4], "square" },
-        { "Vesi", palette[1], "square" },
-        { "Rakennus", palette[8], "square" },
-        { "Yrityksen HQ", palette[11], "square" },
-        { "Sin\u{e4}", COLORS.Self, "arrow" },
-        { "Muut pelaajat", COLORS.Player, "dot" },
-        { "V\u{e4}\u{e4}rin pys\u{e4}k\u{f6}ity auto", COLORS.Car, "dot" },
-        { "Reittipiste", COLORS.Waypoint, "pin" },
+        { K("citymap.road"), palette[2], "square" },
+        { K("citymap.sidewalk"), palette[3], "square" },
+        { K("citymap.park"), palette[4], "square" },
+        { K("citymap.water"), palette[1], "square" },
+        { K("citymap.building"), palette[8], "square" },
+        { K("citymap.hq"), COLORS.HQ, "square" },
+        { K("citymap.you"), COLORS.Self, "arrow" },
+        { K("citymap.players"), COLORS.Player, "dot" },
+        { K("citymap.car"), COLORS.Car, "dot" },
+        { K("map.waypoint"), COLORS.Waypoint, "pin" },
     }
     for index, row in legendRows do
         local line = Ui.new("Frame", {
@@ -245,13 +249,13 @@ function MapController.start()
             end
         end
         swatch.ZIndex = 8
-        Ui.text(line, row[1], 11, {
+        Ui.fit(Ui.text(line, row[1], 11, {
             Position = UDim2.fromOffset(22, 0),
             Size = UDim2.new(1, -22, 1, 0),
             TextColor3 = T.SubText,
             TextWrapped = false,
             ZIndex = 8,
-        })
+        }))
     end
 
     -- Footer: scale bar + buttons.
@@ -285,8 +289,8 @@ function MapController.start()
             LayoutOrder = order,
         })
     end
-    local clearButton = footerButton("\u{D7}  Poista reittipiste", 1, 170)
-    local centerButton = footerButton("Keskit\u{e4} minuun", 2, 140)
+    local clearButton = footerButton(Locale.format("\u{D7}  {text}", { text = K("citymap.remove_waypoint") }), 1, 170)
+    local centerButton = footerButton(K("citymap.center"), 2, 140)
     local zoomOutButton = footerButton("\u{2212}", 3, 40)
     local zoomInButton = footerButton("+", 4, 40)
 
@@ -345,8 +349,10 @@ function MapController.start()
         local size = math.clamp(math.floor(bigRenderer.PixelsPerStud * 14), 11, 20)
         for index, entry in MapRenderer.Data.Labels do
             local point = bigRenderer:worldToView(entry.X, entry.Z)
-            local label = bigLabels:get("label" .. index, function()
-                return MapMarkers.label(entry.Text, size)
+            -- The baked names are English or Finnish; citymap.place.<name> translates them.
+            local label = bigLabels:get("label" .. Locale.language() .. "_" .. index, function()
+                local key = "citymap.place." .. entry.Text
+                return MapMarkers.label(if Locale.has(key) then L(key) else entry.Text, size)
             end)
             label.TextSize = size
             label.Position = UDim2.fromOffset(point.X, point.Y)
@@ -554,9 +560,9 @@ function MapController.start()
             lastInfo = os.clock()
             if waypoint and root then
                 local distance = (Vector2.new(root.Position.X, root.Position.Z) - waypoint).Magnitude
-                miniInfo.Text = "\u{1F4CD} " .. math.floor(distance) .. " m  \u{b7}  M kartta"
+                miniInfo.Text = "\u{1F4CD} " .. math.floor(distance) .. " m  \u{b7}  M " .. L("citymap.key")
             else
-                miniInfo.Text = "M  \u{b7}  Kartta"
+                miniInfo.Text = "M  \u{b7}  " .. L("app.Map.name")
             end
         end
     end)

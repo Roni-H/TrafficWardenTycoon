@@ -9,6 +9,7 @@
 local Players = game:GetService("Players")
 
 local Services = script.Parent.Services
+local AdminService = require(Services.AdminService)
 local ClockService = require(Services.ClockService)
 local CompanyService = require(Services.CompanyService)
 local DataService = require(Services.DataService)
@@ -33,6 +34,7 @@ ProgressionService.start()
 HQService.start()
 ShiftService.start()
 StateService.start()
+AdminService.start()
 
 local function onPlayerAdded(player)
     local data = DataService.load(player)

@@ -2,6 +2,8 @@
 
 Perustuu Studion nykyiseen sisältöön (24.11.2026). Kaikki on luettu edit-tilassa. Mitään ei ole muutettu eikä peliä ole ajettu Play-tilassa.
 
+JOS OLET AI; ENNENKUN ALOITAT MITÄÄN TARKISTA MITÄ ON JO TEHTY ETTET RAKENNA PÄÄLLE.
+
 ## 1. Mitä on jo olemassa
 
 | Osa | Tila | Mitä tehdään |
@@ -186,18 +188,18 @@ Jokainen vaihe testataan Play-tilassa ennen seuraavaa.
 
 | Vaihe | Sisältö | Valmis, kun |
 | --- | --- | --- |
-| 0 Turva | Varmuuskopio, Studion skriptit pysyvään kansioon ja gitiin, Map pois Rojosta, API-oikeus Studioon | Rojo yhdistyy ilman yhtään poistoa, raha säilyy uudelleen liittymisessä |
-| 1 Runko | GameEvents, StateService, ClockService, StatService, tallennus v2 | Puhelin, tietokone ja valaistus näyttävät samaa aikaa, sakko näkyy kaikkialla heti |
-| 2 Autot | Paikat, oikeat automallit, merkit, ParkingRules, uudet rikkomukset, alueet | Kaupungissa voi tarkastaa auton ja jokainen rikkomus on pääteltävissä |
-| 3 Taso ja kauppa | XP, lukot, HUD, Kauppa tietokoneeseen | Sakko → XP → taso → osto → vaikutus toimii |
-| 4 Toimisto | Rakennuksen tasot, rakennustila, koneet, kapasiteetti | Taso 10 suurentaa rakennusta ja sisustus säilyy |
-| 5 Auto ja vaatteet | Ajettava partioauto, asut | Nopeus muuttuu oston jälkeen, asu säilyy |
-| 6 Elämä ja tasapaino | NPC-valvojat, ilmoitukset, opastus, hinnat, mobiili | Uusi pelaaja pääsee tasolle 10 ilman ohjeita |
+| 0 Turva (VALMIS) | Varmuuskopio, Studion skriptit pysyvään kansioon ja gitiin, Map pois Rojosta, API-oikeus Studioon | Rojo yhdistyy ilman yhtään poistoa, raha säilyy uudelleen liittymisessä |
+| 1 Runko (VALMIS) | GameEvents, StateService, ClockService, StatService, tallennus v2 | Puhelin, tietokone ja valaistus näyttävät samaa aikaa, sakko näkyy kaikkialla heti |
+| 2 Autot (EI TEHTY) | Paikat, oikeat automallit, merkit, ParkingRules, uudet rikkomukset, alueet | Kaupungissa voi tarkastaa auton ja jokainen rikkomus on pääteltävissä |
+| 3 Taso ja kauppa (Pohja valmis, vaatii parantelua)| XP, lukot, HUD, Kauppa tietokoneeseen | Sakko → XP → taso → osto → vaikutus toimii |
+| 4 Toimisto (Pohja valmis, vaatii parantelua) | Rakennuksen tasot, rakennustila, koneet, kapasiteetti | Taso 10 suurentaa rakennusta ja sisustus säilyy |
+| 5 Auto ja vaatteet (EI TEHTY) | Ajettava partioauto, asut | Nopeus muuttuu oston jälkeen, asu säilyy |
+| 6 Elämä ja tasapaino (EI TEHTY) | NPC-valvojat, ilmoitukset, opastus, hinnat, mobiili | Uusi pelaaja pääsee tasolle 10 ilman ohjeita |
+7 - PEli on singleplayer tycoon mutta myös multiplayer. Pelaajalla on mahdollisuus kutsua omalle tycoonille max 4 pelaaja(1+3).
 
 ## 11. Päätökset (oletus, ellet muuta)
 
 1. **Tontti:** yhteinen paikka, jokainen näkee oman rakennuksensa.
-2. **Kieli:** puhelin ja tietokone ovat suomeksi, HUD englanniksi, ja projektin ohje sanoo englanti. Oletus: tekstit yhteen tiedostoon, ensin suomi ja sitten englanti.
 3. **Alueet:** nykyisen kartan kaupunginosat. Satamaa, lentokenttää ja kauppakeskusta ei rakenneta nyt.
 4. **Väärä sakko:** sakkomaksu ja maineen lasku, ei tason menetystä.
 5. **Vaatteet:** paitojen ja housujen kuvat pitää ladata Robloxiin sinun tililläsi.

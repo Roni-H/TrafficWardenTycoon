@@ -1,18 +1,16 @@
 --!nonstrict
--- Sakot: every ticket of the company - search by plate, filter by status, open a ticket
+-- Tickets: every ticket of the company - search by plate, filter by status, open a ticket
 -- to see the evidence photos and payment data, cancel it if needed.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameClock"))
 
-local Section = { Id = "Tickets", Name = "Sakot", Icon = "\u{1F9FE}" }
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local L, K = Locale.get, Locale.token
 
-local FILTERS = {
-    { Id = "All", Name = "Kaikki" },
-    { Id = "Open", Name = "Avoimet" },
-    { Id = "Paid", Name = "Maksetut" },
-    { Id = "Cancelled", Name = "Peruutetut" },
-}
+local Section = { Id = "Tickets", Name = K("section.Tickets"), Icon = "\u{1F9FE}" }
+
+local FILTERS = { "All", "Open", "Paid", "Cancelled" } -- texts tickets.filter.<id>
 local MAX_ROWS = 60
 
 function Section.build(page, ctx)
@@ -20,7 +18,7 @@ function Section.build(page, ctx)
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
     Ui.padding(scroll, 18, 20)
-    Ui.header(scroll, "Sakot", "Kaikki yrityksen kirjoittamat sakot", 1)
+    Ui.header(scroll, K("section.Tickets"), K("tickets.subtitle"), 1)
 
     local filter = "All"
     local selectedId = nil
@@ -32,7 +30,7 @@ function Section.build(page, ctx)
         BorderSizePixel = 0,
         ClearTextOnFocus = false,
         Font = Enum.Font.GothamBold,
-        PlaceholderText = "\u{1F50D}  Hae rekisterinumerolla",
+        PlaceholderText = Locale.format("\u{1F50D}  {text}", { text = K("tickets.search") }),
         PlaceholderColor3 = T.Muted,
         Text = "",
         TextSize = 13,
@@ -49,9 +47,9 @@ function Section.build(page, ctx)
     })
     Ui.list(filterRow, 6, Enum.FillDirection.Horizontal)
     local filterButtons = {}
-    for index, option in FILTERS do
-        filterButtons[option.Id] = Ui.smallButton(filterRow, option.Name, nil, function()
-            filter = option.Id
+    for index, id in FILTERS do
+        filterButtons[id] = Ui.smallButton(filterRow, K("tickets.filter." .. id), nil, function()
+            filter = id
             ctx.rerender()
         end, { LayoutOrder = index })
     end
@@ -66,14 +64,14 @@ function Section.build(page, ctx)
     local detail = Ui.card(scroll, { LayoutOrder = 3, Visible = false })
 
     local COLUMNS = {
-        { Text = "NRO", Width = 0.12 },
-        { Text = "REKISTERI", Width = 0.11 },
-        { Text = "SUMMA", Width = 0.09 },
-        { Text = "KIRJOITTAJA", Width = 0.19 },
-        { Text = "SIJAINTI", Width = 0.23 },
-        { Text = "AIKA", Width = 0.1 },
-        { Text = "KUVAT", Width = 0.06 },
-        { Text = "TILA", Width = 0.1 },
+        { Text = K("column.number"), Width = 0.12 },
+        { Text = K("column.plate"), Width = 0.11 },
+        { Text = K("column.amount"), Width = 0.09 },
+        { Text = K("column.issuer"), Width = 0.19 },
+        { Text = K("column.location"), Width = 0.23 },
+        { Text = K("column.time"), Width = 0.1 },
+        { Text = K("column.photos"), Width = 0.06 },
+        { Text = K("column.status"), Width = 0.1 },
     }
     Ui.tableHeader(scroll, COLUMNS, 4)
     local list = Ui.new("Frame", {
@@ -109,25 +107,25 @@ function Section.build(page, ctx)
         actionList.VerticalAlignment = Enum.VerticalAlignment.Center
         Ui.badge(actions, status, tone, { LayoutOrder = 1 })
         if ticket.Status ~= "Cancelled" then
-            Ui.smallButton(actions, "Peruuta sakko", "bad", function()
+            Ui.smallButton(actions, L("tickets.cancel"), "bad", function()
                 ctx.action("cancelTicket", { id = ticket.Id })
             end, { LayoutOrder = 2 })
         end
-        Ui.smallButton(actions, "Sulje", nil, function()
+        Ui.smallButton(actions, L("common.close"), nil, function()
             selectedId = nil
             ctx.rerender()
         end, { LayoutOrder = 3 })
 
         local info = Ui.grid(detail, 2, 22, 4, { LayoutOrder = 2 })
-        Ui.row(info, "Rikkomus", ticket.ViolationName)
-        Ui.row(info, "Summa", Format.money(ticket.Amount))
-        Ui.row(info, "Sijainti", ticket.Location)
-        Ui.row(info, "Kirjoittaja", ticket.Issuer)
-        Ui.row(info, "Aika", GameClock.text(ticket.IssuedAt))
-        Ui.row(info, "Maksu", ticket.Evidence.Payment)
-        Ui.row(info, "Lupa", ticket.Evidence.Permit)
-        Ui.row(info, "Todistekuvat", (ticket.Evidence.Photos or 0) .. " / 3")
-        Ui.sectionTitle(detail, "TODISTEKUVAT", 3)
+        Ui.row(info, L("label.violation"), Locale.resolve(ticket.ViolationName))
+        Ui.row(info, L("label.amount"), Format.money(ticket.Amount))
+        Ui.row(info, L("label.location"), Locale.resolve(ticket.Location))
+        Ui.row(info, L("label.issuer"), Locale.resolve(ticket.Issuer))
+        Ui.row(info, L("label.time"), GameClock.text(ticket.IssuedAt))
+        Ui.row(info, L("label.payment"), Locale.resolve(ticket.Evidence.Payment))
+        Ui.row(info, L("label.permit"), Locale.resolve(ticket.Evidence.Permit))
+        Ui.row(info, L("label.photos"), (ticket.Evidence.Photos or 0) .. " / 3")
+        Ui.sectionTitle(detail, L("label.photos_caps"), 3)
         Ui.evidence(detail, ticket.Evidence, 4)
     end
 
@@ -170,8 +168,8 @@ function Section.build(page, ctx)
                     { Text = ticket.Id, Width = 0.12, Color = T.SubText },
                     { Text = ticket.Plate, Width = 0.11, Bold = true },
                     { Text = Format.money(ticket.Amount), Width = 0.09 },
-                    { Text = ticket.Issuer, Width = 0.19 },
-                    { Text = ticket.Location, Width = 0.23, Color = T.SubText },
+                    { Text = Locale.resolve(ticket.Issuer), Width = 0.19 },
+                    { Text = Locale.resolve(ticket.Location), Width = 0.23, Color = T.SubText },
                     { Text = GameClock.text(ticket.IssuedAt), Width = 0.1, Color = T.SubText },
                     { Text = photos .. "/3", Width = 0.06, Color = if photos >= 3 then T.Green else T.Red },
                     { Width = 0.1, Badge = { Text = status, Tone = tone } },
@@ -184,12 +182,12 @@ function Section.build(page, ctx)
                 })
             end
             if matched == 0 then
-                Ui.text(list, if #s.Tickets == 0 then "Ei viel\u{e4} sakkoja." else "Ei hakutuloksia.", 13, {
+                Ui.text(list, if #s.Tickets == 0 then L("tickets.empty") else L("tickets.no_results"), 13, {
                     TextColor3 = T.SubText,
                     Size = UDim2.new(1, 0, 0, 30),
                 })
             end
-            countLabel.Text = string.format("%d sakkoa", matched) .. (if matched > shown then " (n\u{e4}ytet\u{e4}\u{e4}n " .. shown .. ")" else "")
+            countLabel.Text = L("tickets.count", { n = matched }) .. (if matched > shown then " (" .. L("tickets.shown", { n = shown }) .. ")" else "")
             renderDetail(selected)
         end,
     }

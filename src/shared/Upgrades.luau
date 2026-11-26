@@ -4,6 +4,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Locale = require(script.Parent.Locale)
 
 local Upgrades = {}
 
@@ -16,14 +17,14 @@ function Upgrades.getCost(upgradeId: string, currentTier: number): number?
     return math.floor(definition.BaseCost * definition.CostGrowth ^ currentTier)
 end
 
--- "+20 % palkkio per sakko" at a given tier.
+-- "+20% ticket reward" at a given tier.
 function Upgrades.effectText(upgradeId: string, tier: number): string
     local definition = Config.Upgrades[upgradeId]
     local amount = definition.PerLevel * tier
-    if definition.Kind == "Bonus" then
-        return string.format("%+d %% %s", math.round(amount * 100), definition.Effect)
-    end
-    return string.format("%+g %s", amount, definition.Effect)
+    local text = if definition.Kind == "Bonus"
+        then Locale.get("common.percent", { n = string.format("%+d", math.round(amount * 100)) })
+        else string.format("%+g", amount)
+    return Locale.get("upgrade." .. upgradeId .. ".effect", { amount = text })
 end
 
 return Upgrades

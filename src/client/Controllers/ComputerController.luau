@@ -22,6 +22,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
 local GameClock = require(Shared:WaitForChild("GameClock"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local ComputerFolder = script.Parent.Parent:WaitForChild("Computer")
@@ -32,6 +33,7 @@ local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 
+local L, K = Locale.get, Locale.token
 local C = Config.Company
 local SECTION_ORDER = {
     "Dashboard",
@@ -137,7 +139,7 @@ function ComputerController.start()
         TextTruncate = Enum.TextTruncate.AtEnd,
         ZIndex = 2,
     })
-    local onlineBadge = Ui.badge(titleBar, "\u{25CF} ONLINE", "good", {
+    local onlineBadge = Ui.badge(titleBar, Locale.format("\u{25CF} {text}", { text = K("computer.online") }), "good", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -330, 0.5, 0),
         ZIndex = 2,
@@ -277,7 +279,8 @@ function ComputerController.start()
     local updateBadges -- defined after the sections are built
 
     local function toast(text, tone)
-        if not text or text == "" then
+        text = Locale.resolve(text)
+        if text == "" then
             return
         end
         toastId += 1
@@ -299,7 +302,7 @@ function ComputerController.start()
     end
 
     local function clockText(clock)
-        return string.format("%s %02d:%02d", C.Weekdays[clock.Weekday], clock.Hour, clock.Minute)
+        return string.format("%s %02d:%02d", L("weekday.short." .. clock.Weekday), clock.Hour, clock.Minute)
     end
 
     -- The player's company on the monitor in the world.
@@ -310,19 +313,18 @@ function ComputerController.start()
         for screen, refs in monitorGuis do
             refs.Logo.BackgroundColor3 = C.LogoColors[snapshot.LogoColor] or C.LogoColors[1]
             refs.Icon.Text = C.LogoIcons[snapshot.LogoIcon] or C.LogoIcons[1]
-            refs.Name.Text = string.upper(snapshot.Name)
+            refs.Name.Text = Locale.upper(snapshot.Name)
             local open = 0
             for _, complaint in snapshot.Complaints do
                 if complaint.Status == "Open" then
                     open += 1
                 end
             end
-            refs.Stats.Text = string.format(
-                "%s  \u{b7}  %d sakkoa tänään  \u{b7}  %d valitusta",
-                Format.money(snapshot.Balance),
-                snapshot.Today.Tickets,
-                open
-            )
+            refs.Stats.Text = L("computer.monitor", {
+                amount = Format.money(snapshot.Balance),
+                n = snapshot.Today.Tickets,
+                open = open,
+            })
         end
     end
 
@@ -333,10 +335,10 @@ function ComputerController.start()
         snapshot = newSnapshot
         logo.BackgroundColor3 = C.LogoColors[snapshot.LogoColor] or C.LogoColors[1]
         logoIcon.Text = C.LogoIcons[snapshot.LogoIcon] or C.LogoIcons[1]
-        titleLabel.Text = string.upper(snapshot.Name) .. "  \u{2013}  MANAGEMENT SYSTEM"
+        titleLabel.Text = Locale.upper(snapshot.Name) .. "  \u{2013}  " .. L("computer.system")
         balanceLabel.Text = Format.money(snapshot.Balance)
         balanceLabel.TextColor3 = if snapshot.Balance < 0 then T.Red else T.Green
-        reputationLabel.Text = string.format("Maine %d / 100", snapshot.Reputation)
+        reputationLabel.Text = L("computer.reputation", { n = snapshot.Reputation })
         reputationFill.Size = UDim2.fromScale(snapshot.Reputation / 100, 1)
         updateMonitors()
         if updateBadges then
@@ -371,7 +373,7 @@ function ComputerController.start()
     local function action(name, args)
         local ok, result = pcall(actionRemote.InvokeServer, actionRemote, name, args or {})
         if not ok or type(result) ~= "table" then
-            toast("Yhteysvirhe", "bad")
+            toast(K("reason.connection"), "bad")
             return { ok = false }
         end
         if result.reason then
@@ -484,13 +486,13 @@ function ComputerController.start()
             Size = UDim2.new(0, 26, 1, 0),
             TextXAlignment = Enum.TextXAlignment.Center,
         })
-        local label = Ui.text(button, section.Name, 14, {
+        local label = Ui.fit(Ui.text(button, section.Name, 14, {
             Position = UDim2.fromOffset(44, 0),
             Size = UDim2.new(1, -50, 1, 0),
             Font = Enum.Font.GothamMedium,
             TextColor3 = T.SubText,
             TextWrapped = false,
-        })
+        }))
         local badge = Ui.badge(button, "", "bad", {
             AnchorPoint = Vector2.new(1, 0.5),
             Position = UDim2.new(1, -8, 0.5, 0),
@@ -513,7 +515,7 @@ function ComputerController.start()
         sections[id] = { Id = id, Module = section, Page = page, Handle = handle or {}, Button = button, Label = label, Badge = badge }
     end
 
-    -- Red counter on Asiakaspalvelu when complaints are waiting.
+    -- Red counter on Support when complaints are waiting.
     function updateBadges()
         local support = sections.Support
         if not support or not snapshot then
@@ -528,6 +530,11 @@ function ComputerController.start()
         support.Badge.Visible = open > 0
         support.Badge.Text = tostring(open)
     end
+
+    Locale.Changed:Connect(function()
+        table.clear(renderedVersion)
+        applySnapshot(snapshot)
+    end)
 
     -- Open / close -------------------------------------------------------------------------
     local function rescale()
@@ -595,15 +602,15 @@ function ComputerController.start()
         local data = snapshot
         bootLogo.BackgroundColor3 = if data then C.LogoColors[data.LogoColor] or C.LogoColors[1] else C.LogoColors[1]
         bootIcon.Text = if data then C.LogoIcons[data.LogoIcon] or C.LogoIcons[1] else C.LogoIcons[1]
-        bootTitle.Text = string.upper(if data then data.Name else C.DefaultName) .. " OS"
-        bootStatus.Text = "Kirjaudutaan: " .. player.DisplayName .. " \u{2026}"
+        bootTitle.Text = Locale.upper(if data then data.Name else C.DefaultName) .. " OS"
+        bootStatus.Text = L("computer.signing_in", { name = player.DisplayName }) .. " \u{2026}"
         bootFill.Size = UDim2.fromScale(0, 1)
         boot.Visible = true
         boot.BackgroundTransparency = 0
         Anim.pop(bootLogo)
         Anim.tween(bootFill, 0.7, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Quad)
         task.delay(0.75, function()
-            bootStatus.Text = "\u{2713} Valmis"
+            bootStatus.Text = "\u{2713} " .. L("computer.ready")
             task.wait(0.15)
             boot.Visible = false
         end)
@@ -635,7 +642,7 @@ function ComputerController.start()
             return
         end
         rescale()
-        userLabel.Text = player.DisplayName .. " (omistaja)"
+        Locale.bind(userLabel, "Text", K("computer.owner", { name = player.DisplayName }))
         local target = uiScale.Scale
         uiScale.Scale = target * 0.94
         Anim.tween(uiScale, 0.35, { Scale = target }, Enum.EasingStyle.Back)
@@ -725,7 +732,7 @@ function ComputerController.start()
             TextXAlignment = Enum.TextXAlignment.Center,
             TextScaled = true,
         })
-        Ui.text(background, "MANAGEMENT SYSTEM  \u{b7}  \u{25CF} ONLINE", 13, {
+        Ui.text(background, Locale.format("{a}  \u{b7}  \u{25CF} {b}", { a = K("computer.system"), b = K("computer.online") }), 13, {
             Position = UDim2.new(0, 10, 0.58, 0),
             Size = UDim2.new(1, -20, 0, 18),
             TextColor3 = T.Green,

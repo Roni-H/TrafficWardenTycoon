@@ -19,10 +19,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 
 local D = Config.Data
 local SERVER_ID = HttpService:GenerateGUID(false) -- game.JobId is empty in Studio
-local LOCKED_MESSAGE = "Tietosi ovat vielä auki toisella palvelimella. Odota hetki ja liity uudelleen."
+local LOCKED_MESSAGE = Locale.get("kick.locked") -- the player's language is not known yet
 local RELEASE_RETRIES = 3
 
 local DataService = {}

@@ -27,6 +27,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Format = require(Shared.Format)
 local GameClock = require(Shared.GameClock)
+local Locale = require(Shared.Locale)
 local Progression = require(Shared.Progression)
 local Remotes = require(Shared.Remotes)
 
@@ -36,6 +37,7 @@ local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
 local UpgradeService = require(script.Parent.UpgradeService)
 
+local K = Locale.token
 local C = Config.Company
 local HOUR_SECONDS = C.DayLengthMinutes * 60 / 24 -- one tick = one company hour
 local CompanyService = {}
@@ -72,13 +74,13 @@ local REJECT_REPUTATION = { legal = -2, reason = -1 }
 -- Customer messages. Wrong tickets use the message matching their real flaw; correct
 -- tickets get a random one, so the evidence - not the message - tells the truth.
 local COMPLAINT_TEXT = {
-    photos = "Sakossa ei ole kunnollisia todisteita. Vaadin sen perumista.",
-    payment = "Minulla oli voimassa oleva mobiilimaksu! Tarkistakaa tiedot.",
-    permit = "Autossani on voimassa oleva asukastunnus.",
+    photos = K("complaint.photos"),
+    payment = K("complaint.payment"),
+    permit = K("complaint.permit"),
     generic = {
-        "Olin poissa autolta vain hetken.",
-        "Liikennemerkki oli huonosti näkyvissä.",
-        "En huomannut kieltoa, voisiko sakon perua?",
+        K("complaint.generic1"),
+        K("complaint.generic2"),
+        K("complaint.generic3"),
     },
 }
 
@@ -99,7 +101,7 @@ local function defaultCompany()
         Transactions = {}, -- newest first
         Ledger = { Income = 0, Salaries = 0, Vehicles = 0, Purchases = 0, Refunds = 0 },
         Today = { Day = -1, Tickets = 0, Income = 0 },
-        -- Hourly history for the computer's charts: { Label, Income, Costs, Tickets }, oldest first.
+        -- Hourly history for the computer's charts: { Weekday, Hour, Income, Costs, Tickets }, oldest first.
         History = {},
         LastLedger = { Income = 0, Costs = 0, Tickets = 0 },
         TicketTotal = 0,
@@ -134,7 +136,11 @@ local function levelOf(player)
 end
 
 local function lockedReason(player, unlockLevel)
-    return if levelOf(player) < unlockLevel then "Aukeaa tasolla " .. unlockLevel else nil
+    return if levelOf(player) < unlockLevel then K("level.unlocks_at", { level = unlockLevel }) else nil
+end
+
+local function noMoney(amount)
+    return K("reason.no_money", { amount = Format.money(amount) })
 end
 
 local function changed(player)
@@ -188,12 +194,12 @@ local function changeReputation(company, delta)
     company.Reputation = math.clamp(company.Reputation + delta, 0, 100)
 end
 
+-- `text` is a Locale token, here and below.
 local function addTransaction(company, text, amount)
     table.insert(company.Transactions, 1, {
         Text = text,
         Amount = amount,
         At = os.time(),
-        Clock = GameClock.text(),
     })
     trim(company.Transactions, C.MaxTransactions)
 end
@@ -295,13 +301,13 @@ local function addTicket(company, ticket)
     company.TicketTotal += 1
 end
 
-local function cancelTicket(player, company, ticket, reason, extraCost)
+local function cancelTicket(player, company, ticket, textKey, extraCost)
     if ticket.Status == "Cancelled" then
         return
     end
     ticket.Status = "Cancelled"
     ticket.CourtAt = nil
-    pay(player, company, ticket.Amount + (extraCost or 0), "Refunds", reason .. ": " .. ticket.Plate, false)
+    pay(player, company, ticket.Amount + (extraCost or 0), "Refunds", K(textKey, { plate = ticket.Plate }), false)
 end
 
 local function message(player, company, settingKey, text)
@@ -323,16 +329,16 @@ local function recordPlayerTicket(player, info)
         Id = number,
         Plate = info.Plate,
         Amount = info.Reward,
-        ViolationName = info.Violation.PhoneName,
+        ViolationName = K("violation." .. info.Violation.Id),
         Location = info.Location,
         AreaId = "CityCenter",
-        Issuer = player.DisplayName .. " (sinä)",
+        Issuer = K("ticket.issuer_you", { name = player.DisplayName }),
         IssuedAt = os.time(),
         Status = "Open",
         Valid = true,
         Evidence = { Photos = info.Photos or 3, Payment = info.Payment or "-", Permit = info.Permit or "-" },
     })
-    addTransaction(company, "Sakko " .. info.Plate .. " (" .. player.DisplayName .. ")", info.Reward)
+    addTransaction(company, K("tx.ticket", { plate = info.Plate, name = player.DisplayName }), info.Reward)
     changed(player)
     return number
 end
@@ -350,9 +356,9 @@ local function employeeTicket(player, company, employee, area)
     local evidence = {
         Photos = 3,
         Payment = if violation.Payment == "Expired"
-            then string.format("Päättyi %d min ennen sakkoa", random:NextInteger(3, 40))
-            else "Ei maksutapahtumaa",
-        Permit = "Ei voimassa olevaa lupaa",
+            then K("payment.expired_before", { n = random:NextInteger(3, 40) })
+            else K("payment.none"),
+        Permit = K("permit.none"),
     }
     local flaw = nil
     if not valid then
@@ -362,10 +368,12 @@ local function employeeTicket(player, company, employee, area)
             evidence.Photos = random:NextInteger(0, 2)
         elseif roll == 2 then
             flaw = "payment"
-            evidence.Payment = "Mobiilimaksu voimassa sakon hetkellä"
+            evidence.Payment = K("payment.valid_then")
+            evidence.PaymentValid = true
         else
             flaw = "permit"
-            evidence.Permit = "Asukaspysäköintitunnus voimassa"
+            evidence.Permit = K("permit.resident")
+            evidence.PermitValid = true
         end
     end
 
@@ -378,8 +386,8 @@ local function employeeTicket(player, company, employee, area)
         Id = ticketNumber(company),
         Plate = randomPlate(),
         Amount = amount,
-        ViolationName = violation.PhoneName,
-        Location = area.Name .. " · " .. violation.Location,
+        ViolationName = K("violation." .. violation.Id),
+        Location = Locale.format("{area} · {place}", { area = K("area." .. area.Id), place = K("location." .. violation.Location) }),
         AreaId = area.Id,
         Issuer = employee.Name,
         IssuerId = employee.Id,
@@ -425,7 +433,7 @@ local function createComplaint(player, company, ticket)
     trim(company.Complaints, C.MaxComplaints, function(old)
         return old.Status == "Open"
     end)
-    message(player, company, "NotifyComplaints", "Uusi valitus: sakko " .. ticket.Plate)
+    message(player, company, "NotifyComplaints", K("notify.complaint", { plate = ticket.Plate }))
 end
 
 -- decision: "approve" (customer is right, cancel the ticket) or "reject" (keep it).
@@ -440,20 +448,20 @@ local function resolveComplaint(player, company, complaint, decision, by)
     end
 
     if decision == "approve" then
-        complaint.Outcome = if complaint.Valid then "Sakko peruttiin (aiheellinen sakko)" else "Sakko peruttiin oikein"
+        complaint.Outcome = if complaint.Valid then K("outcome.cancelled_wrongly") else K("outcome.cancelled_rightly")
         changeReputation(company, if complaint.Valid then -1 else 2)
         if ticket then
-            cancelTicket(player, company, ticket, "Hyvitys")
+            cancelTicket(player, company, ticket, "tx.refund")
         else
-            pay(player, company, complaint.Ticket.Amount, "Refunds", "Hyvitys: " .. complaint.Ticket.Plate, false)
+            pay(player, company, complaint.Ticket.Amount, "Refunds", K("tx.refund", { plate = complaint.Ticket.Plate }), false)
         end
     else
         if complaint.Valid then
-            complaint.Outcome = "Sakko pysyi voimassa oikein"
+            complaint.Outcome = K("outcome.kept_rightly")
             changeReputation(company, 1)
         else
             -- The customer appeals; the court will cancel the ticket later.
-            complaint.Outcome = "Asiakas valitti hallinto-oikeuteen"
+            complaint.Outcome = K("outcome.appealed")
             changeReputation(company, -5)
             if ticket then
                 ticket.CourtAt = os.time() + C.CourtDelaySeconds
@@ -474,11 +482,10 @@ local function tick(player)
     -- New day: daily report + fresh candidates.
     if company.Today.Day ~= now.Day then
         if company.Today.Day ~= -1 and company.Today.Tickets > 0 then
-            message(player, company, "NotifyDailyReport", string.format(
-                "Päiväraportti: %d sakkoa, %s",
-                company.Today.Tickets,
-                Format.money(company.Today.Income)
-            ))
+            message(player, company, "NotifyDailyReport", K("notify.daily_report", {
+                n = company.Today.Tickets,
+                amount = Format.money(company.Today.Income),
+            }))
         end
         company.Today = { Day = now.Day, Tickets = 0, Income = 0 }
         refreshCandidates(company)
@@ -507,7 +514,7 @@ local function tick(player)
             local before = vehicle.Condition
             vehicle.Condition = math.max(vehicle.Condition - C.VehicleWearPerHour, 0)
             if before >= C.LowConditionWarning and vehicle.Condition < C.LowConditionWarning then
-                message(player, company, "NotifyVehicles", "Ajoneuvo " .. vehicle.Plate .. " tarvitsee huoltoa")
+                message(player, company, "NotifyVehicles", K("notify.vehicle", { plate = vehicle.Plate }))
             end
         end
 
@@ -524,14 +531,14 @@ local function tick(player)
     end
 
     if income > 0 then
-        earn(player, company, income, string.format("Työntekijöiden sakot (%d kpl)", written))
+        earn(player, company, income, K("tx.employee_tickets", { n = written }))
         GameEvents.fire("EmployeeTickets", player, written)
     end
     if salaries > 0 then
-        pay(player, company, salaries, "Salaries", "Palkat (" .. now.Hour .. ":00)", false)
+        pay(player, company, salaries, "Salaries", K("tx.salaries", { hour = now.Hour }), false)
     end
     if upkeep > 0 then
-        pay(player, company, upkeep, "Vehicles", "Ajoneuvojen käyttökulut", false)
+        pay(player, company, upkeep, "Vehicles", K("tx.upkeep"), false)
     end
 
     -- Tickets: payments, complaints, court cases.
@@ -544,8 +551,8 @@ local function tick(player)
     local clockNow = os.time()
     for _, ticket in company.Tickets do
         if ticket.CourtAt and clockNow >= ticket.CourtAt then
-            cancelTicket(player, company, ticket, "Hallinto-oikeus kumosi", math.floor(C.CourtFee * StatService.get(player, "PenaltyFactor") + 0.5))
-            message(player, company, "NotifyComplaints", "Hallinto-oikeus kumosi sakon " .. ticket.Plate)
+            cancelTicket(player, company, ticket, "tx.court", math.floor(C.CourtFee * StatService.get(player, "PenaltyFactor") + 0.5))
+            message(player, company, "NotifyComplaints", K("notify.court", { plate = ticket.Plate }))
         elseif ticket.Status ~= "Cancelled" and not ticket.HasOpenComplaint and not ticket.Complained then
             local chance = if ticket.Valid then C.ComplaintChance else C.InvalidComplaintChance
             local inWindow = clockNow - ticket.IssuedAt < C.ComplaintWindowHours * HOUR_SECONDS
@@ -587,7 +594,8 @@ local function tick(player)
     local costs = ledger.Salaries + ledger.Vehicles + ledger.Purchases + ledger.Refunds
     local last = company.LastLedger
     table.insert(company.History, {
-        Label = string.format("%s %02d", C.Weekdays[now.Weekday], now.Hour),
+        Weekday = now.Weekday,
+        Hour = now.Hour,
         Income = math.max(ledger.Income - last.Income, 0),
         Costs = math.max(costs - last.Costs, 0),
         Tickets = math.max(company.TicketTotal - last.Tickets, 0),
@@ -630,7 +638,7 @@ local ACTIONS = {}
 function ACTIONS.hire(player, company, args)
     local candidate, index = findById(company.Candidates, args.id)
     if not candidate then
-        return false, "Hakijaa ei löytynyt"
+        return false, K("reason.no_candidate")
     end
     local level = C.Levels[candidate.Level]
     local locked = lockedReason(player, math.max(level.UnlockLevel, Progression.firstCapacityLevel("Employees")))
@@ -638,10 +646,10 @@ function ACTIONS.hire(player, company, args)
         return false, locked
     end
     if #company.Employees >= StatService.get(player, "EmployeeSlots") then
-        return false, "Ei vapaata työpistettä - rakenna lisää (Toimisto)"
+        return false, K("reason.no_workstation")
     end
-    if not pay(player, company, level.HireFee, "Purchases", "Rekrytointi: " .. candidate.Name, true) then
-        return false, "Rahat eivät riitä (" .. Format.money(level.HireFee) .. ")"
+    if not pay(player, company, level.HireFee, "Purchases", K("tx.hire", { name = candidate.Name }), true) then
+        return false, noMoney(level.HireFee)
     end
     table.remove(company.Candidates, index)
 
@@ -659,7 +667,7 @@ function ACTIONS.hire(player, company, args)
 
     -- Two days off in a row, staggered per hire so someone works every day.
     local daysOff = { false, false, false, false, false, false, false }
-    local firstOff = (#company.Employees * 2 + 5) % 7 + 1 -- 1st hire: La+Su, 2nd: Ma+Ti, ...
+    local firstOff = (#company.Employees * 2 + 5) % 7 + 1 -- 1st hire: Sat+Sun, 2nd: Mon+Tue, ...
     daysOff[firstOff] = true
     daysOff[firstOff % 7 + 1] = true
 
@@ -675,46 +683,46 @@ function ACTIONS.hire(player, company, args)
     }
     cycleArea(company, employee)
     table.insert(company.Employees, employee)
-    return true, candidate.Name .. " palkattu"
+    return true, K("done.hired", { name = candidate.Name })
 end
 
 function ACTIONS.fire(player, company, args)
     local employee, index = findById(company.Employees, args.id)
     if not employee then
-        return false, "Työntekijää ei löytynyt"
+        return false, K("reason.no_employee")
     end
     table.remove(company.Employees, index)
     local vehicle = vehicleOf(company, employee.Id)
     if vehicle then
         vehicle.AssignedTo = nil
     end
-    return true, employee.Name .. " irtisanottu"
+    return true, K("done.fired", { name = employee.Name })
 end
 
 function ACTIONS.promote(player, company, args)
     local employee = findById(company.Employees, args.id)
     if not employee then
-        return false, "Työntekijää ei löytynyt"
+        return false, K("reason.no_employee")
     end
     local nextLevel = C.Levels[employee.Level + 1]
     if not nextLevel then
-        return false, "Korkein taso on jo saavutettu"
+        return false, K("reason.top_level")
     end
     local locked = lockedReason(player, nextLevel.UnlockLevel)
     if locked then
         return false, locked
     end
-    if not pay(player, company, nextLevel.PromoteCost, "Purchases", "Ylennys: " .. employee.Name, true) then
-        return false, "Rahat eivät riitä (" .. Format.money(nextLevel.PromoteCost) .. ")"
+    if not pay(player, company, nextLevel.PromoteCost, "Purchases", K("tx.promotion", { name = employee.Name }), true) then
+        return false, noMoney(nextLevel.PromoteCost)
     end
     employee.Level += 1
-    return true, employee.Name .. ": " .. nextLevel.Name
+    return true, Locale.format("{name}: {level}", { name = employee.Name, level = K("staff." .. employee.Level) })
 end
 
 function ACTIONS.cycleArea(player, company, args)
     local employee = findById(company.Employees, args.id)
     if not employee then
-        return false, "Työntekijää ei löytynyt"
+        return false, K("reason.no_employee")
     end
     cycleArea(company, employee)
     return true
@@ -723,7 +731,7 @@ end
 function ACTIONS.setShift(player, company, args)
     local employee = findById(company.Employees, args.id)
     if not employee or not shiftsById[args.shift] then
-        return false, "Virheellinen vuoro"
+        return false, K("reason.invalid")
     end
     employee.Shift = args.shift
     employee.OnShift = isOnShift(employee, clock())
@@ -734,7 +742,7 @@ function ACTIONS.toggleDayOff(player, company, args)
     local employee = findById(company.Employees, args.id)
     local day = tonumber(args.day)
     if not employee or not day or day < 1 or day > 7 or day % 1 ~= 0 then
-        return false, "Virheellinen päivä"
+        return false, K("reason.invalid")
     end
     employee.DaysOff[day] = not employee.DaysOff[day]
     employee.OnShift = isOnShift(employee, clock())
@@ -745,12 +753,12 @@ function ACTIONS.swapShifts(player, company, args)
     local a = findById(company.Employees, args.a)
     local b = findById(company.Employees, args.b)
     if not a or not b or a == b then
-        return false, "Valitse kaksi eri työntekijää"
+        return false, K("reason.pick_two")
     end
     a.Shift, b.Shift = b.Shift, a.Shift
     local now = clock()
     a.OnShift, b.OnShift = isOnShift(a, now), isOnShift(b, now)
-    return true, "Vuorot vaihdettu: " .. a.Name .. " ja " .. b.Name
+    return true, K("done.swapped", { a = a.Name, b = b.Name })
 end
 
 function ACTIONS.refreshCandidates(player, company)
@@ -761,37 +769,37 @@ end
 function ACTIONS.unlockArea(player, company, args)
     local area = areasById[args.id]
     if not area then
-        return false, "Aluetta ei löytynyt"
+        return false, K("reason.invalid")
     end
     local state = company.Areas[area.Id]
     if state and state.Unlocked then
-        return false, "Alue on jo avattu"
+        return false, K("reason.area_open")
     end
     local locked = lockedReason(player, area.UnlockLevel)
     if locked then
         return false, locked
     end
-    if not pay(player, company, area.UnlockCost, "Purchases", "Uusi alue: " .. area.Name, true) then
-        return false, "Rahat eivät riitä (" .. Format.money(area.UnlockCost) .. ")"
+    if not pay(player, company, area.UnlockCost, "Purchases", K("tx.area", { name = K("area." .. area.Id) }), true) then
+        return false, noMoney(area.UnlockCost)
     end
     company.Areas[area.Id] = { Unlocked = true, Tickets = 0, Income = 0 }
-    return true, area.Name .. " avattu"
+    return true, K("done.area", { name = K("area." .. area.Id) })
 end
 
 function ACTIONS.buyVehicle(player, company, args)
     local vehicleType = vehicleTypesById[args.typeId]
     if not vehicleType then
-        return false, "Ajoneuvoa ei löytynyt"
+        return false, K("reason.no_vehicle")
     end
     local locked = lockedReason(player, vehicleType.UnlockLevel)
     if locked then
         return false, locked
     end
     if #company.Vehicles >= StatService.get(player, "VehicleSlots") then
-        return false, "Ei vapaata tallipaikkaa - rakenna lisää (Toimisto)"
+        return false, K("reason.no_garage")
     end
-    if not pay(player, company, vehicleType.Cost, "Purchases", "Ajoneuvo: " .. vehicleType.Name, true) then
-        return false, "Rahat eivät riitä (" .. Format.money(vehicleType.Cost) .. ")"
+    if not pay(player, company, vehicleType.Cost, "Purchases", K("tx.vehicle", { name = vehicleType.Name }), true) then
+        return false, noMoney(vehicleType.Cost)
     end
     table.insert(company.Vehicles, {
         Id = newId(company),
@@ -801,7 +809,7 @@ function ACTIONS.buyVehicle(player, company, args)
         BoughtAt = os.time(),
         Services = 0,
     })
-    return true, vehicleType.Name .. " ostettu"
+    return true, K("done.bought", { name = vehicleType.Name })
 end
 
 function ACTIONS.buyUpgrade(player, company, args)
@@ -809,35 +817,35 @@ function ACTIONS.buyUpgrade(player, company, args)
     if not offer then
         return false, reason
     end
-    if not pay(player, company, offer.Cost, "Purchases", "Päivitys: " .. offer.Name, true) then
-        return false, "Rahat eivät riitä (" .. Format.money(offer.Cost) .. ")"
+    if not pay(player, company, offer.Cost, "Purchases", K("tx.upgrade", { name = offer.Name }), true) then
+        return false, noMoney(offer.Cost)
     end
     UpgradeService.grant(player, args.id)
-    return true, offer.Name .. " päivitetty"
+    return true, K("done.upgraded", { name = offer.Name })
 end
 
 function ACTIONS.serviceVehicle(player, company, args)
     local vehicle = findById(company.Vehicles, args.id)
     if not vehicle then
-        return false, "Ajoneuvoa ei löytynyt"
+        return false, K("reason.no_vehicle")
     end
     local cost = (100 - vehicle.Condition) * C.ServiceCostPerPoint
     if cost <= 0 then
-        return false, "Ajoneuvo on täydessä kunnossa"
+        return false, K("reason.full_condition")
     end
-    if not pay(player, company, cost, "Vehicles", "Huolto: " .. vehicle.Plate, true) then
-        return false, "Rahat eivät riitä (" .. Format.money(cost) .. ")"
+    if not pay(player, company, cost, "Vehicles", K("tx.service", { plate = vehicle.Plate }), true) then
+        return false, noMoney(cost)
     end
     vehicle.Condition = 100
     vehicle.Services += 1
     vehicle.LastService = os.time()
-    return true, vehicle.Plate .. " huollettu"
+    return true, K("done.serviced", { plate = vehicle.Plate })
 end
 
 function ACTIONS.sellVehicle(player, company, args)
     local vehicle, index = findById(company.Vehicles, args.id)
     if not vehicle then
-        return false, "Ajoneuvoa ei löytynyt"
+        return false, K("reason.no_vehicle")
     end
     local vehicleType = vehicleTypesById[vehicle.TypeId]
     local price = math.floor(vehicleType.Cost * C.SellBackRate * vehicle.Condition / 100)
@@ -845,14 +853,14 @@ function ACTIONS.sellVehicle(player, company, args)
     earn(player, company, price, nil)
     company.Ledger.Income -= price -- a sale is not ticket income
     company.Ledger.Purchases -= price
-    addTransaction(company, "Myyty: " .. vehicle.Plate, price)
-    return true, vehicle.Plate .. " myyty (" .. Format.money(price) .. ")"
+    addTransaction(company, K("tx.sold", { name = vehicle.Plate }), price)
+    return true, K("done.sold", { name = vehicle.Plate, amount = Format.money(price) })
 end
 
 function ACTIONS.assignVehicle(player, company, args)
     local vehicle = findById(company.Vehicles, args.id)
     if not vehicle then
-        return false, "Ajoneuvoa ei löytynyt"
+        return false, K("reason.no_vehicle")
     end
     -- Cycle: nobody -> each employee without a vehicle -> nobody.
     local order = { false }
@@ -871,48 +879,48 @@ end
 function ACTIONS.resolveComplaint(player, company, args)
     local complaint = findById(company.Complaints, args.id)
     if not complaint or complaint.Status ~= "Open" then
-        return false, "Valitusta ei löytynyt"
+        return false, K("reason.no_complaint")
     end
     if args.decision ~= "approve" and args.decision ~= "reject" then
-        return false, "Virheellinen päätös"
+        return false, K("reason.invalid")
     end
     resolveComplaint(player, company, complaint, args.decision, player.DisplayName)
-    return true, if args.decision == "approve" then "Valitus hyväksytty, sakko peruttu" else "Valitus hylätty"
+    return true, if args.decision == "approve" then K("done.complaint_approved") else K("done.complaint_rejected")
 end
 
 function ACTIONS.cancelTicket(player, company, args)
     local ticket = findById(company.Tickets, args.id)
     if not ticket or ticket.Status == "Cancelled" then
-        return false, "Sakkoa ei löytynyt"
+        return false, K("reason.no_ticket")
     end
-    cancelTicket(player, company, ticket, "Peruttu")
+    cancelTicket(player, company, ticket, "tx.cancelled")
     changeReputation(company, if ticket.Valid then -1 else 1)
-    return true, "Sakko " .. ticket.Plate .. " peruttu"
+    return true, K("done.ticket_cancelled", { plate = ticket.Plate })
 end
 
 function ACTIONS.rename(player, company, args)
     local name = type(args.name) == "string" and string.gsub(args.name, "^%s*(.-)%s*$", "%1") or ""
     if #name < 3 or #name > 28 then
-        return false, "Nimen pituus 3-28 merkkiä"
+        return false, K("reason.name_length")
     end
     local ok, filtered = pcall(function()
         local result = TextService:FilterStringAsync(name, player.UserId, Enum.TextFilterContext.PublicChat)
         return result:GetNonChatStringForBroadcastAsync()
     end)
     if not ok then
-        return false, "Nimen tarkistus epäonnistui, yritä uudelleen"
+        return false, K("reason.name_check")
     end
     if filtered ~= name then
-        return false, "Nimi ei kelpaa"
+        return false, K("reason.name_bad")
     end
     company.Name = name
-    return true, "Nimi tallennettu"
+    return true, K("done.name_saved")
 end
 
 function ACTIONS.setLogo(player, company, args)
     local icon, color = tonumber(args.icon), tonumber(args.color)
     if not icon or not C.LogoIcons[icon] or not color or not C.LogoColors[color] then
-        return false, "Virheellinen logo"
+        return false, K("reason.invalid")
     end
     company.LogoIcon, company.LogoColor = icon, color
     return true
@@ -920,7 +928,7 @@ end
 
 function ACTIONS.setSetting(player, company, args)
     if not SETTING_KEYS[args.key] or type(args.value) ~= "boolean" then
-        return false, "Virheellinen asetus"
+        return false, K("reason.invalid")
     end
     company.Settings[args.key] = args.value
     return true
@@ -1013,8 +1021,7 @@ local function setupComputer(part)
     end
     local prompt = Instance.new("ProximityPrompt")
     prompt.Name = "UsePrompt"
-    prompt.ActionText = "Käytä tietokonetta"
-    prompt.ObjectText = "Yrityksen hallinta"
+    Locale.tagPrompt(prompt, "prompt.computer", "prompt.computer_object")
     prompt.HoldDuration = 0
     prompt.MaxActivationDistance = C.UseDistance
     prompt.RequiresLineOfSight = false
@@ -1125,17 +1132,17 @@ function CompanyService.start()
     Remotes.getFunction("CompanyAction").OnServerInvoke = function(player, action, args)
         local now = os.clock()
         if lastAction[player] and now - lastAction[player] < 0.15 then
-            return { ok = false, reason = "Odota hetki" }
+            return { ok = false, reason = K("reason.wait") }
         end
         lastAction[player] = now
 
         local handler = type(action) == "string" and ACTIONS[action]
         local company = getCompany(player)
         if not handler or not company then
-            return { ok = false, reason = "Tuntematon toiminto" }
+            return { ok = false, reason = K("reason.invalid") }
         end
         if not nearComputer(player) then
-            return { ok = false, reason = "Mene tietokoneen luo" }
+            return { ok = false, reason = K("reason.go_to_computer") }
         end
         if type(args) ~= "table" then
             args = {}
@@ -1143,7 +1150,7 @@ function CompanyService.start()
         local ok, result, reason = pcall(handler, player, company, args)
         if not ok then
             warn("[CompanyService] " .. action .. " failed: " .. tostring(result))
-            return { ok = false, reason = "Virhe" }
+            return { ok = false, reason = K("reason.error") }
         end
         if result then
             changed(player)

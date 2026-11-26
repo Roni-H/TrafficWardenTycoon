@@ -5,9 +5,12 @@
     Same theme as the work phone, so both feel like one company system.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local Ui = require(script.Parent.Parent:WaitForChild("Phone"):WaitForChild("Ui"))
 local Anim = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Anim"))
 
+local L, K = Locale.get, Locale.token
 local CUi = setmetatable({}, { __index = Ui })
 local T = Ui.Theme
 
@@ -113,11 +116,11 @@ function CUi.stat(parent, caption, value, onClick, icon, accent)
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
-    local captionLabel = Ui.text(tile, caption, 12, {
+    local captionLabel = Ui.fit(Ui.text(tile, caption, 12, {
         Position = UDim2.new(0, 14, 1, -28),
         Size = UDim2.new(1, -28, 0, 16),
         TextColor3 = T.SubText,
-    })
+    }))
     return tile, valueLabel, captionLabel
 end
 
@@ -258,11 +261,11 @@ function CUi.toggle(parent, title, description, onChange, order)
         Size = UDim2.new(1, -130, 0, 18),
         Font = Enum.Font.GothamBold,
     })
-    Ui.text(row, description, 11, {
+    Ui.fit(Ui.text(row, description, 11, {
         Position = UDim2.fromOffset(14, 29),
         Size = UDim2.new(1, -130, 0, 16),
         TextColor3 = T.SubText,
-    })
+    }))
     local switch = Ui.new("TextButton", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -14, 0.5, 0),
@@ -276,7 +279,7 @@ function CUi.toggle(parent, title, description, onChange, order)
     local value = false
     local function set(newValue)
         value = newValue
-        switch.Text = if value then "P\u{c4}\u{c4}LL\u{c4}" else "POIS"
+        Locale.bind(switch, "Text", K(if value then "common.on" else "common.off"))
         local fg, bg = Ui.tone(if value then "good" else "none")
         switch.TextColor3 = fg
         switch.BackgroundColor3 = bg
@@ -290,7 +293,7 @@ end
 
 --[[
     Animated bar chart in a card. series = { { Name, Color }, ... } (one bar per series per
-    entry). chart:set(entries) with entries = { { Label = "Ti 14", Values = { 120, 40 } }, ... }.
+    entry). chart:set(entries) with entries = { { Label = "Tue 14", Values = { 120, 40 } }, ... }.
     Hovering a column shows its values in the header.
 ]]
 function CUi.barChart(parent, title, series, height, order, formatter)
@@ -343,7 +346,7 @@ function CUi.barChart(parent, title, series, height, order, formatter)
         })
     end
     local columns = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -16), Parent = area })
-    local empty = Ui.text(area, "Ei viel\u{e4} dataa \u{2013} kaavio t\u{e4}yttyy pelitunti kerrallaan.", 12, {
+    local empty = Ui.text(area, K("chart.empty"), 12, {
         Size = UDim2.new(1, 0, 1, -16),
         TextColor3 = T.Muted,
         TextXAlignment = Enum.TextXAlignment.Center,
@@ -368,7 +371,7 @@ function CUi.barChart(parent, title, series, height, order, formatter)
         for s, item in series do
             table.insert(parts, string.format('<font color="#%s">%s</font>', item.Color:ToHex(), formatter(totals[s] or 0)))
         end
-        return "Yht. " .. table.concat(parts, "  ")
+        return L("chart.total") .. " " .. table.concat(parts, "  ")
     end
 
     function chart:set(entries)
@@ -459,6 +462,14 @@ function CUi.barChart(parent, title, series, height, order, formatter)
     return chart
 end
 
+-- Chart label of a History entry ("Tue 14"). Old saves have a ready Label instead.
+function CUi.hourLabel(entry)
+    if entry.Weekday then
+        return string.format("%s %02d", L("weekday.short." .. entry.Weekday), entry.Hour)
+    end
+    return entry.Label or ""
+end
+
 function CUi.stars(difficulty)
     return string.rep("\u{25CF}", difficulty) .. string.rep("\u{25CB}", 5 - difficulty)
 end
@@ -466,22 +477,22 @@ end
 -- Ticket status -> badge text, tone.
 function CUi.ticketStatus(ticket)
     if ticket.InCourt then
-        return "OIKEUDESSA", "bad"
+        return L("ticket.status.court"), "bad"
     elseif ticket.HasOpenComplaint then
-        return "VALITUS", "info"
+        return L("ticket.status.complaint"), "info"
     elseif ticket.Status == "Paid" then
-        return "MAKSETTU", "good"
+        return L("ticket.status.paid"), "good"
     elseif ticket.Status == "Cancelled" then
-        return "PERUUTETTU", "none"
+        return L("ticket.status.cancelled"), "none"
     end
-    return "AVOIN", "warn"
+    return L("ticket.status.open"), "warn"
 end
 
 -- Three evidence photo tiles (vehicle / plate / sign) for tickets and complaints.
 function CUi.evidence(parent, evidence, order)
     local grid = Ui.grid(parent, 3, 64, 8, { LayoutOrder = order or 0 })
-    local names = { "Ajoneuvo", "Rekisterikilpi", "Liikennemerkki" }
-    for index, name in names do
+    for index, id in { "Vehicle", "Plate", "Sign" } do
+        local name = L("evidence." .. id)
         local ok = (evidence.Photos or 0) >= index
         local fg, bg = Ui.tone(if ok then "good" else "bad")
         local tile = Ui.new("Frame", { BackgroundColor3 = bg, BorderSizePixel = 0, Parent = grid })
@@ -492,13 +503,15 @@ function CUi.evidence(parent, evidence, order)
             TextXAlignment = Enum.TextXAlignment.Center,
             TextColor3 = fg,
         })
-        Ui.text(tile, name .. (if ok then "" else " puuttuu"), 11, {
+        local text = if ok then name else L("evidence.missing", { name = name })
+        local label = Ui.text(tile, text, 11, {
             Position = UDim2.fromOffset(4, 38),
             Size = UDim2.new(1, -8, 0, 16),
             TextXAlignment = Enum.TextXAlignment.Center,
             TextColor3 = fg,
             Font = Enum.Font.GothamBold,
         })
+        Ui.fit(label)
     end
     return grid
 end
