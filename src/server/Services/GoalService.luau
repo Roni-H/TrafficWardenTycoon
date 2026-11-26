@@ -1,0 +1,322 @@
+--!nonstrict
+--[[
+    GoalService - what the HUD shows the player to aim for (phase 8, "always a next thing"):
+
+      Quests   three small tasks at a time (write tickets, earn money, spot legal cars,
+               a streak of correct calls). Done -> money + XP, a new one replaces it.
+               QuestSkip(id) swaps one (once a minute).
+      NextGoal the next big purchase: a desk, the first employee, a patrol car, the next
+               area... with its price, so the HUD can show "$147 / $1,100".
+      Income   money per real minute from the staff (estimate for "+$X/min").
+
+    All three are ClientState keys (StateService GETTERS below are added by GoalService).
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Gear = require(Shared.Gear)
+local HQCatalog = require(Shared.HQCatalog)
+local HQLayout = require(Shared.HQLayout)
+local Locale = require(Shared.Locale)
+local Remotes = require(Shared.Remotes)
+
+local DataService = require(script.Parent.DataService)
+local EconomyService = require(script.Parent.EconomyService)
+local GameEvents = require(script.Parent.Parent.GameEvents)
+
+local K = Locale.token
+local C = Config.Company
+
+local GoalService = {}
+
+local random = Random.new()
+local lastMoney = {} -- [player] = number
+local skipAt = {} -- [player] = os.clock()
+local SKIP_COOLDOWN = 60
+
+local KINDS = {
+    { Kind = "Tickets", Goals = { 3, 5, 8 }, Reward = 60, Xp = 25 },
+    { Kind = "Earn", Goals = { 200, 400, 800 }, Reward = 80, Xp = 25 },
+    { Kind = "Legal", Goals = { 1, 2, 3 }, Reward = 70, Xp = 30, MinLevel = 1 },
+    { Kind = "Streak", Goals = { 3, 4, 5 }, Reward = 90, Xp = 35, MinLevel = 2 },
+}
+
+local function company()
+    return require(script.Parent.CompanyService)
+end
+local function progression()
+    return require(script.Parent.ProgressionService)
+end
+
+local function levelOf(data)
+    return data and data.Level or 1
+end
+
+local function newQuest(data, avoidKind)
+    local level = levelOf(data)
+    local pool = {}
+    for _, kind in KINDS do
+        if level >= (kind.MinLevel or 1) and kind.Kind ~= avoidKind then
+            local taken = false
+            for _, quest in data.Quests do
+                if quest.Kind == kind.Kind and not quest.Done then
+                    taken = true
+                end
+            end
+            if not taken then
+                table.insert(pool, kind)
+            end
+        end
+    end
+    if #pool == 0 then
+        pool = KINDS
+    end
+    local kind = pool[random:NextInteger(1, #pool)]
+    local scale = 1 + (level - 1) * 0.12
+    local goal = kind.Goals[random:NextInteger(1, #kind.Goals)]
+    if kind.Kind == "Earn" then
+        goal = math.floor(goal * scale / 50 + 0.5) * 50
+    end
+    data.QuestSerial = (data.QuestSerial or 0) + 1
+    return {
+        Id = "q" .. data.QuestSerial,
+        Kind = kind.Kind,
+        Goal = goal,
+        Progress = 0,
+        Reward = math.floor(kind.Reward * scale * (if kind.Kind == "Earn" then 1 else goal / kind.Goals[1]) + 0.5),
+        Xp = math.floor(kind.Xp * (1 + (level - 1) * 0.05) + 0.5),
+        Done = false,
+    }
+end
+
+local function ensureQuests(data)
+    data.Quests = data.Quests or {}
+    while #data.Quests < 3 do
+        table.insert(data.Quests, newQuest(data))
+    end
+end
+
+-- Public form for the HUD: adds the title token.
+local function questsFor(player)
+    local data = DataService.get(player)
+    if not data then
+        return nil
+    end
+    ensureQuests(data)
+    local list = {}
+    for _, quest in data.Quests do
+        local title = K("quest." .. quest.Kind, {
+            n = quest.Goal,
+            amount = if quest.Kind == "Earn" then "$" .. quest.Goal else quest.Goal,
+        })
+        table.insert(list, {
+            Id = quest.Id,
+            Title = title,
+            Progress = math.min(quest.Progress, quest.Goal),
+            Goal = quest.Goal,
+            Reward = quest.Reward,
+            Xp = quest.Xp,
+            Done = quest.Done,
+        })
+    end
+    return list
+end
+GoalService.questsFor = questsFor
+
+local function changed(player)
+    GameEvents.fire("QuestsChanged", player)
+end
+
+local function complete(player, data, quest)
+    quest.Done = true
+    EconomyService.addMoney(player, quest.Reward)
+    pcall(function()
+        progression().addXp(player, quest.Xp)
+    end)
+    Remotes.get("Notify"):FireClient(player, K("quest.done", { amount = "$" .. quest.Reward, xp = quest.Xp }))
+    GameEvents.fire("QuestCompleted", player)
+    changed(player)
+    task.delay(2.5, function()
+        local fresh = DataService.get(player)
+        if not fresh then
+            return
+        end
+        for index, other in fresh.Quests do
+            if other == quest then
+                fresh.Quests[index] = newQuest(fresh, quest.Kind)
+                changed(player)
+                break
+            end
+        end
+    end)
+end
+
+local function bump(player, kind, amount)
+    local data = DataService.get(player)
+    if not data then
+        return
+    end
+    ensureQuests(data)
+    local any = false
+    for _, quest in data.Quests do
+        if not quest.Done and quest.Kind == kind then
+            quest.Progress += amount
+            any = true
+            if quest.Progress >= quest.Goal then
+                complete(player, data, quest)
+            end
+        end
+    end
+    if any then
+        changed(player)
+    end
+end
+
+local function resetStreak(player)
+    local data = DataService.get(player)
+    if not data then
+        return
+    end
+    for _, quest in data.Quests or {} do
+        if quest.Kind == "Streak" and not quest.Done and quest.Progress > 0 then
+            quest.Progress = 0
+            changed(player)
+        end
+    end
+end
+
+-- Next goal --------------------------------------------------------------------------------
+
+local function workstationCount(data)
+    return HQLayout.count(data.HQ, "Workstation")
+end
+
+function GoalService.nextGoal(player)
+    local data = DataService.get(player)
+    if not data then
+        return nil
+    end
+    local money = data.Money or EconomyService.getMoney(player)
+    local level = levelOf(data)
+    local summary = company().summary(player)
+    local staff = summary and summary.Staff and #summary.Staff or 0
+    if workstationCount(data) == 0 then
+        -- the first desk is free: just walk onto the green pad in the office
+        return { Title = K("goal.desk_free"), Current = 0, Target = 1, Money = false }
+    end
+    if staff == 0 then
+        -- the first warden is free too (blue pad behind the desk)
+        return { Title = K("goal.hire_free"), Current = 0, Target = 1, Money = false }
+    end
+    local ownsCar = false
+    for _, car in Gear.Cars do
+        if data.Owned[car.Id] then
+            ownsCar = true
+        end
+    end
+    if not ownsCar then
+        local car = Gear.Cars[1]
+        if level < car.Level then
+            return { Title = K("goal.level_car", { level = car.Level }), Current = level, Target = car.Level, Money = false }
+        end
+        return { Title = K("goal.car"), Current = money, Target = car.Cost, Money = true }
+    end
+    for _, area in C.Areas do
+        local state = summary and nil
+        local unlocked = company().unlockedAreas(player)[area.Id]
+        if not unlocked then
+            if level < area.UnlockLevel then
+                return { Title = K("goal.level_area", { level = area.UnlockLevel, area = K("area." .. area.Id) }), Current = level, Target = area.UnlockLevel, Money = false }
+            end
+            return { Title = K("goal.area", { area = K("area." .. area.Id) }), Current = money, Target = area.UnlockCost, Money = true }
+        end
+        _ = state
+    end
+    if staff < workstationCount(data) then
+        return { Title = K("goal.hire"), Current = money, Target = C.Levels[1].HireFee, Money = true }
+    end
+    local nextLevel = math.min(level + 1, Config.Progression.MaxLevel)
+    return { Title = K("goal.level", { level = nextLevel }), Current = level, Target = nextLevel, Money = false }
+end
+
+-- Money per real minute from staff on duty (an estimate: average ticket value).
+function GoalService.income(player)
+    local summary = company().summary(player)
+    if not summary or not summary.Staff then
+        return 0
+    end
+    local onDuty = 0
+    for _, member in summary.Staff do
+        if member.OnDuty then
+            onDuty += 1
+        end
+    end
+    if onDuty == 0 then
+        return 0
+    end
+    local average = 0
+    for _, violation in Config.Violations.Types do
+        average += violation.Reward
+    end
+    average /= #Config.Violations.Types
+    local hourSeconds = C.DayLengthMinutes * 60 / 24
+    local perHour = onDuty * (C.BaseTicketsPerHour * average - C.Levels[1].Salary)
+    return math.max(math.floor(perHour * 60 / hourSeconds + 0.5), 0)
+end
+
+function GoalService.start()
+    GameEvents.on("TicketIssued", function(event)
+        bump(event.Player, "Tickets", 1)
+        bump(event.Player, "Streak", 1)
+    end)
+    GameEvents.on("LegalCarCleared", function(player)
+        bump(player, "Legal", 1)
+        bump(player, "Streak", 1)
+    end)
+    GameEvents.on("TicketRejected", function(player)
+        resetStreak(player)
+    end)
+    GameEvents.on("MoneyChanged", function(player)
+        local money = EconomyService.getMoney(player)
+        local before = lastMoney[player]
+        lastMoney[player] = money
+        if before and money > before then
+            bump(player, "Earn", money - before)
+        end
+        GameEvents.fire("GoalChanged", player)
+    end)
+    for _, event in { "CompanyChanged", "HQChanged", "ProgressChanged", "GearChanged" } do
+        GameEvents.on(event, function(player)
+            GameEvents.fire("GoalChanged", player)
+        end)
+    end
+    Players.PlayerRemoving:Connect(function(player)
+        lastMoney[player] = nil
+        skipAt[player] = nil
+    end)
+
+    Remotes.getFunction("QuestSkip").OnServerInvoke = function(player, id)
+        local data = DataService.get(player)
+        if not data or type(id) ~= "string" then
+            return { ok = false, reason = K("reason.invalid") }
+        end
+        local now = os.clock()
+        if skipAt[player] and now - skipAt[player] < SKIP_COOLDOWN then
+            return { ok = false, reason = K("quest.skip_wait", { s = math.ceil(SKIP_COOLDOWN - (now - skipAt[player])) }) }
+        end
+        for index, quest in data.Quests or {} do
+            if quest.Id == id and not quest.Done then
+                skipAt[player] = now
+                data.Quests[index] = newQuest(data, quest.Kind)
+                changed(player)
+                return { ok = true }
+            end
+        end
+        return { ok = false, reason = K("reason.invalid") }
+    end
+end
+
+return GoalService

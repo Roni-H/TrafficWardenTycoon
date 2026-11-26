@@ -21,6 +21,7 @@ local HQCatalog = require(Shared.HQCatalog)
 local HQLayout = require(Shared.HQLayout)
 local Locale = require(Shared.Locale)
 local Remotes = require(Shared.Remotes)
+local PlotLayout = require(Shared.PlotLayout)
 
 local CompanyService = require(script.Parent.CompanyService)
 local DataService = require(script.Parent.DataService)
@@ -60,6 +61,38 @@ local function findItem(hq, id)
     return nil
 end
 
+-- Garage bays used to be built inside the office. Move any that are not in an outdoor slot
+-- to a free one (or sell them back if every slot is taken), so old saves keep working.
+local function fixOutdoorItems(player, hq)
+    local moved = false
+    -- The facade list changed (Basic removed, Glass first): old 1 Basic / 2 Windows / 3 Glass.
+    -- FacadeV is not in the default data on purpose, so only old saves are remapped.
+    if hq.FacadeV == nil then
+        local old = hq.Style.Facade
+        if old == 1 or old == 3 then
+            hq.Style.Facade = 1 -- Basic and Glass -> Glass
+        end
+        hq.FacadeV = 2
+        moved = old ~= nil and old ~= 2
+    end
+    for index = #hq.Items, 1, -1 do
+        local item = hq.Items[index]
+        local definition = HQCatalog.Items[item.Item]
+        if definition and definition.Outdoor and not HQLayout.slotIndex(item.X, item.Z, item.R) then
+            local slotIndex = HQLayout.freeSlot(hq)
+            local slot = slotIndex and HQCatalog.GarageSlots[slotIndex]
+            if slot then
+                item.X, item.Z, item.R = slot.X, slot.Z, slot.R
+            else
+                table.remove(hq.Items, index)
+                CompanyService.refundPurchase(player, HQLayout.cost(item.Item, 0), K("tx.sold", { name = K("hq.item." .. item.Item) }))
+            end
+            moved = true
+        end
+    end
+    return moved
+end
+
 local ACTIONS = {}
 
 function ACTIONS.place(player, data, args)
@@ -89,6 +122,19 @@ function ACTIONS.place(player, data, args)
     table.insert(hq.Items, { Id = id, Item = args.item, X = x, Z = z, R = r })
     changed(player)
     return { ok = true, id = id }
+end
+
+-- One tap / one step: the server picks the spot (HQLayout.autoSpot), then places as usual.
+function ACTIONS.autoPlace(player, data, args)
+    local itemId = type(args.item) == "string" and HQCatalog.Items[args.item] and args.item
+    if not itemId then
+        return { ok = false, reason = K("reason.invalid") }
+    end
+    local x, z, r = HQLayout.autoSpot(data.HQ, data.Level, itemId)
+    if not x then
+        return { ok = false, reason = K("hq.reason.full") }
+    end
+    return ACTIONS.place(player, data, { item = itemId, x = x, z = z, r = r })
 end
 
 function ACTIONS.move(player, data, args)
@@ -155,13 +201,25 @@ function ACTIONS.setStyle(player, data, args)
     return { ok = true }
 end
 
-local function nearLot(player)
+-- Building works on the plot of the office the player builds in (own, or the party
+-- owner's for a co-owner).
+local function nearLot(player, owner)
     local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root then
         return false
     end
-    local centre = HQCatalog.Origin - Vector3.new(0, 0, HQCatalog.Stages[#HQCatalog.Stages].Depth / 2)
+    local plot = (owner or player):GetAttribute("Plot")
+    local origin = if plot then PlotLayout.origin(plot) else HQCatalog.Origin
+    local centre = origin - Vector3.new(0, 0, HQCatalog.Stages[#HQCatalog.Stages].Depth / 2)
     return (root.Position - centre).Magnitude <= Config.HQ.ActionRange
+end
+
+-- A co-owner builds in the party owner's office with the shared company money.
+local function targetOf(player)
+    local ok, owner = pcall(function()
+        return require(script.Parent.PartyService).hqOwner(player)
+    end)
+    return if ok and owner and owner.Parent and DataService.get(owner) then owner else player
 end
 
 local function onAction(player, action, args)
@@ -171,19 +229,26 @@ local function onAction(player, action, args)
     end
     lastAction[player] = now
     local handler = type(action) == "string" and ACTIONS[action]
-    local data = DataService.get(player)
+    local target = targetOf(player)
+    local data = DataService.get(target)
     if not handler or not data or not data.Company then
         return { ok = false, reason = K("reason.invalid") }
     end
-    if not nearLot(player) then
+    if fixOutdoorItems(target, data.HQ) then
+        changed(target)
+    end
+    if not nearLot(player, target) then
         return { ok = false, reason = K("reason.go_to_office") }
     end
-    return handler(player, data, if type(args) == "table" then args else {})
+    return handler(target, data, if type(args) == "table" then args else {})
 end
 
 -- Sent to the client (StateService key "HQ").
 function HQService.getState(player)
     local hq = DataService.get(player).HQ
+    if fixOutdoorItems(player, hq) then
+        task.defer(changed, player)
+    end
     return { Layout = hq.Layout, Style = hq.Style, Items = hq.Items }
 end
 

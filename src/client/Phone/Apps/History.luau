@@ -1,5 +1,5 @@
 --!nonstrict
--- History: every inspection and ticket of this shift, newest first. Tap to reopen a car.
+-- History: every inspection and ticket of this shift, newest first.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
@@ -38,23 +38,21 @@ function App.build(page, ctx)
         for index, entry in State.History do
             local kind = KINDS[entry.Kind] or KINDS.check
             local fg = Ui.tone(kind[2])
-            local row = Ui.new("TextButton", {
+            local row = Ui.new("Frame", {
                 BackgroundColor3 = T.Card,
                 BorderSizePixel = 0,
-                AutoButtonColor = true,
-                Text = "",
                 Size = UDim2.new(1, 0, 0, 0),
                 AutomaticSize = Enum.AutomaticSize.Y,
                 LayoutOrder = index,
                 Parent = scroll,
             })
-            Ui.corner(row, 10)
+            Ui.corner(row, 14)
             Ui.stroke(row, fg:Lerp(T.Card, 0.55))
-            Ui.padding(row, 9, 12)
-            Ui.list(row, 3)
+            Ui.padding(row, 12, 14)
+            Ui.list(row, 6)
 
-            local top = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), Parent = row })
-            Ui.text(top, entry.Time .. "   " .. entry.Plate, 14, {
+            local top = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), Parent = row })
+            Ui.text(top, entry.Time .. "   " .. entry.Plate, 16, {
                 Size = UDim2.new(0.62, 0, 1, 0),
                 Font = Enum.Font.GothamBold,
                 TextWrapped = false,
@@ -63,18 +61,11 @@ function App.build(page, ctx)
                 AnchorPoint = Vector2.new(1, 0.5),
                 Position = UDim2.fromScale(1, 0.5),
             })
-            Ui.text(row, Locale.resolve(entry.Text), 11, {
+            Ui.text(row, Locale.resolve(entry.Text), 14, {
                 TextColor3 = T.SubText,
                 Size = UDim2.new(1, 0, 0, 0),
                 AutomaticSize = Enum.AutomaticSize.Y,
             })
-            row.Activated:Connect(function()
-                if State.lookup(entry.Plate) then
-                    ctx.openApp("ParkingControl")
-                else
-                    ctx.toast(K("phone.car_gone"), "bad")
-                end
-            end)
             table.insert(rows, row)
         end
     end

@@ -22,7 +22,7 @@ function Section.build(page, ctx)
     local C = Config.Company
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
-    Ui.padding(scroll, 18, 20)
+    Ui.padding(scroll, 22, 26)
     Ui.header(scroll, K("section.Settings"), K("company.subtitle"), 1)
 
     -- Name + logo
@@ -46,7 +46,7 @@ function Section.build(page, ctx)
         TextColor3 = T.Text,
         Parent = nameRow,
     })
-    Ui.corner(nameBox, 8)
+    Ui.corner(nameBox, 10)
     Ui.stroke(nameBox)
     Ui.button(nameRow, K("company.save_name"), function()
         ctx.action("rename", { name = nameBox.Text })

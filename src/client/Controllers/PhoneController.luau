@@ -9,8 +9,9 @@
         { Id, Name, Icon, Color, Title, Badge = { Text, Tone }?, build(page, ctx) -> { onShow(args)? } }
     and is listed in DOCK or GRID below. Names, titles and messages are Locale tokens.
 
-    Open/close: Config.Phone.ToggleKey (P) or the phone button on the right edge.
-    The server opens it too (PhoneOpenCase) when the warden presses "Inspect" at a car.
+    Open/close: Config.Phone.ToggleKey (P) or the HUD's Phone button (UiBus "TogglePhone").
+    Nothing else opens it: messages are HUD toasts and inspecting a car has its own panel.
+    UiBus state "PhoneOpen" tells the other controllers.
     Wallpaper, size, sounds and animations follow the player's settings (Settings app).
 ]]
 
@@ -38,18 +39,23 @@ local ClientState = require(Util:WaitForChild("ClientState"))
 local Settings = require(Util:WaitForChild("Settings"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local Waypoint = require(Util:WaitForChild("Waypoint"))
+local UiBus = require(Util:WaitForChild("UiBus"))
 
 -- Dock (always at the bottom of the home screen) and the app grid above it.
-local DOCK = { "ParkingControl", "Camera", "Map", "Ticket" }
-local GRID = { "PlateLookup", "Payments", "Permits", "History", "Printer", "Shift", "Settings" }
+-- Only four big apps: car inspection has its own panel now (InspectController), so the old
+-- inspection apps (ParkingControl, Camera, Ticket, Payments, Permits, Printer, PlateLookup)
+-- are no longer listed. Their modules stay in Phone/Apps.
+local DOCK = {}
+local GRID = { "Map", "History", "Shift", "Settings" }
 
-local PHONE_SIZE = Vector2.new(300, 620)
-local BEZEL = 10
-local STATUS_HEIGHT = 34
-local HEADER_HEIGHT = 40
-local HOME_BAR_HEIGHT = 26
-local OPEN_POSITION = UDim2.new(1, -84, 0.5, 0)
-local CLOSED_POSITION = UDim2.new(1, 420, 0.5, 0)
+local PHONE_SIZE = Vector2.new(320, 664)
+local BEZEL = 9
+local STATUS_HEIGHT = 38
+local HEADER_HEIGHT = 50
+local HOME_BAR_HEIGHT = 24
+local MAX_SCALE = 1.3 -- the phone may grow to this on big screens (text stays readable)
+local OPEN_POSITION = UDim2.new(1, -124, 0.5, 0) -- left of the HUD's SideBar
+local CLOSED_POSITION = UDim2.new(1, 460, 0.5, 0)
 local PHONE_SIZES = { 0.85, 1, 1.15 } -- PhoneSize setting
 
 -- Wallpapers (Wallpaper setting), named by the text wallpaper.<Id>. Dark = dark text on a light wallpaper.
@@ -80,32 +86,6 @@ function PhoneController.start()
         Parent = player:WaitForChild("PlayerGui"),
     })
 
-    -- Toggle button on the right edge ---------------------------------------------------
-    local toggleButton = Ui.new("TextButton", {
-        Name = "PhoneButton",
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -12, 0.5, 0),
-        Size = UDim2.fromOffset(58, 58),
-        BackgroundColor3 = Color3.fromRGB(24, 24, 28),
-        AutoButtonColor = true,
-        Font = Enum.Font.GothamBold,
-        Text = "\u{1F4F1}",
-        TextSize = 26,
-        TextColor3 = Color3.new(1, 1, 1),
-        Parent = gui,
-    })
-    Ui.corner(toggleButton, 16)
-    Ui.stroke(toggleButton, Color3.fromRGB(80, 80, 88), 1.5)
-    Ui.text(toggleButton, Config.Phone.ToggleKey.Name, 10, {
-        Position = UDim2.new(0, 0, 1, -15),
-        Size = UDim2.new(1, -7, 0, 12),
-        Font = Enum.Font.GothamBold,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        TextColor3 = T.SubText,
-        Visible = UserInputService.KeyboardEnabled,
-    })
-    Anim.press(toggleButton, false)
-
     -- Phone body -------------------------------------------------------------------------
     local holder = Ui.new("Frame", {
         Name = "Phone",
@@ -118,26 +98,42 @@ function PhoneController.start()
     })
     local uiScale = Ui.new("UIScale", { Name = "PhoneScale", Parent = holder })
 
+    -- Soft drop shadow: two dark layers behind the body.
+    for index, spec in { { 10, 0.82 }, { 4, 0.7 } } do
+        local shadow = Ui.new("Frame", {
+            Name = "Shadow" .. index,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, spec[1]),
+            Size = UDim2.new(1, spec[1], 1, spec[1]),
+            BackgroundColor3 = Color3.new(0, 0, 0),
+            BackgroundTransparency = spec[2],
+            BorderSizePixel = 0,
+            ZIndex = 0,
+            Parent = holder,
+        })
+        Ui.corner(shadow, 52)
+    end
+
     local body = Ui.new("Frame", {
         Name = "Body",
         Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = Color3.fromRGB(26, 26, 30),
+        BackgroundColor3 = Color3.fromRGB(30, 32, 40),
         BorderSizePixel = 0,
         Parent = holder,
     })
-    Ui.corner(body, 46)
-    Ui.stroke(body, Color3.fromRGB(92, 92, 100), 2)
+    Ui.corner(body, 48)
+    Ui.stroke(body, Color3.fromRGB(96, 102, 118), 2)
     Ui.new("UIGradient", {
         Rotation = 35,
-        Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 150, 160)),
+        Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(130, 134, 148)),
         Parent = body,
     })
     -- Side buttons (volume / power) for a bit of realism.
-    for _, spec in { { -3, 120, 46 }, { -3, 176, 46 }, { PHONE_SIZE.X - 1, 150, 70 } } do
+    for _, spec in { { -3, 124, 46 }, { -3, 180, 46 }, { PHONE_SIZE.X - 1, 156, 72 } } do
         local key = Ui.new("Frame", {
             Position = UDim2.fromOffset(spec[1], spec[2]),
             Size = UDim2.fromOffset(4, spec[3]),
-            BackgroundColor3 = Color3.fromRGB(60, 60, 66),
+            BackgroundColor3 = Color3.fromRGB(64, 68, 80),
             BorderSizePixel = 0,
             ZIndex = 0,
             Parent = holder,
@@ -154,13 +150,13 @@ function PhoneController.start()
         BorderSizePixel = 0,
         Parent = body,
     })
-    Ui.corner(screen, 36)
+    Ui.corner(screen, 40)
 
     local notch = Ui.new("Frame", {
         Name = "Notch",
         AnchorPoint = Vector2.new(0.5, 0),
-        Position = UDim2.new(0.5, 0, 0, BEZEL + 7),
-        Size = UDim2.fromOffset(92, 24),
+        Position = UDim2.new(0.5, 0, 0, BEZEL + 8),
+        Size = UDim2.fromOffset(88, 24),
         BackgroundColor3 = Color3.new(0, 0, 0),
         BorderSizePixel = 0,
         ZIndex = 5,
@@ -169,7 +165,7 @@ function PhoneController.start()
     Ui.corner(notch, 12)
     local lens = Ui.new("Frame", {
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -10, 0.5, 0),
+        Position = UDim2.new(1, -9, 0.5, 0),
         Size = UDim2.fromOffset(9, 9),
         BackgroundColor3 = Color3.fromRGB(28, 34, 52),
         BorderSizePixel = 0,
@@ -189,27 +185,34 @@ function PhoneController.start()
     local homeScale = Ui.new("UIScale", { Parent = home })
     local wallpaperGradient = Ui.new("UIGradient", { Rotation = 90, Parent = home })
 
-    local clockLabel = Ui.text(home, "00:00", 56, {
-        Position = UDim2.fromOffset(22, 44),
-        Size = UDim2.new(1, -44, 0, 62),
-        Font = Enum.Font.GothamBold,
-    })
+    -- Lock-screen style: weekday, big clock, what this device is.
     local dateLabel = Ui.text(home, "", 15, {
-        Position = UDim2.fromOffset(24, 104),
-        Size = UDim2.new(1, -48, 0, 20),
+        Position = UDim2.fromOffset(20, 52),
+        Size = UDim2.new(1, -40, 0, 20),
         Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
     })
-    local subtitleLabel = Ui.text(home, K("phone.subtitle"), 10, {
-        Position = UDim2.fromOffset(24, 125),
-        Size = UDim2.new(1, -48, 0, 14),
+    local clockLabel = Ui.text(home, "00:00", 64, {
+        Position = UDim2.fromOffset(20, 70),
+        Size = UDim2.new(1, -40, 0, 66),
         Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
     })
+    local subtitleLabel = Ui.fit(Ui.text(home, K("phone.subtitle"), 11, {
+        Position = UDim2.fromOffset(20, 138),
+        Size = UDim2.new(1, -40, 0, 14),
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+    }))
 
-    -- Shift widget (frosted card).
+    -- Shift widget (frosted card): tickets, earnings and progress to the daily goal.
     local widget = Ui.new("TextButton", {
         Name = "Widget",
-        Position = UDim2.fromOffset(16, 150),
-        Size = UDim2.new(1, -32, 0, 66),
+        Position = UDim2.fromOffset(14, 166),
+        Size = UDim2.new(1, -28, 0, 92),
         BackgroundColor3 = Color3.new(1, 1, 1),
         BackgroundTransparency = 0.55,
         BorderSizePixel = 0,
@@ -217,36 +220,60 @@ function PhoneController.start()
         Text = "",
         Parent = home,
     })
-    Ui.corner(widget, 18)
-    local widgetTitle = Ui.text(widget, Locale.format("\u{23F1}\u{FE0F}  {text}", { text = K("phone.widget.title") }), 10, {
-        Position = UDim2.fromOffset(14, 9),
-        Size = UDim2.new(1, -28, 0, 14),
-        Font = Enum.Font.GothamBold,
+    Ui.corner(widget, 22)
+    local widgetStroke = Ui.stroke(widget, Color3.new(1, 1, 1), 1)
+    widgetStroke.Transparency = 0.82
+    local widgetDot = Ui.new("Frame", {
+        Position = UDim2.fromOffset(16, 16),
+        Size = UDim2.fromOffset(8, 8),
+        BackgroundColor3 = T.Green,
+        BorderSizePixel = 0,
+        Parent = widget,
     })
-    local widgetMain = Ui.text(widget, "", 15, {
-        Position = UDim2.fromOffset(14, 25),
-        Size = UDim2.new(1, -28, 0, 20),
+    Ui.corner(widgetDot, 4)
+    local widgetTitle = Ui.fit(Ui.text(widget, K("phone.widget.title"), 11, {
+        Position = UDim2.fromOffset(30, 12),
+        Size = UDim2.new(1, -62, 0, 16),
         Font = Enum.Font.GothamBold,
         TextWrapped = false,
+    }))
+    local widgetArrow = Ui.text(widget, "\u{203A}", 20, {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -14, 0, 8),
+        Size = UDim2.fromOffset(14, 22),
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Right,
     })
-    local widgetSub = Ui.text(widget, "", 11, {
-        Position = UDim2.fromOffset(14, 45),
-        Size = UDim2.new(1, -28, 0, 14),
+    local widgetMain = Ui.fit(Ui.text(widget, "", 17, {
+        Position = UDim2.fromOffset(16, 31),
+        Size = UDim2.new(1, -32, 0, 22),
+        Font = Enum.Font.GothamBold,
+        TextWrapped = false,
+    }))
+    local widgetSub = Ui.text(widget, "", 12, {
+        Position = UDim2.fromOffset(16, 54),
+        Size = UDim2.new(1, -32, 0, 16),
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
+    })
+    local widgetBar, widgetFill = Ui.progress(widget, 0, T.Accent, {
+        Position = UDim2.new(0, 16, 1, -16),
+        Size = UDim2.new(1, -32, 0, 5),
+        BackgroundColor3 = Color3.new(0.5, 0.5, 0.5),
+        BackgroundTransparency = 0.6,
     })
 
     local appGrid = Ui.new("Frame", {
         Name = "AppGrid",
         AnchorPoint = Vector2.new(0.5, 0),
-        Position = UDim2.new(0.5, 0, 0, 232),
-        Size = UDim2.fromOffset(256, 180),
+        Position = UDim2.new(0.5, 0, 0, 276),
+        Size = UDim2.fromOffset(278, 262),
         BackgroundTransparency = 1,
         Parent = home,
     })
     Ui.new("UIGridLayout", {
-        CellSize = UDim2.fromOffset(58, 78),
-        CellPadding = UDim2.fromOffset(8, 8),
+        CellSize = UDim2.fromOffset(132, 124),
+        CellPadding = UDim2.fromOffset(14, 14),
         SortOrder = Enum.SortOrder.LayoutOrder,
         Parent = appGrid,
     })
@@ -254,19 +281,22 @@ function PhoneController.start()
     local dock = Ui.new("Frame", {
         Name = "Dock",
         AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -(HOME_BAR_HEIGHT + 8)),
-        Size = UDim2.new(1, -24, 0, 76),
+        Position = UDim2.new(0.5, 0, 1, -(HOME_BAR_HEIGHT + 6)),
+        Size = UDim2.new(1, -20, 0, 92),
         BackgroundColor3 = Color3.new(1, 1, 1),
         BackgroundTransparency = 0.6,
         BorderSizePixel = 0,
         Parent = home,
     })
-    Ui.corner(dock, 26)
+    Ui.corner(dock, 28)
+    dock.Visible = #DOCK > 0
+    local dockStroke = Ui.stroke(dock, Color3.new(1, 1, 1), 1)
+    dockStroke.Transparency = 0.82
     Ui.new("UIListLayout", {
         FillDirection = Enum.FillDirection.Horizontal,
         HorizontalAlignment = Enum.HorizontalAlignment.Center,
         VerticalAlignment = Enum.VerticalAlignment.Center,
-        Padding = UDim.new(0, 12),
+        Padding = UDim.new(0, 8),
         SortOrder = Enum.SortOrder.LayoutOrder,
         Parent = dock,
     })
@@ -281,6 +311,14 @@ function PhoneController.start()
         Parent = screen,
     })
     local openScale = Ui.new("UIScale", { Name = "OpenScale", Parent = appLayer })
+    -- Status bar + header share one slightly raised surface.
+    Ui.new("Frame", {
+        Name = "TopSurface",
+        Size = UDim2.new(1, 0, 0, STATUS_HEIGHT + HEADER_HEIGHT),
+        BackgroundColor3 = T.Surface,
+        BorderSizePixel = 0,
+        Parent = appLayer,
+    })
     local header = Ui.new("Frame", {
         Name = "Header",
         Position = UDim2.fromOffset(0, STATUS_HEIGHT),
@@ -292,26 +330,31 @@ function PhoneController.start()
         Position = UDim2.new(0, 0, 1, -1),
         Size = UDim2.new(1, 0, 0, 1),
         BackgroundColor3 = T.CardStroke,
+        BackgroundTransparency = 0.3,
         BorderSizePixel = 0,
         Parent = header,
     })
     local backButton = Ui.new("TextButton", {
-        Position = UDim2.fromOffset(6, 2),
-        Size = UDim2.fromOffset(34, 34),
-        BackgroundTransparency = 1,
+        Name = "Back",
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 10, 0.5, 0),
+        Size = UDim2.fromOffset(40, 40),
+        BackgroundColor3 = T.Tile,
+        AutoButtonColor = true,
         Font = Enum.Font.GothamBold,
         Text = "\u{2039}",
         TextSize = 30,
         TextColor3 = T.Text,
         Parent = header,
     })
-    local titleLabel = Ui.text(header, "", 14, {
-        Position = UDim2.fromOffset(40, 0),
-        Size = UDim2.new(1, -130, 1, 0),
+    Ui.corner(backButton, 20)
+    Ui.stroke(backButton)
+    local titleLabel = Ui.fit(Ui.text(header, "", 18, {
+        Position = UDim2.fromOffset(56, 0),
+        Size = UDim2.new(1, -156, 1, 0),
         Font = Enum.Font.GothamBold,
         TextWrapped = false,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-    })
+    }))
     local headerBadge = Ui.badge(header, "", "good", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -12, 0.5, 0),
@@ -327,16 +370,16 @@ function PhoneController.start()
         Parent = appLayer,
     })
 
-    -- Status bar (drawn: signal bars + battery) ------------------------------------------
-    local statusTime = Ui.text(screen, "00:00", 13, {
-        Position = UDim2.fromOffset(28, 7),
+    -- Status bar (drawn: game clock, signal bars + battery) ------------------------------
+    local statusTime = Ui.text(screen, "00:00", 14, {
+        Position = UDim2.fromOffset(28, 9),
         Size = UDim2.fromOffset(60, 20),
         Font = Enum.Font.GothamBold,
         ZIndex = 4,
     })
     local statusRight = Ui.new("Frame", {
         AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -14, 0, 9),
+        Position = UDim2.new(1, -22, 0, 11),
         Size = UDim2.fromOffset(72, 16),
         BackgroundTransparency = 1,
         ZIndex = 4,
@@ -400,8 +443,8 @@ function PhoneController.start()
     homeBar:SetAttribute("AnimPress", true) -- no squish for the home bar
     local homePill = Ui.new("Frame", {
         AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -7),
-        Size = UDim2.fromOffset(108, 5),
+        Position = UDim2.new(0.5, 0, 1, -8),
+        Size = UDim2.fromOffset(112, 5),
         BorderSizePixel = 0,
         ZIndex = 4,
         Parent = homeBar,
@@ -413,9 +456,9 @@ function PhoneController.start()
         Name = "Banner",
         AnchorPoint = Vector2.new(0.5, 0),
         Position = UDim2.new(0.5, 0, 0, -80),
-        Size = UDim2.new(1, -20, 0, 58),
-        BackgroundColor3 = Color3.fromRGB(32, 32, 36),
-        BackgroundTransparency = 0.05,
+        Size = UDim2.new(1, -20, 0, 64),
+        BackgroundColor3 = T.Card,
+        BackgroundTransparency = 0.03,
         BorderSizePixel = 0,
         AutoButtonColor = false,
         Text = "",
@@ -424,33 +467,34 @@ function PhoneController.start()
         Parent = screen,
     })
     banner:SetAttribute("AnimPress", true)
-    Ui.corner(banner, 18)
-    local bannerStroke = Ui.stroke(banner, Color3.fromRGB(70, 70, 78), 1)
+    Ui.corner(banner, 20)
+    local bannerStroke = Ui.stroke(banner, T.CardStroke, 1)
     local bannerIcon = Ui.new("Frame", {
-        Position = UDim2.fromOffset(11, 11),
-        Size = UDim2.fromOffset(36, 36),
+        Position = UDim2.fromOffset(12, 12),
+        Size = UDim2.fromOffset(40, 40),
         BorderSizePixel = 0,
         ZIndex = 11,
         Parent = banner,
     })
-    Ui.corner(bannerIcon, 10)
-    local bannerGlyph = Ui.text(bannerIcon, "", 18, {
+    Ui.corner(bannerIcon, 12)
+    local bannerGlyph = Ui.text(bannerIcon, "", 20, {
         Size = UDim2.fromScale(1, 1),
         Font = Enum.Font.GothamBlack,
         TextXAlignment = Enum.TextXAlignment.Center,
         ZIndex = 12,
     })
     local bannerTitle = Ui.text(banner, "", 11, {
-        Position = UDim2.fromOffset(56, 10),
-        Size = UDim2.new(1, -66, 0, 14),
+        Position = UDim2.fromOffset(62, 11),
+        Size = UDim2.new(1, -74, 0, 14),
         Font = Enum.Font.GothamBold,
         TextColor3 = T.SubText,
         TextWrapped = false,
+        TextTruncate = Enum.TextTruncate.AtEnd,
         ZIndex = 11,
     })
-    local bannerText = Ui.text(banner, "", 12, {
-        Position = UDim2.fromOffset(56, 25),
-        Size = UDim2.new(1, -66, 0, 28),
+    local bannerText = Ui.text(banner, "", 13, {
+        Position = UDim2.fromOffset(62, 26),
+        Size = UDim2.new(1, -74, 0, 32),
         Font = Enum.Font.GothamBold,
         TextYAlignment = Enum.TextYAlignment.Top,
         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -479,7 +523,7 @@ function PhoneController.start()
         for _, part in chromeParts do
             part.BackgroundColor3 = color
         end
-        homePill.BackgroundColor3 = if dark then DARK_TEXT else Color3.fromRGB(220, 220, 226)
+        homePill.BackgroundColor3 = if dark then DARK_TEXT else Color3.fromRGB(226, 228, 236)
     end
 
     local function applyWallpaper()
@@ -494,14 +538,18 @@ function PhoneController.start()
         dateLabel.TextColor3 = textColor
         subtitleLabel.TextColor3 = if paper.Dark then Color3.fromRGB(78, 90, 128) else Color3.fromRGB(210, 216, 236)
         widget.BackgroundColor3 = if paper.Dark then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)
-        widget.BackgroundTransparency = if paper.Dark then 0.45 else 0.6
+        widget.BackgroundTransparency = if paper.Dark then 0.4 else 0.55
         dock.BackgroundColor3 = widget.BackgroundColor3
-        dock.BackgroundTransparency = if paper.Dark then 0.55 else 0.65
-        for _, label in { widgetTitle, widgetMain, widgetSub } do
+        dock.BackgroundTransparency = if paper.Dark then 0.5 else 0.6
+        widgetStroke.Color = if paper.Dark then DARK_TEXT else Color3.new(1, 1, 1)
+        dockStroke.Color = widgetStroke.Color
+        for _, label in { widgetTitle, widgetMain, widgetSub, widgetArrow } do
             label.TextColor3 = textColor
         end
-        widgetTitle.TextTransparency = 0.3
-        widgetSub.TextTransparency = 0.25
+        widgetTitle.TextTransparency = 0.25
+        widgetSub.TextTransparency = 0.2
+        widgetArrow.TextTransparency = 0.5
+        widgetFill.BackgroundColor3 = if paper.Dark then T.AccentDeep else T.Accent
         for _, icon in icons do
             local name = icon:FindFirstChild("AppName")
             if name then
@@ -529,16 +577,16 @@ function PhoneController.start()
         bannerText.Text = Locale.resolve(message)
         bannerIcon.BackgroundColor3 = color or fg
         bannerGlyph.Text = glyph or TONE_ICONS[tone] or "i"
-        bannerGlyph.TextColor3 = if color then Color3.new(1, 1, 1) else Color3.fromRGB(16, 16, 20)
-        bannerStroke.Color = fg:Lerp(Color3.fromRGB(32, 32, 36), 0.6)
+        bannerGlyph.TextColor3 = if color then Color3.new(1, 1, 1) else T.OnAccent
+        bannerStroke.Color = fg:Lerp(T.Card, 0.55)
         if Settings.get("Banners") == false then
             -- Minimal mode: a short pill at the bottom instead of a banner.
-            banner.Size = UDim2.new(1, -60, 0, 34)
-            banner.Position = UDim2.new(0.5, 0, 1, -(HOME_BAR_HEIGHT + 44))
+            banner.Size = UDim2.new(1, -48, 0, 38)
+            banner.Position = UDim2.new(0.5, 0, 1, -(HOME_BAR_HEIGHT + 50))
             bannerIcon.Visible = false
             bannerTitle.Visible = false
-            bannerText.Position = UDim2.fromOffset(12, 0)
-            bannerText.Size = UDim2.new(1, -24, 1, 0)
+            bannerText.Position = UDim2.fromOffset(14, 0)
+            bannerText.Size = UDim2.new(1, -28, 1, 0)
             bannerText.TextYAlignment = Enum.TextYAlignment.Center
             banner.Visible = true
             task.delay(2.4, function()
@@ -548,20 +596,20 @@ function PhoneController.start()
             end)
             return
         end
-        banner.Size = UDim2.new(1, -20, 0, 58)
+        banner.Size = UDim2.new(1, -20, 0, 64)
         bannerIcon.Visible = true
         bannerTitle.Visible = true
-        bannerText.Position = UDim2.fromOffset(56, 25)
-        bannerText.Size = UDim2.new(1, -66, 0, 28)
+        bannerText.Position = UDim2.fromOffset(62, 26)
+        bannerText.Size = UDim2.new(1, -74, 0, 32)
         bannerText.TextYAlignment = Enum.TextYAlignment.Top
         banner.Visible = true
-        banner.Position = UDim2.new(0.5, 0, 0, -70)
-        Anim.tween(banner, 0.4, { Position = UDim2.new(0.5, 0, 0, 36) }, Enum.EasingStyle.Back)
+        banner.Position = UDim2.new(0.5, 0, 0, -76)
+        Anim.tween(banner, 0.4, { Position = UDim2.new(0.5, 0, 0, 40) }, Enum.EasingStyle.Back)
         task.delay(2.8, function()
             if bannerId ~= myId then
                 return
             end
-            local tween = Anim.tween(banner, 0.25, { Position = UDim2.new(0.5, 0, 0, -70) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+            local tween = Anim.tween(banner, 0.25, { Position = UDim2.new(0.5, 0, 0, -76) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
             local function hide()
                 if bannerId == myId then
                     banner.Visible = false
@@ -624,6 +672,7 @@ function PhoneController.start()
             return
         end
         isOpen = open
+        UiBus.set("PhoneOpen", open)
         Sfx.play("Swipe")
         if open then
             holder.Visible = true
@@ -769,38 +818,39 @@ function PhoneController.start()
             Name = id,
             LayoutOrder = order,
             BackgroundTransparency = 1,
-            Size = UDim2.fromOffset(52, if inDock then 52 else 78),
+            Size = if inDock then UDim2.fromOffset(62, 76) else UDim2.fromOffset(132, 124),
             Text = "",
             Parent = if inDock then dock else appGrid,
         })
         local square = Ui.new("Frame", {
+            Name = "Square",
             AnchorPoint = Vector2.new(0.5, 0),
             Position = UDim2.new(0.5, 0, 0, 2),
-            Size = UDim2.fromOffset(52, 52),
+            Size = if inDock then UDim2.fromOffset(54, 54) else UDim2.fromOffset(92, 92),
             BackgroundColor3 = app.Color,
             BorderSizePixel = 0,
             Parent = icon,
         })
-        Ui.corner(square, 15)
+        Ui.corner(square, if inDock then 16 else 26)
+        local edge = Ui.stroke(square, Color3.new(1, 1, 1), 1)
+        edge.Transparency = 0.8
         Ui.new("UIGradient", {
             Rotation = 90,
-            Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 196)),
+            Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(176, 178, 188)),
             Parent = square,
         })
-        Ui.text(square, app.Icon, 25, {
+        Ui.text(square, app.Icon, if inDock then 27 else 48, {
             Size = UDim2.fromScale(1, 1),
             TextXAlignment = Enum.TextXAlignment.Center,
         })
-        if not inDock then
-            Ui.fit(Ui.text(icon, app.Name, 11, {
-                Name = "AppName",
-                Position = UDim2.new(0, -6, 0, 57),
-                Size = UDim2.new(1, 12, 0, 15),
-                Font = Enum.Font.GothamMedium,
-                TextXAlignment = Enum.TextXAlignment.Center,
-                TextWrapped = false,
-            }))
-        end
+        Ui.fit(Ui.text(icon, app.Name, if inDock then 11 else 16, {
+            Name = "AppName",
+            Position = if inDock then UDim2.new(0, -4, 0, 60) else UDim2.new(0, 0, 0, 100),
+            Size = if inDock then UDim2.new(1, 8, 0, 15) else UDim2.new(1, 0, 0, 22),
+            Font = Enum.Font.GothamBold,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            TextWrapped = false,
+        }))
         Anim.press(icon, "Click")
         icon.Activated:Connect(function()
             openApp(id)
@@ -861,9 +911,17 @@ function PhoneController.start()
             setOpen(false)
         end
     end)
-    toggleButton.Activated:Connect(function()
+    UiBus.register("TogglePhone", function()
         setOpen(not isOpen)
     end)
+    -- A full-screen window opening puts the phone away.
+    for _, key in { "ComputerOpen", "TabletOpen", "InspectOpen", "MapOpen" } do
+        UiBus.observe(key, function(value)
+            if value == true then
+                setOpen(false)
+            end
+        end)
+    end
     widget.Activated:Connect(function()
         Sfx.play("Click")
         openApp("Shift")
@@ -874,31 +932,14 @@ function PhoneController.start()
         end
     end)
 
-    -- "Inspect" at a car: open the phone straight on that vehicle.
-    Remotes.get("PhoneOpenCase").OnClientEvent:Connect(function(plate)
-        if type(plate) ~= "string" then
-            return
-        end
-        -- Look the car up first so the dashboard's onShow refreshes the right vehicle.
-        local record = State.lookup(plate)
-        openApp("ParkingControl")
-        if record then
-            notify(K("phone.vehicle_selected", { plate = plate }), "info", K("app.ParkingControl.name"), "\u{1F17F}\u{FE0F}", Color3.fromRGB(34, 34, 40))
-        else
-            toast(K("phone.no_info"), "bad")
-        end
-    end)
-
-    -- The HUD plays the sound; the phone shows it as a notification too.
-    Remotes.get("LevelUp").OnClientEvent:Connect(function(level)
-        local unlocks = Progression.unlocksAt(level)
-        notify(L("level.n", { level = level }) .. ": " .. table.concat(unlocks, ", "), "good", K("level.up"), "\u{2B50}", Color3.fromRGB(240, 170, 40), true)
-    end)
+    -- PhoneOpenCase (old inspect flow) and LevelUp are deliberately not handled here: the
+    -- phone never opens or shows a banner by itself. Messages are toasts in the HUD.
 
     -- Shift widget on the home screen.
     local function updateWidget()
         local session = State.Session
         widgetMain.Text = L("phone.widget.main", { n = session.Tickets, amount = Format.money(session.Earned) })
+        Anim.tween(widgetFill, 0.3, { Size = UDim2.fromScale(math.clamp(session.Tickets / math.max(Config.Phone.DailyGoal, 1), 0, 1), 1) })
         local record = State.Record
         widgetSub.Text = if record
             then L("phone.widget.selected", { plate = record.Plate, place = record.Location })
@@ -914,9 +955,9 @@ function PhoneController.start()
             return
         end
         local viewport = camera.ViewportSize
-        local byHeight = (viewport.Y - 30) / PHONE_SIZE.Y
-        local byWidth = (viewport.X - 100) / PHONE_SIZE.X
-        local fit = math.clamp(math.min(byHeight, byWidth), 0.45, 1.15)
+        local byHeight = (viewport.Y - 36) / PHONE_SIZE.Y
+        local byWidth = (viewport.X - 140) / PHONE_SIZE.X
+        local fit = math.clamp(math.min(byHeight, byWidth), 0.45, MAX_SCALE)
         local preference = PHONE_SIZES[Settings.get("PhoneSize")] or 1
         uiScale.Scale = math.min(fit * preference, byHeight)
     end

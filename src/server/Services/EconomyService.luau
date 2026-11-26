@@ -79,6 +79,38 @@ function EconomyService.charge(player, amount: number): boolean
     return true
 end
 
+-- Timed money boost (daily reward, Starter Pack): x multiplier on ticket money while
+-- MoneySeconds of play time are left.
+function EconomyService.moneyMultiplier(player): number
+    -- game passes (VIP, 2x Money) multiply on top of any timed boost (MonetizationService)
+    local passes = player:GetAttribute("PassMoney")
+    local pass = if type(passes) == "number" and passes > 0 then passes else 1
+    local data = DataService.get(player)
+    local boost = data and data.Boosts
+    if boost and (boost.MoneySeconds or 0) > 0 then
+        return math.max(boost.MoneyMultiplier or 1, 1) * pass
+    end
+    return pass
+end
+
+-- Adds play time to the money boost; a stronger boost replaces a weaker one.
+function EconomyService.addBoost(player, multiplier: number, minutes: number)
+    local data = DataService.get(player)
+    if not data then
+        return
+    end
+    data.Boosts = data.Boosts or { MoneyMultiplier = 1, MoneySeconds = 0 }
+    local boost = data.Boosts
+    if (boost.MoneySeconds or 0) <= 0 or multiplier > (boost.MoneyMultiplier or 1) then
+        boost.MoneyMultiplier = multiplier
+        boost.MoneySeconds = minutes * 60
+    else
+        boost.MoneySeconds += minutes * 60
+    end
+    player:SetAttribute("MoneyBoost", boost.MoneyMultiplier)
+    player:SetAttribute("MoneyBoostSeconds", boost.MoneySeconds)
+end
+
 function EconomyService.recordTicket(player, reward: number)
     local data = DataService.get(player)
     if not data then
@@ -87,10 +119,37 @@ function EconomyService.recordTicket(player, reward: number)
     data.TotalTickets += 1
     setStat(player, "Tickets", data.TotalTickets)
     GameEvents.fire("TicketsChanged", player)
+    -- In a company party the money goes (partly) to the owner's company.
+    local ok, owner, toOwner, keep = pcall(function()
+        return require(script.Parent.PartyService).splitReward(player, reward)
+    end)
+    if ok and owner then
+        EconomyService.addMoney(owner, toOwner)
+        if keep > 0 then
+            EconomyService.addMoney(player, keep)
+        end
+        GameEvents.fire("PartyEarned", owner, player, toOwner)
+        return
+    end
     EconomyService.addMoney(player, reward)
 end
 
 function EconomyService.start()
+    -- the money boost counts down only while the player is in the game
+    task.spawn(function()
+        while true do
+            task.wait(1)
+            for _, player in game:GetService("Players"):GetPlayers() do
+                local data = DataService.get(player)
+                local boost = data and data.Boosts
+                if boost and (boost.MoneySeconds or 0) > 0 then
+                    boost.MoneySeconds = math.max(boost.MoneySeconds - 1, 0)
+                    player:SetAttribute("MoneyBoost", if boost.MoneySeconds > 0 then boost.MoneyMultiplier else nil)
+                    player:SetAttribute("MoneyBoostSeconds", if boost.MoneySeconds > 0 then boost.MoneySeconds else nil)
+                end
+            end
+        end
+    end)
     GameEvents.on("TicketIssued", function(event)
         EconomyService.recordTicket(event.Player, event.Reward)
     end)

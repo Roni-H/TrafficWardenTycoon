@@ -7,6 +7,7 @@
 local Config = require(script.Parent.Config)
 local HQCatalog = require(script.Parent.HQCatalog)
 local Locale = require(script.Parent.Locale)
+local Gear = require(script.Parent.Gear)
 
 local L = Locale.get
 local P = Config.Progression
@@ -20,6 +21,10 @@ Progression.MaxLevel = P.MaxLevel
 function Progression.xpForNext(level: number): number?
     if level >= P.MaxLevel then
         return nil
+    end
+    local early = P.EarlyXp and P.EarlyXp[level]
+    if early then
+        return early
     end
     return P.XpBase + P.XpPerLevel * level
 end
@@ -67,9 +72,40 @@ function Progression.unlocksAt(level: number): { string }
             table.insert(unlocks, L("unlock.area", { name = L("area." .. area.Id) }))
         end
     end
+    for _, violation in Config.Violations.Types do
+        if violation.UnlockLevel == level and level > 1 then
+            table.insert(unlocks, L("unlock.violation", { name = L("violation." .. violation.Id) }))
+        end
+    end
+    for _, list in { Gear.Cars, Gear.Uniforms } do
+        for _, item in list do
+            if item.Level == level and not item.Starter and not item.Vip then
+                table.insert(unlocks, L("unlock.new", { name = L("gear." .. item.Id) }))
+            end
+        end
+    end
+    for _, entry in {
+        { Config.Vip.UnlockLevel, "extra.Vip" },
+        { Config.Extras.Clamp.UnlockLevel, "extra.Clamp" },
+        { Config.Extras.Tow.UnlockLevel, "extra.Tow" },
+    } do
+        if entry[1] == level then
+            table.insert(unlocks, L("unlock.new", { name = L(entry[2]) }))
+        end
+    end
+    for _, eventType in Config.Events.Types do
+        if eventType.UnlockLevel == level then
+            table.insert(unlocks, L("unlock.new", { name = L("event." .. eventType.Id .. ".name") }))
+        end
+    end
     for _, step in P.Capacity.Employees do
         if step.Level == level then
             table.insert(unlocks, L("unlock.workstations", { n = step.Count }))
+        end
+    end
+    for _, step in P.Capacity.Field or {} do
+        if step.Level == level and level > 1 then
+            table.insert(unlocks, L("unlock.field", { n = step.Count }))
         end
     end
     for _, step in P.Capacity.Vehicles do

@@ -23,6 +23,10 @@ local REMOTE_NAMES = {
     "PhoneOpenCase", -- server -> client: (plate: string) warden pressed "Inspect" at a car
     "StateUpdate", -- server -> client: (patch: { [key]: value }), see StateService
     "CompanyOpen", -- server -> client: () player used the office computer
+    "InspectOpen", -- server -> client: (plate: string) player pressed Inspect at a car
+    "PartyInvite", -- server -> client: ({ UserId, Name, CompanyName, Role, Seconds }) someone invites you
+    "DailyRewardOpen", -- server -> client: (state) show the daily reward window
+    "StarterPackOpen", -- server -> client: () show the starter pack offer
 }
 
 -- Work phone (see ViolationService). Every call returns plain tables; a `reason` is always
@@ -41,6 +45,18 @@ local FUNCTION_NAMES = {
     -- Player settings (see SettingsService / Config.PlayerSettings).
     "SettingsGet", -- () -> settings table? (nil until the player's data has loaded)
     "SettingsSet", -- (key: string, value: any) -> boolean
+    -- Patrol car (see GearService).
+    "GearCall", -- (action: "callCar" | "dismissCar") -> { ok, reason? }
+    "TutorialSkip", -- () -> boolean, ends the new-player guide (see TutorialService)
+    "QuestSkip", -- (questId: string) -> { ok, reason? } (see GoalService)
+    "TaskAction", -- (action: "pin", taskId: string) -> { ok, reason? } (see TaskService)
+    "StoreBuy", -- (itemId: string) -> { ok, reason?, prompted? } Robux store (see MonetizationService)
+    "InspectCar", -- (plate: string) -> view? : the simple inspection panel (see ViolationService)
+    "QuickDecide", -- (plate: string, choice: violationId | "Legal") -> { ok, ... }
+    "PartyAction", -- (action, args) -> { ok, reason? } see PartyService
+    "DailyClaim", -- () -> { ok, reason?, day?, reward? } see DailyService
+    "LeaderboardGet", -- () -> { Richest, Top } see LeaderboardService
+    "StarterPackBuy", -- () -> { ok, reason? } see StarterPackService
 }
 
 local Remotes = {}

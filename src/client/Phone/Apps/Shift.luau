@@ -26,23 +26,23 @@ function App.build(page, ctx)
     local scroll = Ui.scroll(page)
 
     local shiftCard = Ui.card(scroll, { LayoutOrder = 1 })
-    Ui.text(shiftCard, ctx.Player.DisplayName, 16, { Font = Enum.Font.GothamBold })
+    Ui.text(shiftCard, ctx.Player.DisplayName, 18, { Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 24) })
     local startedValue = Ui.row(shiftCard, K("shiftapp.started"), "")
     local durationValue = Ui.row(shiftCard, K("shiftapp.duration"), "")
     Ui.row(shiftCard, K("shiftapp.zone"), K("zone.name"))
 
-    local grid = Ui.grid(scroll, 2, 64, 8, { LayoutOrder = 2 })
+    local grid = Ui.grid(scroll, 2, 72, 8, { LayoutOrder = 2 })
     local function stat(title)
-        local tile = Ui.new("Frame", { BackgroundColor3 = T.Tile, BorderSizePixel = 0, Parent = grid })
-        Ui.corner(tile, 12)
+        local tile = Ui.new("Frame", { BackgroundColor3 = T.Card, BorderSizePixel = 0, Parent = grid })
+        Ui.corner(tile, 16)
         Ui.stroke(tile)
-        local value = Ui.text(tile, "0", 22, {
-            Position = UDim2.fromOffset(12, 10),
+        local value = Ui.text(tile, "0", 24, {
+            Position = UDim2.fromOffset(14, 12),
             Size = UDim2.new(1, -24, 0, 26),
             Font = Enum.Font.GothamBold,
         })
-        Ui.text(tile, title, 11, {
-            Position = UDim2.fromOffset(12, 38),
+        Ui.text(tile, title, 12, {
+            Position = UDim2.fromOffset(14, 44),
             Size = UDim2.new(1, -24, 0, 14),
             TextColor3 = T.SubText,
         })
@@ -58,7 +58,7 @@ function App.build(page, ctx)
     local goalValue = Ui.row(goalCard, K("shiftapp.goal"), "")
     local bar = Ui.new("Frame", { BackgroundColor3 = T.Tile, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 8), Parent = goalCard })
     Ui.corner(bar, 4)
-    local fill = Ui.new("Frame", { BackgroundColor3 = T.Green, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = bar })
+    local fill = Ui.new("Frame", { BackgroundColor3 = T.Accent, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = bar })
     Ui.corner(fill, 4)
     local accuracyValue = Ui.row(goalCard, K("shiftapp.accuracy"), "-")
 
@@ -68,14 +68,14 @@ function App.build(page, ctx)
     Ui.corner(levelBar, 4)
     local levelFill = Ui.new("Frame", { BackgroundColor3 = T.Blue, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = levelBar })
     Ui.corner(levelFill, 4)
-    local unlockText = Ui.text(levelCard, "", 11, {
+    local unlockText = Ui.text(levelCard, "", 12, {
         TextColor3 = T.SubText,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
     })
 
     local totals = Ui.card(scroll, { LayoutOrder = 5 })
-    Ui.text(totals, K("shiftapp.all_shifts"), 10, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
+    Ui.text(totals, K("shiftapp.all_shifts"), 11, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
     local moneyValue = Ui.row(totals, K("shiftapp.money"), "-")
     local totalTicketsValue = Ui.row(totals, K("shiftapp.total_tickets"), "-")
 

@@ -13,7 +13,7 @@ function Section.build(page, ctx)
     local C = Config.Company
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
-    Ui.padding(scroll, 18, 20)
+    Ui.padding(scroll, 22, 26)
     Ui.header(scroll, K("section.Vehicles"), K("vehicles.subtitle"), 1)
 
     local typesById = {}
@@ -40,11 +40,11 @@ function Section.build(page, ctx)
     Ui.list(list, 4)
 
     Ui.sectionTitle(scroll, K("vehicles.buy_title"), 4)
-    local shop = Ui.grid(scroll, 3, 150, 12, { LayoutOrder = 5 })
+    local shop = Ui.grid(scroll, 3, 178, 12, { LayoutOrder = 5 })
     local buyButtons = {}
     for _, vehicleType in C.VehicleTypes do
         local card = Ui.new("Frame", { BackgroundColor3 = T.Card, BorderSizePixel = 0, Parent = shop })
-        Ui.corner(card, 12)
+        Ui.corner(card, 16)
         Ui.stroke(card)
         Ui.padding(card, 12)
         Ui.list(card, 4)

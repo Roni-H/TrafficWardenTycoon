@@ -13,11 +13,26 @@
 
     The viewport may sit under UIScales (e.g. the phone): sizes are measured in its own
     unscaled pixels.
+
+    Areas the player's company has not opened yet (ClientState Company.UnlockedAreas) are
+    covered in grey; big views also name them with the level they open at.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MapData = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapData"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MapData = require(Shared:WaitForChild("MapData"))
+local CityAreas = require(Shared:WaitForChild("CityAreas"))
+local Config = require(Shared:WaitForChild("Config"))
+local Locale = require(Shared:WaitForChild("Locale"))
+local ClientState = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("ClientState"))
+
+local LOCK_COLOR = Color3.fromRGB(70, 72, 80)
+local LOCK_LABEL_FROM = 420 -- views at least this wide (unscaled px) name the locked areas
+local AREA_LEVEL = {}
+for _, area in Config.Company.Areas do
+    AREA_LEVEL[area.Id] = area.UnlockLevel
+end
 
 local TILE = MapData.TileCells
 local VOID_CLASS = #MapData.Palette
@@ -87,7 +102,93 @@ function MapRenderer.new(viewport, options)
     self.Center = Vector2.zero
     self.PixelsPerStud = 1
     viewport.BackgroundColor3 = MapData.Palette[VOID_CLASS]
+    self.LockFrames = {}
     return self
+end
+
+-- Grey cover over every area that is still locked.
+function MapRenderer:_drawLocks()
+    local company = ClientState.get("Company")
+    local unlocked = type(company) == "table" and company.UnlockedAreas
+    if not self.LockLayer then
+        local layer = Instance.new("Frame")
+        layer.Name = "LockedAreas"
+        layer.BackgroundTransparency = 1
+        layer.Size = UDim2.fromScale(1, 1)
+        layer.ZIndex = 3
+        layer.Parent = self.Viewport
+        self.LockLayer = layer
+    end
+    local viewSize = self:viewSize()
+    -- nothing moved and nothing opened: the covers are already right
+    if self.LockUnlocked == unlocked and self.LockCenter == self.Center and self.LockZoom == self.PixelsPerStud
+        and self.LockSize == viewSize and self.LockLanguage == Locale.language() then
+        return
+    end
+    self.LockUnlocked, self.LockCenter, self.LockZoom, self.LockSize, self.LockLanguage = unlocked, self.Center, self.PixelsPerStud, viewSize, Locale.language()
+    local labels = viewSize.X >= LOCK_LABEL_FROM
+    local seen = {}
+    local minX, maxX = MapData.Origin.X, MapData.Origin.X + MapData.Size.X
+    local minZ, maxZ = MapData.Origin.Y, MapData.Origin.Y + MapData.Size.Y
+    for _, id in CityAreas.Order do
+        if type(unlocked) ~= "table" or unlocked[id] then
+            continue
+        end
+        for index, rect in CityAreas.Rects[id] do
+            local x1, x2 = math.clamp(rect.X1, minX, maxX), math.clamp(rect.X2, minX, maxX)
+            local z1, z2 = math.clamp(rect.Z1, minZ, maxZ), math.clamp(rect.Z2, minZ, maxZ)
+            if x2 - x1 <= 0 or z2 - z1 <= 0 then
+                continue
+            end
+            local key = id .. index
+            seen[key] = true
+            local frame = self.LockFrames[key]
+            if not frame then
+                frame = Instance.new("Frame")
+                frame.Name = "Locked_" .. key
+                frame.BackgroundColor3 = LOCK_COLOR
+                frame.BackgroundTransparency = 0.25
+                frame.BorderSizePixel = 0
+                frame.ZIndex = 3
+                local stroke = Instance.new("UIStroke")
+                stroke.Color = Color3.fromRGB(150, 154, 166)
+                stroke.Thickness = 1.5
+                stroke.Transparency = 0.3
+                stroke.Parent = frame
+                local label = Instance.new("TextLabel")
+                label.Name = "Label"
+                label.AnchorPoint = Vector2.new(0.5, 0.5)
+                label.Position = UDim2.fromScale(0.5, 0.5)
+                label.Size = UDim2.fromOffset(240, 26)
+                label.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
+                label.BackgroundTransparency = 0.15
+                label.Font = Enum.Font.GothamBlack
+                label.TextSize = 14
+                label.TextColor3 = Color3.fromRGB(225, 228, 235)
+                label.ZIndex = 3
+                local corner = Instance.new("UICorner")
+                corner.CornerRadius = UDim.new(0, 13)
+                corner.Parent = label
+                label.Parent = frame
+                frame.Parent = self.LockLayer
+                self.LockFrames[key] = frame
+            end
+            local p1, p2 = self:worldToView(x1, z1), self:worldToView(x2, z2)
+            frame.Position = UDim2.fromOffset(math.min(p1.X, p2.X), math.min(p1.Y, p2.Y))
+            frame.Size = UDim2.fromOffset(math.abs(p2.X - p1.X), math.abs(p2.Y - p1.Y))
+            frame.Visible = true
+            local label = frame.Label
+            label.Visible = labels and index == 1 and frame.Size.X.Offset > 140 and frame.Size.Y.Offset > 40
+            if label.Visible then
+                label.Text = Locale.get("citymap.locked", { name = Locale.get("area." .. id), level = AREA_LEVEL[id] or "?" })
+            end
+        end
+    end
+    for key, frame in self.LockFrames do
+        if not seen[key] then
+            frame.Visible = false
+        end
+    end
 end
 
 function MapRenderer:_level(index)
@@ -220,6 +321,7 @@ function MapRenderer:setView(centerX, centerZ, pixelsPerStud)
             end
         end
     end
+    self:_drawLocks()
 end
 
 function MapRenderer:worldToView(x, z)

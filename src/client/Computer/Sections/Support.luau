@@ -71,14 +71,14 @@ function Section.build(page, ctx)
         Ui.evidence(right, ticket.Evidence, 5)
 
         if open then
-            local buttons = Ui.grid(right, 2, 40, 10, { LayoutOrder = 6 })
+            local buttons = Ui.grid(right, 2, 44, 10, { LayoutOrder = 6 })
             Ui.button(buttons, "\u{2713} " .. L("support.approve"), function()
                 ctx.action("resolveComplaint", { id = complaint.Id, decision = "approve" })
             end, { BackgroundColor3 = T.GreenBg, TextColor3 = T.Green, TextSize = 13 })
             Ui.button(buttons, "\u{D7} " .. L("support.reject"), function()
                 ctx.action("resolveComplaint", { id = complaint.Id, decision = "reject" })
             end, { BackgroundColor3 = T.RedBg, TextColor3 = T.Red, TextSize = 13 })
-            Ui.text(right, L("support.note"), 11, {
+            Ui.text(right, L("support.note"), 12, {
                 TextColor3 = T.SubText,
                 LayoutOrder = 7,
             })
@@ -111,22 +111,22 @@ function Section.build(page, ctx)
                     BorderSizePixel = 0,
                     AutoButtonColor = true,
                     Text = "",
-                    Size = UDim2.new(1, 0, 0, 58),
+                    Size = UDim2.new(1, 0, 0, 62),
                     LayoutOrder = order,
                     Parent = list,
                 })
-                Ui.corner(button, 10)
+                Ui.corner(button, 14)
                 Ui.stroke(button, if open then T.Amber:Lerp(T.Card, 0.5) else T.CardStroke)
                 Ui.text(button, complaint.Ticket.Plate .. "  \u{b7}  " .. complaint.Customer, 13, {
-                    Position = UDim2.fromOffset(12, 8),
-                    Size = UDim2.new(1, -100, 0, 18),
+                    Position = UDim2.fromOffset(14, 10),
+                    Size = UDim2.new(1, -110, 0, 18),
                     Font = Enum.Font.GothamBold,
                     TextWrapped = false,
                     TextTruncate = Enum.TextTruncate.AtEnd,
                 })
-                Ui.text(button, Locale.resolve(complaint.Message), 11, {
-                    Position = UDim2.fromOffset(12, 30),
-                    Size = UDim2.new(1, -24, 0, 16),
+                Ui.text(button, Locale.resolve(complaint.Message), 12, {
+                    Position = UDim2.fromOffset(14, 34),
+                    Size = UDim2.new(1, -28, 0, 16),
                     TextColor3 = T.SubText,
                     TextWrapped = false,
                     TextTruncate = Enum.TextTruncate.AtEnd,

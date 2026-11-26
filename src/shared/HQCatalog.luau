@@ -41,6 +41,16 @@ HQCatalog.Stages = {
 -- The desk with the company computer (Workspace.CompanyOffice) keeps its place.
 HQCatalog.ComputerZone = { X = -4, Z = 9, W = 8, D = 7 }
 
+-- Garage bays are not built inside: they stand in these 8 fixed slots on the parking lot
+-- left of the office (seen from the street, Map.Landmarks.HQBlock.ParkingLot). Grid cells
+-- like the items; rotation 1 = the open end faces the office.
+HQCatalog.GarageSlots = {}
+for index = 0, 7 do
+    table.insert(HQCatalog.GarageSlots, { X = 28, Z = 2 + index * 6, R = 1 })
+end
+-- The parking lot surface is a little above the office floor.
+HQCatalog.GarageLift = 0.17
+
 -- Floor plans: which partition lines are built (see HQLayout.isPartition).
 HQCatalog.Layouts = {
     { Id = "Open", UnlockLevel = 1 },
@@ -75,10 +85,28 @@ HQCatalog.Styles = {
         { Id = "Blue", Color = RGB(44, 78, 136), Material = M.SmoothPlastic, UnlockLevel = 9 },
         { Id = "GreenRoof", Color = RGB(92, 148, 72), Material = M.Grass, UnlockLevel = 25 },
     },
+    -- How the outside walls look (HQRenderer). Front / Side: "Glass" (floor-to-ceiling) or
+    -- "Windows" (a band of windows). Mullion = width of the posts between panes (MullionColor
+    -- or the wall colour), Spacing = studs between posts, Band = glass height on upper
+    -- storeys, Trim = a neon strip at every floor, Fins = deep vertical fins on upper storeys.
+    -- Old saves stored 1 Basic / 2 Windows / 3 Glass: HQService moves them to this list.
     Facade = {
-        { Id = "Basic", UnlockLevel = 1 },
-        { Id = "Windows", UnlockLevel = 10 },
-        { Id = "Glass", UnlockLevel = 38 },
+        { Id = "Glass", UnlockLevel = 1, Front = "Glass", Side = "Glass", GlassColor = RGB(120, 168, 205), GlassTransparency = 0.35,
+            Mullion = 0.7, Spacing = 6, Band = { 1.4, 11.6 } },
+        { Id = "Windows", UnlockLevel = 1, Front = "Windows", Side = "Windows", GlassColor = RGB(150, 196, 224), GlassTransparency = 0.45,
+            Mullion = 0.9, Spacing = 7.5, Band = { 2.4, 10.2 } },
+        { Id = "Midnight", UnlockLevel = 5, Front = "Glass", Side = "Glass", GlassColor = RGB(34, 40, 58), GlassTransparency = 0.15,
+            Mullion = 0.5, MullionColor = RGB(20, 22, 28), Spacing = 5, Band = { 1, 11.8 }, Trim = RGB(255, 196, 61) },
+        { Id = "Neon", UnlockLevel = 12, Front = "Glass", Side = "Glass", GlassColor = RGB(70, 110, 160), GlassTransparency = 0.25,
+            Mullion = 0.5, MullionColor = RGB(30, 34, 44), Spacing = 6, Band = { 1.2, 11.6 }, Trim = RGB(60, 230, 255) },
+        { Id = "Emerald", UnlockLevel = 18, Front = "Glass", Side = "Windows", GlassColor = RGB(70, 160, 130), GlassTransparency = 0.3,
+            Mullion = 0.6, MullionColor = RGB(236, 238, 242), Spacing = 4.5, Band = { 1.4, 11.4 }, Fins = true },
+        { Id = "Copper", UnlockLevel = 26, Front = "Glass", Side = "Glass", GlassColor = RGB(150, 110, 70), GlassTransparency = 0.25,
+            Mullion = 0.8, MullionColor = RGB(184, 115, 51), Spacing = 4, Band = { 1.2, 11.6 }, Fins = true },
+        { Id = "Skyline", UnlockLevel = 34, Front = "Glass", Side = "Glass", GlassColor = RGB(196, 214, 230), GlassTransparency = 0.1,
+            Mullion = 0.3, MullionColor = RGB(210, 214, 220), Spacing = 8, Band = { 0.8, 12 }, Trim = RGB(255, 255, 255) },
+        { Id = "Royal", UnlockLevel = 45, Front = "Glass", Side = "Glass", GlassColor = RGB(28, 30, 44), GlassTransparency = 0.12,
+            Mullion = 0.7, MullionColor = RGB(212, 175, 55), Spacing = 5, Band = { 1, 11.8 }, Trim = RGB(255, 210, 90), Fins = true },
     },
 }
 
@@ -97,7 +125,7 @@ HQCatalog.ItemOrder = {
 }
 HQCatalog.Items = {
     Workstation = {
-        Icon = "\u{1F5A5}\u{FE0F}", Category = "Work", W = 4, D = 3, UnlockLevel = 6, MaxFrom = "Employees",
+        Icon = "\u{1F5A5}\u{FE0F}", Category = "Work", W = 4, D = 3, UnlockLevel = 1, MaxFrom = "Employees",
         Cost = 150, CostGrowth = 1.6, Effects = { EmployeeSlots = { Add = 1 } },
         Parts = {
             { V(7, 0.3, 3), V(0, 2.9, 0.6), WOOD, M.WoodPlanks },
@@ -109,7 +137,7 @@ HQCatalog.Items = {
         },
     },
     GarageBay = {
-        Icon = "\u{1F697}", Category = "Work", W = 5, D = 10, UnlockLevel = 19, MaxFrom = "Vehicles",
+        Icon = "\u{1F697}", Category = "Work", W = 5, D = 10, UnlockLevel = 19, MaxFrom = "Vehicles", Outdoor = true,
         Cost = 800, CostGrowth = 1.35, Effects = { VehicleSlots = { Add = 1 } },
         Parts = {
             { V(9.6, 0.06, 19.6), V(0, 0.03, 0), RGB(62, 66, 74), M.Asphalt },
@@ -181,7 +209,7 @@ HQCatalog.Items = {
         Parts = { { V(3.4, 4, 3.2), V(0, 2, 0), DARK, M.Metal }, { V(2.6, 3.2, 0.2), V(0, 2, -1.7), METAL, M.Metal }, { V(0.8, 0.8, 0.3), V(0, 2, -1.9), YELLOW } },
     },
     Plant = {
-        Icon = "\u{1FAB4}", Category = "Decor", W = 1, D = 1, UnlockLevel = 1, Max = 20, Cost = 25, CostGrowth = 1,
+        Icon = "\u{1F33F}", Category = "Decor", W = 1, D = 1, UnlockLevel = 1, Max = 20, Cost = 25, CostGrowth = 1,
         Parts = { { V(1.2, 1.4, 1.2), V(0, 0.7, 0), WHITE }, { V(1.7, 2.2, 1.7), V(0, 2.5, 0), GREEN, M.Grass } },
     },
     Lamp = {

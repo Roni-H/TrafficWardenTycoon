@@ -13,9 +13,9 @@ function Section.build(page, ctx)
     local C = Config.Company
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
-    Ui.padding(scroll, 18, 20)
+    Ui.padding(scroll, 22, 26)
     Ui.header(scroll, K("section.Areas"), K("areas.subtitle"), 1)
-    local grid = Ui.grid(scroll, 2, 196, 12, { LayoutOrder = 2 })
+    local grid = Ui.grid(scroll, 2, 228, 12, { LayoutOrder = 2 })
 
     return {
         render = function(s)
@@ -35,7 +35,7 @@ function Section.build(page, ctx)
                     BorderSizePixel = 0,
                     Parent = grid,
                 })
-                Ui.corner(card, 12)
+                Ui.corner(card, 16)
                 Ui.stroke(card, if unlocked then T.CardStroke else Color3.fromRGB(40, 40, 44))
                 Ui.padding(card, 12)
                 Ui.list(card, 4)

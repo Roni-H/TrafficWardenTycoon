@@ -32,19 +32,20 @@ function App.build(page, ctx)
     empty.LayoutOrder = 1
 
     local card = Ui.card(scroll, { LayoutOrder = 2 })
-    local plateLabel = Ui.text(card, "", 22, { Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 28) })
+    local plateHolder = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), Parent = card })
+    local plateLabel = Ui.plate(plateHolder, 40)
     local badgeRow = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Parent = card })
     local statusBadge = Ui.badge(badgeRow, "", "good", { TextSize = 13, Size = UDim2.fromOffset(0, 24) })
     local detail = Ui.text(card, "", 13, { Font = Enum.Font.GothamBold })
-    Ui.new("Frame", { BackgroundColor3 = T.CardStroke, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), Parent = card })
+    Ui.divider(card)
     local locationValue = Ui.row(card, K("label.location"), "")
     Ui.row(card, K("payments.zone"), Locale.format("1 \u{b7} {zone}", { zone = K("zone.name") }))
     Ui.row(card, K("payments.rate"), "3.60 \u{20AC} / h")
     local methodValue = Ui.row(card, K("payments.method"), "")
 
     local tips = Ui.card(scroll, { LayoutOrder = 3 })
-    Ui.text(tips, K("phone.remember"), 10, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
-    Ui.text(tips, K("payments.tips", { unpaid = K("violation.Unpaid"), expired = K("violation.ExpiredMeter") }), 11, {
+    Ui.text(tips, K("phone.remember"), 11, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
+    Ui.text(tips, K("payments.tips", { unpaid = K("violation.Unpaid"), expired = K("violation.ExpiredMeter") }), 13, {
         TextColor3 = T.SubText,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
@@ -54,7 +55,7 @@ function App.build(page, ctx)
         if State.refresh() then
             ctx.toast(K("payments.refreshed"), "info")
         end
-    end, { LayoutOrder = 4 })
+    end, { LayoutOrder = 4, Variant = "info" })
 
     local function refresh()
         local record = State.Record
@@ -63,7 +64,7 @@ function App.build(page, ctx)
         if not record then
             return
         end
-        plateLabel.Text = record.Plate
+        Ui.setPlate(plateLabel, record.Plate)
         local badge = STATUS_BADGE[record.PaymentStatus] or STATUS_BADGE.None
         statusBadge.Text = L(badge[1])
         Ui.setTone(statusBadge, badge[2])

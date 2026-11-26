@@ -931,4 +931,182 @@ function G.randomCar(parent, x, z, rot, gy)
 	return G.makeCar(parent, CFrame.new(x, gy or G.Y0, z)*CFrame.Angles(0, rot or 0, 0))
 end
 
+-- ================= v4: nicer trees =================
+G.TREE_GREENS = {C(88,150,70),C(102,164,78),C(74,136,64),C(118,172,84),C(66,122,60),C(96,156,90)}
+G.TREE_AUTUMN = {C(226,130,50),C(214,92,48),C(236,184,64),C(190,70,50)}
+local function ball(parent, pos, d, col) return G.part(parent, Vector3.new(d,d,d), CFrame.new(pos), col, SP, {nc=true, shape=Enum.PartType.Ball}) end
+function G.tree(parent, x, z, s, gy)
+	s = s or 1
+	local y = gy or G.Y0
+	local m = Instance.new("Model") m.Name = "Tree"
+	local r = rng:NextNumber()
+	local kind = r < 0.42 and "oak" or (r < 0.6 and "pine" or (r < 0.74 and "birch" or (r < 0.88 and "street" or "autumn")))
+	m:SetAttribute("Kind", kind)
+	if kind == "pine" then
+		local h = 4*s
+		G.cyl(m, Vector3.new(x, y + h/2, z), h, 1.1*s, C(96,70,50), SP)
+		local g = G.pick({C(46,96,62),C(54,108,70),C(40,88,58)})
+		for k=0,4 do
+			local d = (9 - k*1.7)*s
+			G.cyl(m, Vector3.new(x, y + h + k*2.6*s, z), 2.4*s, d, g:Lerp(C(120,170,110), k*0.05), SP, {nc=true})
+		end
+		G.cyl(m, Vector3.new(x, y + h + 13.4*s, z), 1.6*s, 1.4*s, g, SP, {nc=true})
+	elseif kind == "birch" then
+		local h = 9*s
+		G.cyl(m, Vector3.new(x, y + h/2, z), h, 0.9*s, C(236,234,226), SP)
+		for k=1,3 do G.part(m, Vector3.new(0.95*s, 0.3*s, 0.4*s), CFrame.new(x, y + k*2.4*s, z+0.3*s), C(40,40,40), SP, {nc=true,ns=true}) end
+		local g = G.pick({C(150,190,90),C(170,200,100),C(136,180,84)})
+		ball(m, Vector3.new(x, y + h + 1*s, z), 6*s, g)
+		ball(m, Vector3.new(x + 1.6*s, y + h - 1*s, z + 1*s), 4.4*s, g:Lerp(C(255,255,160),0.12))
+		ball(m, Vector3.new(x - 1.5*s, y + h - 0.6*s, z - 1.2*s), 4.2*s, g:Lerp(C(0,60,0),0.1))
+	elseif kind == "street" then
+		local h = 6*s
+		G.cyl(m, Vector3.new(x, y + h/2, z), h, 0.8*s, C(110,80,56), SP)
+		local g = G.pick(G.TREE_GREENS)
+		ball(m, Vector3.new(x, y + h + 2.2*s, z), 6.4*s, g)
+		G.cyl(m, Vector3.new(x, y + 0.25, z), 0.5, 3.6*s, C(90,70,52), SP, {nc=true,ns=true})
+	else
+		local h = 5*s
+		G.cyl(m, Vector3.new(x, y + h/2, z), h, 1.3*s, C(104,74,52), SP)
+		G.part(m, Vector3.new(0.6*s, 3*s, 0.6*s), CFrame.new(x + 0.9*s, y + h - 0.6*s, z)*CFrame.Angles(0,0,math.rad(-35)), C(104,74,52), SP, {nc=true})
+		local pal = (kind == "autumn") and G.TREE_AUTUMN or G.TREE_GREENS
+		local base = G.pick(pal)
+		local n = G.ri(4,6)
+		for k=1,n do
+			local a = k/n*2*math.pi + G.r(-0.4,0.4)
+			local rr = (k==1) and 0 or G.r(1.6,2.8)*s
+			local d = ((k==1) and 7.6 or G.r(4.8,6.4))*s
+			ball(m, Vector3.new(x + math.cos(a)*rr, y + h + G.r(1.2,3.8)*s, z + math.sin(a)*rr), d, base:Lerp(G.pick(pal), 0.35):Lerp(C(255,255,200), G.r(0,0.1)))
+		end
+	end
+	m.Parent = parent
+	return m
+end
+-- free spot check: no building volume around the canopy
+function G.treeFits(x, z, s, gy, ignore)
+	local y = gy or G.Y0
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore or {}
+	for _,p in ipairs(workspace:GetPartBoundsInBox(CFrame.new(x, y + 9*s, z), Vector3.new(6.5*s, 12*s, 6.5*s), params)) do
+		if p.Name ~= "Road" and p.Name ~= "Sidewalk" and p.Name ~= "Grass" and p.Name ~= "Path" and p.Name ~= "Baseplate" and not p:IsA("Terrain") then
+			if p.Size.Y > 7 and math.min(p.Size.X, p.Size.Z) > 1.8 then return false end
+		end
+	end
+	return true
+end
+
+-- ================= v5: kiosks & food trucks =================
+G.KIOSKTYPES = {
+	{name="COFFEE", col=C(120,72,48), acc=C(240,220,190), goods={C(240,240,235),C(120,72,48)}},
+	{name="NEWS", col=C(40,90,160), acc=C(250,250,250), goods={C(240,240,235),C(230,60,60),C(250,200,60)}},
+	{name="ICE CREAM", col=C(240,150,190), acc=C(255,250,240), goods={C(255,200,220),C(250,240,200),C(150,220,200)}},
+	{name="HOT DOGS", col=C(220,60,45), acc=C(255,210,60), goods={C(200,120,70),C(250,200,60)}},
+	{name="FLOWERS", col=C(70,140,90), acc=C(250,245,235), goods={C(235,80,110),C(250,200,60),C(170,110,220),C(255,140,60)}},
+	{name="TICKETS", col=C(60,64,74), acc=C(250,200,40), goods={C(250,200,40)}},
+}
+-- cf: ground centre, front = -Z (LookVector)
+function G.kiosk(parent, cf, kt)
+	kt = kt or G.pick(G.KIOSKTYPES)
+	local m = Instance.new("Model") m.Name = "Kiosk"
+	local W, D, H = 5.6, 4.4, 7
+	G.part(m, Vector3.new(W, 0.4, D), cf*CFrame.new(0, 0.2, 0), C(90,92,98), SP)
+	G.part(m, Vector3.new(W, H, D-0.6), cf*CFrame.new(0, H/2+0.4, 0.3), kt.col, SP, {name="Body"})
+	G.part(m, Vector3.new(W-0.6, 2.6, 0.2), cf*CFrame.new(0, 4.6, -D/2+0.25), C(30,34,40), SP, {nc=true,ns=true})
+	G.part(m, Vector3.new(W+0.2, 0.5, 1.4), cf*CFrame.new(0, 3.2, -D/2+0.1), kt.acc, SP)
+	for i,gc in ipairs(kt.goods) do
+		for k=0,1 do G.part(m, Vector3.new(0.7,0.7,0.7), cf*CFrame.new(-1.8 + (i-1)*1.2 + k*0.5, 3.8, -D/2+0.3), gc, SP, {nc=true,ns=true}) end
+	end
+	-- striped awning
+	for k=0,5 do
+		local w = W/6
+		G.part(m, Vector3.new(w, 0.25, 2.2), cf*CFrame.new(-W/2 + w*(k+0.5), 6.4, -D/2-0.6)*CFrame.Angles(math.rad(22),0,0), (k%2==0) and kt.col or kt.acc, SP, {nc=true})
+	end
+	-- roof with overhang + sign board
+	G.part(m, Vector3.new(W+1, 0.5, D+0.8), cf*CFrame.new(0, H+0.65, 0), kt.acc, SP)
+	G.part(m, Vector3.new(W+1.1, 0.25, D+0.9), cf*CFrame.new(0, H+0.4, 0), kt.col:Lerp(C(0,0,0),0.3), SP, {nc=true})
+	G.sign(m, Vector3.new(W, 1.6, 0.3), cf*CFrame.new(0, H+1.9, -D/2+0.4), kt.name, kt.acc, kt.col)
+	-- side menu board + lamp
+	G.sign(m, Vector3.new(0.2, 2.2, 1.8), cf*CFrame.new(W/2+0.11, 4, 0.4)*CFrame.Angles(0, math.pi/2, 0)*CFrame.Angles(0,math.pi,0), "MENU", C(30,30,34), kt.acc).Size = Vector3.new(1.8, 2.2, 0.2)
+	local lp = G.part(m, Vector3.new(0.6, 0.3, 0.6), cf*CFrame.new(0, 6.2, -D/2+0.9), C(255,240,200), Enum.Material.Neon, {nc=true,ns=true})
+	local pl = Instance.new("PointLight") pl.Range = 10 pl.Brightness = 1 pl.Color = C(255,225,170) pl.Parent = lp
+	m.Parent = parent
+	return m
+end
+function G.foodtruck2(parent, cf)
+	local m = Instance.new("Model") m.Name = "FoodTruck"
+	local col = G.pick({C(250,190,40),C(240,90,80),C(90,180,220),C(130,200,110),C(250,250,245),C(200,120,220)})
+	local food = G.pick({"TACOS","HOT DOGS","ICE CREAM","COFFEE","BURGERS","WAFFLES","PIZZA","NOODLES"})
+	local L = 13
+	-- body (front = -Z)
+	G.part(m, Vector3.new(6, 6.6, L-3.5), cf*CFrame.new(0, 4.6, 1.75), col, SP, {name="Body"})
+	G.part(m, Vector3.new(6.05, 0.8, L-3.5), cf*CFrame.new(0, 2.1, 1.75), col:Lerp(C(0,0,0),0.35), SP, {nc=true})
+	G.part(m, Vector3.new(6.05, 0.4, L-3.5), cf*CFrame.new(0, 7.4, 1.75), C(255,255,255), SP, {nc=true})
+	-- cab
+	G.part(m, Vector3.new(5.8, 4.6, 3.6), cf*CFrame.new(0, 3.6, -L/2+1.8), col, SP)
+	G.part(m, Vector3.new(5.4, 2, 0.2), cf*CFrame.new(0, 4.7, -L/2-0.02)*CFrame.Angles(math.rad(-12),0,0), C(40,52,66), SP, {nc=true,refl=0.3})
+	for _,x in ipairs({-2.2, 2.2}) do G.part(m, Vector3.new(1, 0.6, 0.2), cf*CFrame.new(x, 2.4, -L/2-0.05), C(255,246,220), Enum.Material.Neon, {nc=true,ns=true}) end
+	G.part(m, Vector3.new(6, 0.8, 0.5), cf*CFrame.new(0, 1.6, -L/2-0.1), C(160,162,168), SP, {nc=true})
+	-- serving hatch on the right side (+X)
+	G.part(m, Vector3.new(0.2, 2.6, 6), cf*CFrame.new(3.05, 5, 2), C(35,35,40), SP, {nc=true,ns=true})
+	G.part(m, Vector3.new(1.6, 0.25, 6.4), cf*CFrame.new(3.8, 6.6, 2)*CFrame.Angles(0,0,math.rad(-20)), C(255,255,255), SP, {nc=true})
+	G.part(m, Vector3.new(1.2, 0.3, 6), cf*CFrame.new(3.6, 3.7, 2), C(200,200,205), Enum.Material.Metal, {nc=true})
+	G.sign(m, Vector3.new(7, 1.6, 0.2), cf*CFrame.new(3.12, 8.4, 2)*CFrame.Angles(0, -math.pi/2, 0), food, col:Lerp(C(0,0,0),0.4), C(255,255,255))
+	G.sign(m, Vector3.new(7, 1.6, 0.2), cf*CFrame.new(-3.12, 8.4, 2)*CFrame.Angles(0, math.pi/2, 0), food, col:Lerp(C(0,0,0),0.4), C(255,255,255))
+	G.part(m, Vector3.new(1.6, 0.8, 1.6), cf*CFrame.new(0, 8.1, 4), C(170,172,178), Enum.Material.Metal, {nc=true})
+	for _,z in ipairs({-L/2+2, L/2-2.5}) do
+		for _,s in ipairs({-1,1}) do
+			G.part(m, Vector3.new(0.9, 2.6, 2.6), cf*CFrame.new(s*2.75, 1.3, z)*CFrame.Angles(0,0,math.pi/2), C(25,25,28), SP, {nc=true, shape=Enum.PartType.Cylinder}).Size = Vector3.new(0.9, 2.6, 2.6)
+			G.part(m, Vector3.new(0.95, 1.2, 1.2), cf*CFrame.new(s*2.8, 1.3, z), C(190,192,198), SP, {nc=true,ns=true, shape=Enum.PartType.Cylinder})
+		end
+	end
+	-- menu A-frame + 2 bistro tables
+	local mb = cf*CFrame.new(5.6, 0, -2)
+	G.part(m, Vector3.new(1.6, 2.4, 0.2), mb*CFrame.new(0, 1.2, 0)*CFrame.Angles(math.rad(12),0,0), C(30,30,34), SP, {nc=true})
+	for k=0,1 do
+		local tcf = cf*CFrame.new(7.5, 0, 1.5 + k*4.5)
+		G.cyl(m, (tcf*CFrame.new(0,1.6,0)).Position, 3.2, 0.3, C(60,62,70), SP, {nc=true})
+		G.cyl(m, (tcf*CFrame.new(0,3.2,0)).Position, 0.2, 2.2, C(240,240,240), SP)
+		G.cyl(m, (tcf*CFrame.new(0,6.5,0)).Position, 0.3, 5.5, col, SP, {nc=true})
+		G.cyl(m, (tcf*CFrame.new(0,4.9,0)).Position, 3.4, 0.15, C(200,200,200), SP, {nc=true})
+	end
+	m.Parent = parent
+	return m
+end
+
+-- ================= v6: street trees & bushes =================
+function G.streetTree(parent, x, z, gy)
+	local y = gy or G.Y0
+	local m = Instance.new("Model") m.Name = "StreetTree"
+	G.part(m, Vector3.new(3.2, 0.12, 3.2), CFrame.new(x, y+0.06, z), C(60,62,68), Enum.Material.DiamondPlate, {nc=true})
+	G.part(m, Vector3.new(2.4, 0.14, 2.4), CFrame.new(x, y+0.08, z), C(92,70,52), SP, {nc=true,ns=true})
+	G.cyl(m, Vector3.new(x, y+3.6, z), 7.2, 0.6, C(104,76,54), SP)
+	local g = G.pick(G.TREE_GREENS)
+	local kind = rng:NextNumber()
+	if kind < 0.5 then
+		G.part(m, Vector3.new(4.6,4.6,4.6), CFrame.new(x, y+9.2, z), g, SP, {nc=true, shape=Enum.PartType.Ball})
+		G.part(m, Vector3.new(3,3,3), CFrame.new(x+0.6, y+11, z-0.4), g:Lerp(C(255,255,170),0.12), SP, {nc=true, shape=Enum.PartType.Ball})
+	elseif kind < 0.8 then
+		for k=0,2 do G.part(m, Vector3.new(3.6-k*0.7,3.2,3.6-k*0.7), CFrame.new(x, y+8.4+k*2.2, z), g:Lerp(C(0,50,0), k*0.08), SP, {nc=true, shape=Enum.PartType.Ball}) end
+	else
+		local a = G.pick(G.TREE_AUTUMN)
+		G.part(m, Vector3.new(4.4,4.4,4.4), CFrame.new(x, y+9.2, z), a, SP, {nc=true, shape=Enum.PartType.Ball})
+	end
+	m.Parent = parent
+	return m
+end
+function G.bush(parent, x, z, gy, s)
+	s = s or 1
+	local y = gy or G.Y0
+	local m = Instance.new("Model") m.Name = "Bush"
+	local g = G.pick(G.TREE_GREENS)
+	for k=1,3 do
+		local d = G.r(1.8,2.6)*s
+		G.part(m, Vector3.new(d,d*0.85,d), CFrame.new(x + G.r(-0.8,0.8)*s, y + d*0.38, z + G.r(-0.8,0.8)*s), g:Lerp(C(0,40,0), G.r(0,0.15)), SP, {nc=true, shape=Enum.PartType.Ball})
+	end
+	if G.chance(0.35) then G.part(m, Vector3.new(0.6,0.6,0.6), CFrame.new(x, y + 1.9*s, z), G.pick({C(235,80,110),C(250,250,250),C(250,200,60)}), SP, {nc=true,ns=true, shape=Enum.PartType.Ball}) end
+	m.Parent = parent
+	return m
+end
+
 return G

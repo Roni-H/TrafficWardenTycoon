@@ -17,32 +17,32 @@ function Section.build(page, ctx)
     local Ui, Format = ctx.Ui, ctx.Format
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
-    Ui.padding(scroll, 18, 20)
+    Ui.padding(scroll, 22, 26)
     Ui.header(scroll, K("section.Tickets"), K("tickets.subtitle"), 1)
 
     local filter = "All"
     local selectedId = nil
 
-    local tools = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 2, Parent = scroll })
+    local tools = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), LayoutOrder = 2, Parent = scroll })
     local search = Ui.new("TextBox", {
         Size = UDim2.new(0, 240, 1, 0),
-        BackgroundColor3 = T.Tile,
+        BackgroundColor3 = T.Card,
         BorderSizePixel = 0,
         ClearTextOnFocus = false,
         Font = Enum.Font.GothamBold,
         PlaceholderText = Locale.format("\u{1F50D}  {text}", { text = K("tickets.search") }),
         PlaceholderColor3 = T.Muted,
         Text = "",
-        TextSize = 13,
+        TextSize = 15,
         TextColor3 = T.Text,
         Parent = tools,
     })
-    Ui.corner(search, 8)
+    Ui.corner(search, 10)
     Ui.stroke(search)
     local filterRow = Ui.new("Frame", {
         BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(256, 4),
-        Size = UDim2.new(1, -256, 0, 26),
+        Position = UDim2.fromOffset(254, 1),
+        Size = UDim2.new(1, -254, 0, 40),
         Parent = tools,
     })
     Ui.list(filterRow, 6, Enum.FillDirection.Horizontal)
@@ -94,7 +94,7 @@ function Section.build(page, ctx)
             return
         end
         local status, tone = Ui.ticketStatus(ticket)
-        local top = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 1, Parent = detail })
+        local top = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 1, Parent = detail })
         Ui.text(top, ticket.Plate .. "   " .. ticket.Id, 20, { Font = Enum.Font.GothamBold, Size = UDim2.new(0.6, 0, 1, 0) })
         local actions = Ui.new("Frame", {
             AnchorPoint = Vector2.new(1, 0),
@@ -116,7 +116,7 @@ function Section.build(page, ctx)
             ctx.rerender()
         end, { LayoutOrder = 3 })
 
-        local info = Ui.grid(detail, 2, 22, 4, { LayoutOrder = 2 })
+        local info = Ui.grid(detail, 2, 24, 16, { LayoutOrder = 2 })
         Ui.row(info, L("label.violation"), Locale.resolve(ticket.ViolationName))
         Ui.row(info, L("label.amount"), Format.money(ticket.Amount))
         Ui.row(info, L("label.location"), Locale.resolve(ticket.Location))
@@ -178,7 +178,7 @@ function Section.build(page, ctx)
                     ctx.rerender()
                 end, {
                     LayoutOrder = shown,
-                    BackgroundColor3 = if ticket.Id == selectedId then T.BlueBg else T.Card,
+                    BackgroundColor3 = if ticket.Id == selectedId then T.BlueBg else nil,
                 })
             end
             if matched == 0 then

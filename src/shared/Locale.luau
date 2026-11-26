@@ -51,7 +51,17 @@ local warned = {}
 local function textsOf(id: string)
     local texts = tables[id]
     if not texts then
-        texts = require(folder:WaitForChild(id .. "_locale"))
+        texts = table.clone(require(folder:WaitForChild(id .. "_locale")))
+        -- Text packs locales/<id>_locale_<name> are merged on top, so a feature can keep its
+        -- texts in its own module (e.g. en_locale_upgrades).
+        local prefix = id .. "_locale_"
+        for _, pack in folder:GetChildren() do
+            if pack:IsA("ModuleScript") and string.sub(pack.Name, 1, #prefix) == prefix then
+                for key, text in require(pack) do
+                    texts[key] = text
+                end
+            end
+        end
         tables[id] = texts
     end
     return texts

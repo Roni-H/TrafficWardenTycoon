@@ -20,6 +20,14 @@ local StatService = require(script.Parent.StatService)
 
 local FLUSH_SECONDS = 0.1
 
+-- Co-owners see (and run) the party owner's office and company.
+local function hqOwner(player)
+    local ok, owner = pcall(function()
+        return require(script.Parent.PartyService).hqOwner(player)
+    end)
+    return if ok and owner and owner.Parent and DataService.get(owner) then owner else player
+end
+
 local function fromData(key)
     return function(player)
         return DataService.get(player)[key]
@@ -32,21 +40,81 @@ local GETTERS = {
     Level = fromData("Level"),
     XP = fromData("XP"),
     Upgrades = fromData("Upgrades"),
+    Owned = fromData("Owned"),
+    Equipped = fromData("Equipped"),
+    Tutorial = fromData("Tutorial"),
+    Quests = function(player)
+        return require(script.Parent.GoalService).questsFor(player)
+    end,
+    Store = function(player)
+        return require(script.Parent.MonetizationService).state(player)
+    end,
+    Tasks = function(player)
+        return require(script.Parent.TaskService).viewFor(player)
+    end,
+    NextGoal = function(player)
+        return require(script.Parent.GoalService).nextGoal(player) or false
+    end,
+    Income = function(player)
+        return require(script.Parent.GoalService).income(player)
+    end,
+    Visit = function(player)
+        return require(script.Parent.TutorialService).visitInfo(player)
+    end,
     Stats = StatService.getAll,
     Shift = ShiftService.get,
-    Company = CompanyService.summary,
-    HQ = HQService.getState,
+    Company = function(player)
+        return CompanyService.summary(hqOwner(player))
+    end,
+    HQ = function(player)
+        return HQService.getState(hqOwner(player))
+    end,
+    -- The office this player sees as "mine": level / upgrades / name of the HQ owner.
+    HQView = function(player)
+        local owner = hqOwner(player)
+        local data = DataService.get(owner)
+        return {
+            OwnerId = owner.UserId,
+            Plot = owner:GetAttribute("Plot") or 0,
+            Level = data and data.Level or 1,
+            Upgrades = data and data.Upgrades or {},
+            CompanyName = data and data.Company and data.Company.Name or "",
+            Shared = owner ~= player,
+        }
+    end,
+    Party = function(player)
+        return require(script.Parent.PartyService).state(player)
+    end,
+    Daily = function(player)
+        return require(script.Parent.DailyService).state(player)
+    end,
+    Leaderboard = function()
+        return require(script.Parent.LeaderboardService).state()
+    end,
+    StarterPack = function(player)
+        return require(script.Parent.StarterPackService).state(player)
+    end,
 }
 
 local TRIGGERS = {
     MoneyChanged = { "Money" },
     TicketsChanged = { "TotalTickets" },
-    ProgressChanged = { "Level", "XP" },
-    UpgradesChanged = { "Upgrades" },
+    ProgressChanged = { "Level", "XP", "HQView" },
+    UpgradesChanged = { "Upgrades", "HQView" },
+    PartyChanged = { "Party", "HQ", "HQView", "Company", "NextGoal" },
+    GearChanged = { "Owned", "Equipped" },
+    TutorialChanged = { "Tutorial" },
+    QuestsChanged = { "Quests" },
+    TasksChanged = { "Tasks" },
+    StoreChanged = { "Store" },
+    GoalChanged = { "NextGoal", "Income" },
     StatsChanged = { "Stats" },
     ShiftChanged = { "Shift" },
     CompanyChanged = { "Company" },
     HQChanged = { "HQ" },
+    DailyChanged = { "Daily" },
+    LeaderboardChanged = { "Leaderboard" },
+    StarterPackChanged = { "StarterPack" },
 }
 
 local StateService = {}
@@ -64,10 +132,25 @@ function StateService.setup(player)
     end
 end
 
+-- Mark keys to be re-sent to a player (used for party members).
+function StateService.markDirty(player, keys)
+    local pending = dirty[player]
+    if pending then
+        for _, key in keys do
+            pending[key] = true
+        end
+    end
+end
+
 local function collect(player, keys)
     local patch = {}
     for key in keys do
-        patch[key] = GETTERS[key](player)
+        local ok, value = pcall(GETTERS[key], player)
+        if ok then
+            patch[key] = value
+        else
+            warn("[StateService] " .. key .. ": " .. tostring(value))
+        end
     end
     return patch
 end

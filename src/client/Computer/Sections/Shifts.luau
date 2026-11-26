@@ -13,7 +13,7 @@ function Section.build(page, ctx)
     local C = Config.Company
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
-    Ui.padding(scroll, 18, 20)
+    Ui.padding(scroll, 22, 26)
     local header = Ui.header(scroll, K("section.Shifts"), "", 1)
     local subtitle = header:GetChildren()[2]
 
@@ -26,16 +26,52 @@ function Section.build(page, ctx)
     local roster = Ui.grid(scroll, 3, 150, 12, { LayoutOrder = 3 })
 
     Ui.sectionTitle(scroll, K("shifts.employees_hint"), 4)
-    local columns = {
-        { Text = K("column.name"), Width = 0.18 },
-        { Text = K("column.shift"), Width = 0.15 },
-    }
-    for day = 1, 7 do
-        table.insert(columns, { Text = K("weekday.short." .. day), Width = 0.05, Align = "Center" })
+    -- Employee rows are laid out in fixed pixels (name, shift, 7 days, area, swap), so the
+    -- buttons never squeeze, overflow or clip whatever the window size.
+    local NAME_W, SHIFT_W, DAY_W, AREA_W, SWAP_W, GAP = 130, 110, 32, 136, 100, 8 -- 792 px of the ~824 available
+    local function cellButton(parent, text, tone, width, order, onClick)
+        local fg, bg = Ui.tone(tone or "none")
+        local button = Ui.new("TextButton", {
+            Size = UDim2.fromOffset(width, 36),
+            BackgroundColor3 = if tone then bg else T.Tile,
+            BorderSizePixel = 0,
+            AutoButtonColor = true,
+            Font = Enum.Font.GothamBold,
+            Text = text,
+            TextSize = 13,
+            TextColor3 = if tone then fg else T.Text,
+            LayoutOrder = order,
+            Parent = parent,
+        })
+        Ui.corner(button, 9)
+        Ui.stroke(button, if tone then fg:Lerp(bg, 0.6) else T.CardStroke)
+        Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), Parent = button })
+        Ui.fit(button)
+        button.Activated:Connect(onClick)
+        return button
     end
-    table.insert(columns, { Text = K("column.area"), Width = 0.17 })
-    table.insert(columns, { Text = K("column.swap"), Width = 0.15 })
-    Ui.tableHeader(scroll, columns, 5)
+    -- header with the same widths
+    local headerRow = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 5, Parent = scroll })
+    Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 12), Parent = headerRow })
+    local headerList = Ui.list(headerRow, GAP, Enum.FillDirection.Horizontal)
+    headerList.VerticalAlignment = Enum.VerticalAlignment.Center
+    local function headerCell(text, width, order, center)
+        Ui.fit(Ui.text(headerRow, text, 11, {
+            Size = UDim2.fromOffset(width, 18),
+            Font = Enum.Font.GothamBold,
+            TextColor3 = T.Muted,
+            TextWrapped = false,
+            TextXAlignment = if center then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left,
+            LayoutOrder = order,
+        }))
+    end
+    headerCell(K("column.name"), NAME_W, 1)
+    headerCell(K("column.shift"), SHIFT_W, 2)
+    for day = 1, 7 do
+        headerCell(K("weekday.short." .. day), DAY_W, 2 + day, true)
+    end
+    headerCell(K("column.area"), AREA_W, 10)
+    headerCell(K("column.swap"), SWAP_W, 11)
     local list = Ui.new("Frame", {
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 0),
@@ -69,7 +105,7 @@ function Section.build(page, ctx)
             for _, shift in C.Shifts do
                 local active = currentShift == shift
                 local card = Ui.new("Frame", { BackgroundColor3 = if active then T.BlueBg else T.Card, BorderSizePixel = 0, Parent = roster })
-                Ui.corner(card, 12)
+                Ui.corner(card, 16)
                 Ui.stroke(card, if active then T.Blue else T.CardStroke)
                 Ui.padding(card, 12)
                 Ui.list(card, 4)
@@ -104,41 +140,36 @@ function Section.build(page, ctx)
             for index, employee in s.Employees do
                 local shift = C.Shifts[shiftIndex[employee.Shift] or 1]
                 local nextShift = C.Shifts[(shiftIndex[employee.Shift] or 1) % #C.Shifts + 1]
-                local row = {
-                    { Text = employee.Name, Width = 0.18, Bold = true },
-                    {
-                        Width = 0.15,
-                        Buttons = { {
-                            Text = L("shift." .. shift.Id) .. " \u{203A}",
-                            Tone = "info",
-                            OnClick = function()
-                                ctx.action("setShift", { id = employee.Id, shift = nextShift.Id })
-                            end,
-                        } },
-                    },
-                }
+                local rowFrame = Ui.new("Frame", {
+                    BackgroundColor3 = if index % 2 == 0 then T.Card:Lerp(T.Background, 0.45) else T.Card,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, 0, 0, 50),
+                    LayoutOrder = index,
+                    Parent = list,
+                })
+                Ui.corner(rowFrame, 12)
+                Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 12), Parent = rowFrame })
+                local rowList = Ui.list(rowFrame, GAP, Enum.FillDirection.Horizontal)
+                rowList.VerticalAlignment = Enum.VerticalAlignment.Center
+                Ui.text(rowFrame, employee.Name, 14, {
+                    Size = UDim2.fromOffset(NAME_W, 36),
+                    Font = Enum.Font.GothamBold,
+                    TextWrapped = false,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    LayoutOrder = 1,
+                })
+                cellButton(rowFrame, L("shift." .. shift.Id) .. " \u{203A}", "info", SHIFT_W, 2, function()
+                    ctx.action("setShift", { id = employee.Id, shift = nextShift.Id })
+                end)
                 for day = 1, 7 do
                     local off = employee.DaysOff[day]
-                    table.insert(row, {
-                        Width = 0.05,
-                        Buttons = { {
-                            Text = if off then "\u{D7}" else "\u{2713}",
-                            Tone = if off then "bad" else "good",
-                            OnClick = function()
-                                ctx.action("toggleDayOff", { id = employee.Id, day = day })
-                            end,
-                        } },
-                    })
+                    cellButton(rowFrame, if off then "\u{D7}" else "\u{2713}", if off then "bad" else "good", DAY_W, 2 + day, function()
+                        ctx.action("toggleDayOff", { id = employee.Id, day = day })
+                    end)
                 end
-                table.insert(row, {
-                    Width = 0.17,
-                    Buttons = { {
-                        Text = (if employee.AreaId then L("area." .. employee.AreaId) else L("employees.no_area")) .. " \u{203A}",
-                        OnClick = function()
-                            ctx.action("cycleArea", { id = employee.Id })
-                        end,
-                    } },
-                })
+                cellButton(rowFrame, (if employee.AreaId then L("area." .. employee.AreaId) else L("employees.no_area")) .. " \u{203A}", nil, AREA_W, 10, function()
+                    ctx.action("cycleArea", { id = employee.Id })
+                end)
                 local swapText = L("shifts.swap")
                 local swapTone = nil
                 if swapFrom == employee.Id then
@@ -146,28 +177,20 @@ function Section.build(page, ctx)
                 elseif swapFrom then
                     swapText, swapTone = L("shifts.swap_here"), "info"
                 end
-                table.insert(row, {
-                    Width = 0.15,
-                    Buttons = { {
-                        Text = swapText,
-                        Tone = swapTone,
-                        OnClick = function()
-                            if swapFrom == nil then
-                                swapFrom = employee.Id
-                                ctx.toast(K("shifts.swap_hint"), "info")
-                                ctx.rerender()
-                            elseif swapFrom == employee.Id then
-                                swapFrom = nil
-                                ctx.rerender()
-                            else
-                                local from = swapFrom
-                                swapFrom = nil
-                                ctx.action("swapShifts", { a = from, b = employee.Id })
-                            end
-                        end,
-                    } },
-                })
-                Ui.tableRow(list, row, nil, { LayoutOrder = index, Size = UDim2.new(1, 0, 0, 38) })
+                cellButton(rowFrame, swapText, swapTone, SWAP_W, 11, function()
+                    if swapFrom == nil then
+                        swapFrom = employee.Id
+                        ctx.toast(K("shifts.swap_hint"), "info")
+                        ctx.rerender()
+                    elseif swapFrom == employee.Id then
+                        swapFrom = nil
+                        ctx.rerender()
+                    else
+                        local from = swapFrom
+                        swapFrom = nil
+                        ctx.action("swapShifts", { a = from, b = employee.Id })
+                    end
+                end)
             end
         end,
     }

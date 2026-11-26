@@ -36,11 +36,13 @@ local EconomyService = require(script.Parent.EconomyService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
 local UpgradeService = require(script.Parent.UpgradeService)
+local GearService = require(script.Parent.GearService)
 
 local K = Locale.token
 local C = Config.Company
 local HOUR_SECONDS = C.DayLengthMinutes * 60 / 24 -- one tick = one company hour
 local CompanyService = {}
+local companyActor -- defined below
 
 local random = Random.new()
 local notify = Remotes.get("Notify")
@@ -176,6 +178,10 @@ end
 local clock = GameClock.now
 
 local function isOnShift(employee, now)
+    -- Simple mode: everyone hired works all the time at their desk.
+    if C.AlwaysOnDuty then
+        return true
+    end
     if employee.DaysOff[now.Weekday] then
         return false
     end
@@ -331,7 +337,7 @@ local function recordPlayerTicket(player, info)
         Amount = info.Reward,
         ViolationName = K("violation." .. info.Violation.Id),
         Location = info.Location,
-        AreaId = "CityCenter",
+        AreaId = if info.AreaId and company.Areas[info.AreaId] then info.AreaId else "CityCenter",
         Issuer = K("ticket.issuer_you", { name = player.DisplayName }),
         IssuedAt = os.time(),
         Status = "Open",
@@ -345,8 +351,26 @@ end
 
 -- An NPC employee writes a ticket. Some are wrong, depending on level and area.
 local function employeeTicket(player, company, employee, area)
-    local types = Config.Violations.Types
-    local violation = types[random:NextInteger(1, #types)]
+    -- Same weights as the cars the player meets, limited to what the player has unlocked,
+    -- so an employee earns about what the player would on the same streets.
+    local level = levelOf(player)
+    local total = 0
+    for _, candidate in Config.Violations.Types do
+        if candidate.UnlockLevel <= level then
+            total += candidate.Weight
+        end
+    end
+    local roll = random:NextNumber(0, total)
+    local violation = Config.Violations.Types[1]
+    for _, candidate in Config.Violations.Types do
+        if candidate.UnlockLevel <= level then
+            roll -= candidate.Weight
+            if roll <= 0 then
+                violation = candidate
+                break
+            end
+        end
+    end
     local errorChance = math.max(
         C.BaseErrorChance + 0.03 * (area.Difficulty - 1) - 0.025 * (employee.Level - 1),
         0.02
@@ -355,7 +379,7 @@ local function employeeTicket(player, company, employee, area)
 
     local evidence = {
         Photos = 3,
-        Payment = if violation.Payment == "Expired"
+        Payment = if violation.Id == "ExpiredMeter"
             then K("payment.expired_before", { n = random:NextInteger(3, 40) })
             else K("payment.none"),
         Permit = K("permit.none"),
@@ -387,7 +411,7 @@ local function employeeTicket(player, company, employee, area)
         Plate = randomPlate(),
         Amount = amount,
         ViolationName = K("violation." .. violation.Id),
-        Location = Locale.format("{area} · {place}", { area = K("area." .. area.Id), place = K("location." .. violation.Location) }),
+        Location = K("area." .. area.Id),
         AreaId = area.Id,
         Issuer = employee.Name,
         IssuerId = employee.Id,
@@ -472,6 +496,10 @@ end
 
 -- One company hour --------------------------------------------------------------------
 
+local function roleOf(employee)
+    return if employee.Role == "Field" then "Field" else "Office"
+end
+
 local function tick(player)
     local company = getCompany(player)
     if not company then
@@ -520,6 +548,7 @@ local function tick(player)
 
         local rate = C.BaseTicketsPerHour
             * C.Levels[employee.Level].Productivity
+            * (if roleOf(employee) == "Field" then C.FieldOutput or 1 else 1)
             * (1 + bonus)
             * (1 - 0.06 * (area.Difficulty - 1))
             * StatService.get(player, "EmployeeOutput")
@@ -534,6 +563,9 @@ local function tick(player)
         earn(player, company, income, K("tx.employee_tickets", { n = written }))
         GameEvents.fire("EmployeeTickets", player, written)
     end
+    -- never let wages push the player into debt (the office should feel like it earns)
+    local wallet = DataService.get(player)
+    salaries = math.min(salaries, math.max(wallet and wallet.Money or 0, 0))
     if salaries > 0 then
         pay(player, company, salaries, "Salaries", K("tx.salaries", { hour = now.Hour }), false)
     end
@@ -542,6 +574,8 @@ local function tick(player)
     end
 
     -- Tickets: payments, complaints, court cases.
+    -- Complaints are throttled so Support never floods: a level gate, a cap on open ones,
+    -- at most one new per hour and a pause after each (NextComplaintAt, real seconds).
     local openComplaints = 0
     for _, complaint in company.Complaints do
         if complaint.Status == "Open" then
@@ -549,6 +583,9 @@ local function tick(player)
         end
     end
     local clockNow = os.time()
+    local complaintsAllowed = levelOf(player) >= (C.ComplaintUnlockLevel or 1)
+        and openComplaints < (C.MaxOpenComplaints or 8)
+        and clockNow >= (company.NextComplaintAt or 0)
     for _, ticket in company.Tickets do
         if ticket.CourtAt and clockNow >= ticket.CourtAt then
             cancelTicket(player, company, ticket, "tx.court", math.floor(C.CourtFee * StatService.get(player, "PenaltyFactor") + 0.5))
@@ -556,10 +593,12 @@ local function tick(player)
         elseif ticket.Status ~= "Cancelled" and not ticket.HasOpenComplaint and not ticket.Complained then
             local chance = if ticket.Valid then C.ComplaintChance else C.InvalidComplaintChance
             local inWindow = clockNow - ticket.IssuedAt < C.ComplaintWindowHours * HOUR_SECONDS
-            if inWindow and openComplaints < 8 and random:NextNumber() < chance then
+            if inWindow and complaintsAllowed and random:NextNumber() < chance then
                 ticket.Complained = true
                 createComplaint(player, company, ticket)
                 openComplaints += 1
+                complaintsAllowed = false
+                company.NextComplaintAt = clockNow + (C.ComplaintCooldownHours or 0) * HOUR_SECONDS
             elseif ticket.Status == "Open" and ticket.Valid and random:NextNumber() < C.PaidChance then
                 ticket.Status = "Paid"
             end
@@ -635,7 +674,31 @@ end
 
 local ACTIONS = {}
 
-function ACTIONS.hire(player, company, args)
+-- "Office" (at a desk) or "Field" (walks the streets). Old saves have no Role = Office.
+
+local function countRole(company, role)
+    local count = 0
+    for _, employee in company.Employees do
+        if roleOf(employee) == role then
+            count += 1
+        end
+    end
+    return count
+end
+
+local function fieldSlots(player)
+    return Progression.capacity("Field", levelOf(player))
+end
+
+-- nil if one more of `role` fits, else the reason (a token)
+local function roleFull(player, company, role)
+    if role == "Field" then
+        return if countRole(company, "Field") >= fieldSlots(player) then K("reason.no_field_slot") else nil
+    end
+    return if countRole(company, "Office") >= StatService.get(player, "EmployeeSlots") then K("reason.no_workstation") else nil
+end
+
+function ACTIONS.hire(player, company, args, free)
     local candidate, index = findById(company.Candidates, args.id)
     if not candidate then
         return false, K("reason.no_candidate")
@@ -645,10 +708,13 @@ function ACTIONS.hire(player, company, args)
     if locked then
         return false, locked
     end
-    if #company.Employees >= StatService.get(player, "EmployeeSlots") then
-        return false, K("reason.no_workstation")
+    local role = if args.role == "Field" then "Field" else "Office"
+    local full = roleFull(player, company, role)
+    if full then
+        return false, full
     end
-    if not pay(player, company, level.HireFee, "Purchases", K("tx.hire", { name = candidate.Name }), true) then
+    -- the very first warden is free (server-only flag from quickHire), so the office starts at once
+    if not free and not pay(player, company, level.HireFee, "Purchases", K("tx.hire", { name = candidate.Name }), true) then
         return false, noMoney(level.HireFee)
     end
     table.remove(company.Candidates, index)
@@ -680,10 +746,29 @@ function ACTIONS.hire(player, company, args)
         Tickets = 0,
         Errors = 0,
         HiredAt = os.time(),
+        Role = role,
     }
     cycleArea(company, employee)
     table.insert(company.Employees, employee)
     return true, K("done.hired", { name = candidate.Name })
+end
+
+-- Move a warden between the office and the streets.
+function ACTIONS.setRole(player, company, args)
+    local employee = findById(company.Employees, args.id)
+    local role = if args.role == "Field" or args.role == "Office" then args.role else nil
+    if not employee or not role then
+        return false, K("reason.invalid")
+    end
+    if roleOf(employee) == role then
+        return true
+    end
+    local full = roleFull(player, company, role)
+    if full then
+        return false, full
+    end
+    employee.Role = role
+    return true, K("done.role_" .. string.lower(role), { name = employee.Name })
 end
 
 function ACTIONS.fire(player, company, args)
@@ -822,6 +907,46 @@ function ACTIONS.buyUpgrade(player, company, args)
     end
     UpgradeService.grant(player, args.id)
     return true, K("done.upgraded", { name = offer.Name })
+end
+
+-- Patrol cars and uniforms (GearService). Buying puts the item into use.
+function ACTIONS.buyGear(player, company, args)
+    local offer, reason = GearService.getOffer(player, args.id)
+    if not offer then
+        return false, reason
+    end
+    if not pay(player, company, offer.Cost, "Purchases", K("tx.gear", { name = offer.Name }), true) then
+        return false, noMoney(offer.Cost)
+    end
+    GearService.grant(player, args.id)
+    return true, K("done.bought", { name = offer.Name })
+end
+
+function ACTIONS.equipGear(player, company, args)
+    return GearService.equip(player, args.id)
+end
+
+-- One click hire for the office pads: the cheapest starting-level candidate.
+function ACTIONS.quickHire(player, company, args)
+    if #company.Candidates == 0 then
+        refreshCandidates(company)
+    end
+    local pick = nil
+    for _, candidate in company.Candidates do
+        if not pick or candidate.Level < pick.Level then
+            pick = candidate
+        end
+    end
+    if not pick then
+        refreshCandidates(company)
+        pick = company.Candidates[1]
+    end
+    if not pick then
+        return false, K("reason.no_candidate")
+    end
+    pick.Level = 1 -- the pads always hire a junior warden
+    local role = if type(args) == "table" and args.role == "Field" then "Field" else "Office"
+    return ACTIONS.hire(player, company, { id = pick.Id, role = role }, #company.Employees == 0)
 end
 
 function ACTIONS.serviceVehicle(player, company, args)
@@ -969,6 +1094,7 @@ local function snapshot(player)
     local employees = table.create(#company.Employees)
     for _, employee in company.Employees do
         local copy = table.clone(employee)
+        copy.Role = roleOf(employee)
         copy.OnShift = isOnShift(employee, now)
         local vehicle = vehicleOf(company, employee.Id)
         copy.VehiclePlate = vehicle and vehicle.Plate
@@ -982,6 +1108,9 @@ local function snapshot(player)
         XP = data.XP,
         Upgrades = data.Upgrades,
         EmployeeSlots = StatService.get(player, "EmployeeSlots"),
+        FieldSlots = fieldSlots(player),
+        OfficeCount = countRole(company, "Office"),
+        FieldCount = countRole(company, "Field"),
         VehicleSlots = StatService.get(player, "VehicleSlots"),
         Clock = now,
         Name = company.Name,
@@ -1002,7 +1131,19 @@ local function snapshot(player)
     }
 end
 
+-- The player whose company this player runs (the party owner for a co-owner).
+companyActor = function(player)
+    local ok, owner = pcall(function()
+        return require(script.Parent.PartyService).hqOwner(player)
+    end)
+    return if ok and owner and owner.Parent and DataService.get(owner) then owner else player
+end
+
 local function nearComputer(player)
+    -- The company can be run from anywhere now (HUD buttons); the desk computer still works.
+    if true then
+        return player.Character ~= nil
+    end
     local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root then
         return false
@@ -1028,6 +1169,7 @@ local function setupComputer(part)
     prompt.Parent = part
     prompt.Triggered:Connect(function(player)
         if getCompany(player) then
+            GameEvents.fire("ComputerOpened", player)
             openEvent:FireClient(player)
         end
     end)
@@ -1046,8 +1188,39 @@ function CompanyService.setup(player)
     else
         reconcile(data.Company, defaultCompany())
     end
+    -- Old area ids (before the map districts) -> the new ones. Employees follow.
+    local areas = data.Company.Areas
+    for oldId, newId in C.AreaRenames or {} do
+        if areas[oldId] then
+            areas[newId] = areas[newId] or areas[oldId]
+            areas[oldId] = nil
+        end
+        for _, employee in data.Company.Employees do
+            if employee.AreaId == oldId then
+                employee.AreaId = newId
+            end
+        end
+    end
+    for id in areas do
+        if not areasById[id] then
+            areas[id] = nil
+        end
+    end
     if data.Company.Today.Day == -1 then
         data.Company.Today.Day = clock().Day -- or the first tick would wipe today's tickets
+    end
+    -- Staff names are English now: rename people from the old Finnish name list.
+    local oldNames = {}
+    for _, name in C.OldFirstNames or {} do
+        oldNames[name] = true
+    end
+    for _, list in { data.Company.Employees, data.Company.Candidates } do
+        for _, person in list do
+            local first = type(person.Name) == "string" and string.match(person.Name, "^(%S+)")
+            if first and oldNames[first] then
+                person.Name = randomName()
+            end
+        end
     end
     if #data.Company.Candidates == 0 then
         refreshCandidates(data.Company)
@@ -1075,6 +1248,30 @@ function CompanyService.refundPurchase(player, amount, text)
     end
 end
 
+-- Area ids this player's company has opened (violation cars only appear there).
+function CompanyService.unlockedAreas(player): { [string]: boolean }
+    -- party members work in the areas of the company they are bound to
+    local ok, owner = pcall(function()
+        return require(script.Parent.PartyService).areaOwner(player)
+    end)
+    if ok and owner and owner ~= player and owner.Parent and DataService.get(owner) then
+        player = owner
+    end
+    local company = getCompany(player)
+    local result = {}
+    if company then
+        for id, state in company.Areas do
+            if state.Unlocked and areasById[id] then
+                result[id] = true
+            end
+        end
+    end
+    if next(result) == nil then
+        result.CityCenter = true
+    end
+    return result
+end
+
 function CompanyService.employeeCount(player): number
     local company = getCompany(player)
     return company and #company.Employees or 0
@@ -1097,7 +1294,21 @@ function CompanyService.summary(player)
             open += 1
         end
     end
-    return { Version = versions[player] or 0, Name = company.Name, OpenComplaints = open }
+    -- Who works for the company, for the wardens walking in the city (client).
+    local staff = {}
+    local now = clock()
+    for _, employee in company.Employees do
+        table.insert(staff, { Name = employee.Name, AreaId = employee.AreaId, OnDuty = isOnShift(employee, now), Role = roleOf(employee) })
+    end
+    return {
+        Version = versions[player] or 0,
+        Name = company.Name,
+        OpenComplaints = open,
+        Staff = staff,
+        FieldSlots = fieldSlots(player),
+        UnlockedAreas = CompanyService.unlockedAreas(player), -- the maps grey out the rest
+        Balance = EconomyService.getMoney(player), -- co-owners spend this shared money
+    }
 end
 
 function CompanyService.start()
@@ -1126,7 +1337,7 @@ function CompanyService.start()
     CollectionService:GetInstanceAddedSignal(C.ComputerTag):Connect(setupComputer)
 
     Remotes.getFunction("CompanyGet").OnServerInvoke = function(player)
-        return snapshot(player)
+        return snapshot(companyActor(player))
     end
 
     Remotes.getFunction("CompanyAction").OnServerInvoke = function(player, action, args)
@@ -1137,7 +1348,9 @@ function CompanyService.start()
         lastAction[player] = now
 
         local handler = type(action) == "string" and ACTIONS[action]
-        local company = getCompany(player)
+        -- a co-owner runs the party owner's company
+        local actor = companyActor(player)
+        local company = getCompany(actor)
         if not handler or not company then
             return { ok = false, reason = K("reason.invalid") }
         end
@@ -1147,15 +1360,15 @@ function CompanyService.start()
         if type(args) ~= "table" then
             args = {}
         end
-        local ok, result, reason = pcall(handler, player, company, args)
+        local ok, result, reason = pcall(handler, actor, company, args)
         if not ok then
             warn("[CompanyService] " .. action .. " failed: " .. tostring(result))
             return { ok = false, reason = K("reason.error") }
         end
         if result then
-            changed(player)
+            changed(actor)
         end
-        return { ok = result, reason = reason, snapshot = snapshot(player) }
+        return { ok = result, reason = reason, snapshot = snapshot(actor) }
     end
 
     Players.PlayerRemoving:Connect(function(player)

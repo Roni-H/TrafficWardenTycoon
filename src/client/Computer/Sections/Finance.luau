@@ -15,10 +15,10 @@ function Section.build(page, ctx)
     local Ui, Format = ctx.Ui, ctx.Format
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
-    Ui.padding(scroll, 18, 20)
+    Ui.padding(scroll, 22, 26)
     Ui.header(scroll, K("section.Finance"), K("finance.subtitle"), 1)
 
-    local grid = Ui.grid(scroll, 4, 86, 12, { LayoutOrder = 2 })
+    local grid = Ui.grid(scroll, 4, 92, 12, { LayoutOrder = 2 })
     local function tile(caption, icon, accent)
         local _, value = Ui.stat(grid, caption, "-", nil, icon, accent)
         return value
@@ -47,14 +47,14 @@ function Section.build(page, ctx)
     Ui.sectionTitle(chart, K("finance.chart"), 0)
     local bars = {}
     for index, id in { "income", "salaries", "vehicles", "purchases", "refunds" } do
-        local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = index, Parent = chart })
-        Ui.fit(Ui.text(row, K("finance." .. id), 12, { Size = UDim2.new(0, 150, 1, 0), TextColor3 = T.SubText }))
+        local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = index, Parent = chart })
+        Ui.fit(Ui.text(row, K("finance." .. id), 13, { Size = UDim2.new(0, 150, 1, 0), TextColor3 = T.SubText }))
         local _, fill = Ui.bar(row, 0, if index == 1 then T.Green else T.Red, {
             AnchorPoint = Vector2.new(0, 0.5),
             Position = UDim2.new(0, 160, 0.5, 0),
             Size = UDim2.new(1, -260, 0, 10),
         })
-        local value = Ui.text(row, "", 12, {
+        local value = Ui.text(row, "", 13, {
             AnchorPoint = Vector2.new(1, 0),
             Position = UDim2.fromScale(1, 0),
             Size = UDim2.new(0, 90, 1, 0),

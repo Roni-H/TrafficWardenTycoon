@@ -2,11 +2,14 @@
 --[[
     ComputerController - the office computer: "PARKING COMPANY - MANAGEMENT SYSTEM".
 
-    Opens when the server fires CompanyOpen (the prompt at the computer) and closes with
-    the X button or when the player walks away. It also draws the player's own company
-    on the monitor in the world (a local SurfaceGui over the static boot screen).
+    Opens anywhere: from the HUD's Store / Company buttons (UiBus "OpenComputer", sectionId)
+    or when the server fires CompanyOpen (the prompt at the computer). Closes with the X
+    button or UiBus "CloseComputer". UiBus state: "ComputerOpen", "ComputerSection".
+    It also draws the player's own company on the monitor in the world (a local SurfaceGui
+    over the static boot screen).
 
-    Sections are ModuleScripts in Client/Computer/Sections, listed in SECTION_ORDER:
+    Sections are ModuleScripts in Client/Computer/Sections, listed in SECTIONS below (the
+    sidebar is built from that list: add or remove a line there and nothing else):
         { Id, Name, Icon, build(page, ctx) -> { render(snapshot) } }
     The shell fetches CompanyGet when ClientState says the company changed and calls render() on the visible section
     whenever the snapshot changes. ctx.action(name, args) runs a CompanyAction.
@@ -32,28 +35,44 @@ local Util = script.Parent.Parent:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
+local UiBus = require(Util:WaitForChild("UiBus"))
 
 local L, K = Locale.get, Locale.token
 local C = Config.Company
-local SECTION_ORDER = {
+-- The sidebar, top to bottom. One line per section; "-" draws a divider between groups.
+-- The first section is the one the computer opens on.
+local SECTIONS = {
     "Dashboard",
     "Tickets",
+    "-",
     "Employees",
-    "Finance",
-    "Shop",
-    "Office",
+    "Shifts",
     "Areas",
     "Vehicles",
+    "-",
+    -- Upgrades and Cars have windows of their own (MenuController); the Dashboard shows the money.
     "Support",
-    "Shifts",
     "Settings",
 }
-local WINDOW_SIZE = Vector2.new(1040, 640)
-local SIDEBAR_WIDTH = 210
-local TITLE_HEIGHT = 48
+local WINDOW_SIZE = Vector2.new(1100, 760)
+local SIDEBAR_WIDTH = 224
+local TITLE_HEIGHT = 60
 local REFRESH_SECONDS = 0.5 -- how often an open computer checks for changes
 local MONITOR_REFRESH_SECONDS = 5
 
+-- Six offices stand in the HQ Park: only the desk computer of this player's own office
+-- (or the party owner's office) counts as "mine".
+local function isMyComputer(screen)
+    local holder = screen:FindFirstAncestorWhichIsA("Model")
+    while holder and holder:GetAttribute("PlotIndex") == nil do
+        holder = holder:FindFirstAncestorWhichIsA("Model")
+    end
+    if not holder then
+        return true
+    end
+    local PlotLayout = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PlotLayout"))
+    return holder:GetAttribute("PlotIndex") == PlotLayout.myPlot()
+end
 local ComputerController = {}
 
 function ComputerController.start()
@@ -75,7 +94,7 @@ function ComputerController.start()
         Name = "Dim",
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.new(0, 0, 0),
-        BackgroundTransparency = 0.45,
+        BackgroundTransparency = 0.4,
         BorderSizePixel = 0,
         Active = true,
         Parent = gui,
@@ -86,27 +105,27 @@ function ComputerController.start()
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
         Size = UDim2.fromOffset(WINDOW_SIZE.X, WINDOW_SIZE.Y),
-        BackgroundColor3 = Color3.fromRGB(10, 12, 18),
+        BackgroundColor3 = T.Background,
         BorderSizePixel = 0,
         Parent = gui,
     })
-    Ui.corner(window, 14)
-    Ui.stroke(window, Color3.fromRGB(60, 66, 82), 2)
+    Ui.corner(window, 18)
+    Ui.stroke(window, T.CardStroke:Lerp(T.Text, 0.12), 1.5)
     local uiScale = Ui.new("UIScale", { Parent = window })
 
-    -- Title bar ----------------------------------------------------------------------------
+    -- Title bar: company, live status and the key numbers ----------------------------------
     local titleBar = Ui.new("Frame", {
         Name = "TitleBar",
         Size = UDim2.new(1, 0, 0, TITLE_HEIGHT),
-        BackgroundColor3 = Color3.fromRGB(16, 20, 30),
+        BackgroundColor3 = T.Surface,
         BorderSizePixel = 0,
         Parent = window,
     })
-    Ui.corner(titleBar, 14)
+    Ui.corner(titleBar, 18)
     Ui.new("Frame", { -- square off the bottom corners of the title bar
-        Position = UDim2.new(0, 0, 1, -14),
-        Size = UDim2.new(1, 0, 0, 14),
-        BackgroundColor3 = Color3.fromRGB(16, 20, 30),
+        Position = UDim2.new(0, 0, 1, -18),
+        Size = UDim2.new(1, 0, 0, 18),
+        BackgroundColor3 = T.Surface,
         BorderSizePixel = 0,
         Parent = titleBar,
     })
@@ -114,132 +133,218 @@ function ComputerController.start()
         Position = UDim2.new(0, 0, 1, -1),
         Size = UDim2.new(1, 0, 0, 1),
         BackgroundColor3 = T.CardStroke,
+        BackgroundTransparency = 0.3,
         BorderSizePixel = 0,
         ZIndex = 2,
         Parent = titleBar,
     })
     local logo = Ui.new("Frame", {
-        Position = UDim2.fromOffset(14, 9),
-        Size = UDim2.fromOffset(30, 30),
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 16, 0.5, 0),
+        Size = UDim2.fromOffset(38, 38),
         BorderSizePixel = 0,
         ZIndex = 2,
         Parent = titleBar,
     })
-    Ui.corner(logo, 8)
-    local logoIcon = Ui.text(logo, "", 16, {
+    Ui.corner(logo, 11)
+    local logoIcon = Ui.text(logo, "", 20, {
         Size = UDim2.fromScale(1, 1),
         TextXAlignment = Enum.TextXAlignment.Center,
         ZIndex = 2,
     })
-    local titleLabel = Ui.text(titleBar, "", 15, {
-        Position = UDim2.fromOffset(54, 0),
-        Size = UDim2.new(0, 480, 1, 0),
+    local titleLabel = Ui.text(titleBar, "", 16, {
+        Position = UDim2.fromOffset(66, 11),
+        Size = UDim2.new(0, 360, 0, 20),
         Font = Enum.Font.GothamBold,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
         ZIndex = 2,
     })
-    local onlineBadge = Ui.badge(titleBar, Locale.format("\u{25CF} {text}", { text = K("computer.online") }), "good", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -330, 0.5, 0),
-        ZIndex = 2,
-    })
-    local clockLabel = Ui.text(titleBar, "", 13, {
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -190, 0, 0),
-        Size = UDim2.new(0, 130, 1, 0),
+    Ui.text(titleBar, K("computer.system"), 11, {
+        Position = UDim2.fromOffset(66, 32),
+        Size = UDim2.new(0, 360, 0, 14),
         Font = Enum.Font.GothamBold,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        TextColor3 = T.SubText,
+        TextColor3 = T.Muted,
+        TextWrapped = false,
+        TextTruncate = Enum.TextTruncate.AtEnd,
         ZIndex = 2,
     })
-    local balanceLabel = Ui.text(titleBar, "", 15, {
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -56, 0, 0),
-        Size = UDim2.new(0, 130, 1, 0),
-        Font = Enum.Font.GothamBold,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        ZIndex = 2,
-    })
+
     local closeButton = Ui.new("TextButton", {
+        Name = "Close",
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -12, 0.5, 0),
-        Size = UDim2.fromOffset(32, 32),
+        Position = UDim2.new(1, -14, 0.5, 0),
+        Size = UDim2.fromOffset(44, 44),
         BackgroundColor3 = T.Tile,
-        AutoButtonColor = true,
+        AutoButtonColor = false,
         Font = Enum.Font.GothamBold,
         Text = "\u{D7}",
-        TextSize = 14,
-        TextColor3 = T.Text,
+        TextSize = 28,
+        TextColor3 = T.SubText,
         ZIndex = 2,
         Parent = titleBar,
     })
-    Ui.corner(closeButton, 8)
+    Ui.corner(closeButton, 10)
+    Ui.stroke(closeButton)
+    closeButton.MouseEnter:Connect(function()
+        Anim.tween(closeButton, 0.12, { BackgroundColor3 = T.Danger, TextColor3 = T.Text })
+    end)
+    closeButton.MouseLeave:Connect(function()
+        Anim.tween(closeButton, 0.12, { BackgroundColor3 = T.Tile, TextColor3 = T.SubText })
+    end)
+
+    -- Right side of the title bar: status + stat pills, laid out right to left.
+    local statusRow = Ui.new("Frame", {
+        Name = "Status",
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -70, 0, 0),
+        Size = UDim2.new(1, -508, 1, 0),
+        BackgroundTransparency = 1,
+        ZIndex = 2,
+        Parent = titleBar,
+    })
+    local statusList = Ui.list(statusRow, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right)
+    statusList.VerticalAlignment = Enum.VerticalAlignment.Center
+    local onlineBadge = Ui.badge(statusRow, Locale.format("\u{25CF} {text}", { text = K("computer.online") }), "good", {
+        LayoutOrder = 1,
+        ZIndex = 2,
+    })
+    -- Pill with an icon and a value ("🧾 12"). Returns the value label.
+    local function statPill(icon, order, color)
+        local pill = Ui.new("Frame", {
+            Size = UDim2.fromOffset(0, 34),
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundColor3 = T.Card,
+            BorderSizePixel = 0,
+            LayoutOrder = order,
+            ZIndex = 2,
+            Parent = statusRow,
+        })
+        Ui.corner(pill, 10)
+        Ui.stroke(pill)
+        Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 12), Parent = pill })
+        local list = Ui.list(pill, 6, Enum.FillDirection.Horizontal)
+        list.VerticalAlignment = Enum.VerticalAlignment.Center
+        Ui.text(pill, icon, 14, {
+            Size = UDim2.fromOffset(18, 34),
+            TextXAlignment = Enum.TextXAlignment.Center,
+            TextWrapped = false,
+            LayoutOrder = 1,
+            ZIndex = 2,
+        })
+        return Ui.text(pill, "", 14, {
+            Size = UDim2.fromOffset(0, 34),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Font = Enum.Font.GothamBold,
+            TextColor3 = color or T.Text,
+            TextWrapped = false,
+            LayoutOrder = 2,
+            ZIndex = 2,
+        })
+    end
+    local clockLabel = statPill("\u{1F552}", 2, T.SubText)
+    local todayLabel = statPill("\u{1F9FE}", 3)
+    local balanceLabel = statPill("\u{1F4B0}", 4, T.Green)
 
     -- Sidebar ------------------------------------------------------------------------------
     local sidebar = Ui.new("Frame", {
         Name = "Sidebar",
         Position = UDim2.fromOffset(0, TITLE_HEIGHT),
         Size = UDim2.new(0, SIDEBAR_WIDTH, 1, -TITLE_HEIGHT),
-        BackgroundTransparency = 1,
+        BackgroundColor3 = T.Surface,
+        BorderSizePixel = 0,
         Parent = window,
     })
+    Ui.corner(sidebar, 18)
+    for _, patch in { { UDim2.fromScale(0, 0), UDim2.new(1, 0, 0, 18) }, { UDim2.new(1, -18, 0, 0), UDim2.new(0, 18, 1, 0) } } do
+        Ui.new("Frame", { -- only the bottom-left corner stays round
+            Position = patch[1],
+            Size = patch[2],
+            BackgroundColor3 = T.Surface,
+            BorderSizePixel = 0,
+            Parent = sidebar,
+        })
+    end
     Ui.new("Frame", {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
         Size = UDim2.new(0, 1, 1, 0),
         BackgroundColor3 = T.CardStroke,
+        BackgroundTransparency = 0.3,
         BorderSizePixel = 0,
+        ZIndex = 2,
         Parent = sidebar,
     })
     local nav = Ui.new("Frame", {
+        Name = "Nav",
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, -1, 1, -70),
+        Size = UDim2.new(1, -1, 1, -92),
+        ZIndex = 2,
         Parent = sidebar,
     })
-    Ui.padding(nav, 12, 10)
-    Ui.list(nav, 4)
+    Ui.padding(nav, 12, 12)
+    Ui.list(nav, 2)
+
+    -- Owner card at the bottom of the sidebar: avatar, name, reputation.
+    local ownerCard = Ui.new("Frame", {
+        Name = "Owner",
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 12, 1, -12),
+        Size = UDim2.new(1, -25, 0, 72),
+        BackgroundColor3 = T.Card,
+        BorderSizePixel = 0,
+        ZIndex = 2,
+        Parent = sidebar,
+    })
+    Ui.corner(ownerCard, 14)
+    Ui.stroke(ownerCard)
     local avatar = Ui.new("ImageLabel", {
-        Position = UDim2.new(0, 14, 1, -64),
-        Size = UDim2.fromOffset(22, 22),
+        Position = UDim2.fromOffset(10, 10),
+        Size = UDim2.fromOffset(30, 30),
         BackgroundColor3 = T.Tile,
         BorderSizePixel = 0,
-        Parent = sidebar,
+        ZIndex = 2,
+        Parent = ownerCard,
     })
-    Ui.corner(avatar, 11)
+    Ui.corner(avatar, 15)
     task.spawn(function()
         local ok, image = pcall(Players.GetUserThumbnailAsync, Players, player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
         if ok then
             avatar.Image = image
         end
     end)
-    local userLabel = Ui.text(sidebar, "", 11, {
-        Position = UDim2.new(0, 42, 1, -61),
-        Size = UDim2.new(1, -56, 0, 16),
-        TextColor3 = T.SubText,
+    local userLabel = Ui.text(ownerCard, "", 12, {
+        Position = UDim2.fromOffset(48, 9),
+        Size = UDim2.new(1, -58, 0, 16),
+        Font = Enum.Font.GothamBold,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 2,
     })
+    local reputationLabel = Ui.fit(Ui.text(ownerCard, "", 11, {
+        Position = UDim2.fromOffset(48, 26),
+        Size = UDim2.new(1, -58, 0, 14),
+        TextColor3 = T.SubText,
+        TextWrapped = false,
+        ZIndex = 2,
+    }))
+    local reputationBar, reputationFill = Ui.bar(ownerCard, 0.5, T.Accent, {
+        Position = UDim2.new(0, 10, 1, -16),
+        Size = UDim2.new(1, -20, 0, 6),
+        ZIndex = 2,
+    })
+    reputationFill.ZIndex = 2
     -- Accent bar that slides to the active section.
     local navIndicator = Ui.new("Frame", {
-        Position = UDim2.fromOffset(4, 12),
-        Size = UDim2.fromOffset(4, 24),
-        BackgroundColor3 = T.Blue,
+        Position = UDim2.fromOffset(0, 12),
+        Size = UDim2.fromOffset(4, 28),
+        BackgroundColor3 = T.Accent,
         BorderSizePixel = 0,
         Visible = false,
         ZIndex = 3,
         Parent = sidebar,
     })
     Ui.corner(navIndicator, 2)
-    local reputationLabel = Ui.text(sidebar, "", 11, {
-        Position = UDim2.new(0, 14, 1, -40),
-        Size = UDim2.new(1, -28, 0, 16),
-        Font = Enum.Font.GothamBold,
-    })
-    local _, reputationFill = Ui.bar(sidebar, 0.5, T.Blue, {
-        Position = UDim2.new(0, 14, 1, -20),
-        Size = UDim2.new(1, -28, 0, 6),
-    })
 
     local content = Ui.new("Frame", {
         Name = "Content",
@@ -252,20 +357,20 @@ function ComputerController.start()
 
     local toastLabel = Ui.new("TextLabel", {
         AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, SIDEBAR_WIDTH / 2, 1, -16),
-        Size = UDim2.fromOffset(0, 34),
+        Position = UDim2.new(0.5, SIDEBAR_WIDTH / 2, 1, -18),
+        Size = UDim2.fromOffset(0, 42),
         AutomaticSize = Enum.AutomaticSize.X,
         BackgroundColor3 = T.Tile,
         Font = Enum.Font.GothamBold,
         Text = "",
-        TextSize = 13,
+        TextSize = 16,
         TextColor3 = T.Text,
         Visible = false,
         ZIndex = 20,
         Parent = window,
     })
-    Ui.corner(toastLabel, 10)
-    Ui.padding(toastLabel, 0, 16)
+    Ui.corner(toastLabel, 21)
+    Ui.padding(toastLabel, 0, 22)
     local toastStroke = Ui.stroke(toastLabel)
 
     -- State --------------------------------------------------------------------------------
@@ -289,11 +394,11 @@ function ComputerController.start()
         toastLabel.Text = text
         toastLabel.TextColor3 = if tone then fg else T.Text
         toastLabel.BackgroundColor3 = if tone then bg else T.Tile
-        toastStroke.Color = if tone then fg else T.CardStroke
+        toastStroke.Color = if tone then fg:Lerp(bg, 0.45) else T.CardStroke
         toastLabel.Visible = true
         Sfx.play(if tone == "bad" then "Error" elseif tone == "good" then "Success" else "Notify")
         toastLabel.Position = UDim2.new(0.5, SIDEBAR_WIDTH / 2, 1, 30)
-        Anim.tween(toastLabel, 0.35, { Position = UDim2.new(0.5, SIDEBAR_WIDTH / 2, 1, -16) }, Enum.EasingStyle.Back)
+        Anim.tween(toastLabel, 0.35, { Position = UDim2.new(0.5, SIDEBAR_WIDTH / 2, 1, -18) }, Enum.EasingStyle.Back)
         task.delay(2.6, function()
             if toastId == myId then
                 toastLabel.Visible = false
@@ -335,7 +440,8 @@ function ComputerController.start()
         snapshot = newSnapshot
         logo.BackgroundColor3 = C.LogoColors[snapshot.LogoColor] or C.LogoColors[1]
         logoIcon.Text = C.LogoIcons[snapshot.LogoIcon] or C.LogoIcons[1]
-        titleLabel.Text = Locale.upper(snapshot.Name) .. "  \u{2013}  " .. L("computer.system")
+        titleLabel.Text = snapshot.Name
+        todayLabel.Text = tostring(snapshot.Today.Tickets)
         balanceLabel.Text = Format.money(snapshot.Balance)
         balanceLabel.TextColor3 = if snapshot.Balance < 0 then T.Red else T.Green
         reputationLabel.Text = L("computer.reputation", { n = snapshot.Reputation })
@@ -386,20 +492,21 @@ function ComputerController.start()
     end
 
     local function paintNav()
-        for id, entry in sections do
+        for _, entry in sections do
             local active = current == entry
-            entry.Button.BackgroundColor3 = if active then T.BlueBg else Color3.fromRGB(10, 12, 18)
-            entry.Button.BackgroundTransparency = if active then 0 else 1
-            entry.Label.TextColor3 = if active then T.Blue else T.SubText
+            entry.Button.BackgroundColor3 = if active then T.AmberBg else T.Tile
+            entry.Button.BackgroundTransparency = if active then 0.35 else 1
+            entry.Label.TextColor3 = if active then T.Text else T.SubText
             entry.Label.Font = if active then Enum.Font.GothamBold else Enum.Font.GothamMedium
+            entry.Icon.TextTransparency = if active then 0 else 0.25
         end
         if current then
             local scale = math.max(uiScale.Scale, 0.01)
-            local y = (current.Button.AbsolutePosition.Y - sidebar.AbsolutePosition.Y) / scale + 8
+            local y = (current.Button.AbsolutePosition.Y - sidebar.AbsolutePosition.Y) / scale + 10
             if navIndicator.Visible then
-                Anim.tween(navIndicator, 0.25, { Position = UDim2.fromOffset(4, y) }, Enum.EasingStyle.Quint)
+                Anim.tween(navIndicator, 0.25, { Position = UDim2.fromOffset(0, y) }, Enum.EasingStyle.Quint)
             else
-                navIndicator.Position = UDim2.fromOffset(4, y)
+                navIndicator.Position = UDim2.fromOffset(0, y)
                 navIndicator.Visible = true
             end
         end
@@ -414,6 +521,7 @@ function ComputerController.start()
             current.Page.Visible = false
         end
         current = entry
+        UiBus.set("ComputerSection", id)
         entry.Page.Visible = true
         entry.Page.Position = UDim2.fromOffset(0, 16)
         Anim.tween(entry.Page, 0.28, { Position = UDim2.fromOffset(0, 0) })
@@ -450,7 +558,28 @@ function ComputerController.start()
         end,
     }
 
-    for index, id in SECTION_ORDER do
+    local firstSection = nil
+    for index, id in SECTIONS do
+        if id == "-" then
+            local gap = Ui.new("Frame", {
+                Name = "Divider",
+                LayoutOrder = index,
+                Size = UDim2.new(1, 0, 0, 9),
+                BackgroundTransparency = 1,
+                Parent = nav,
+            })
+            Ui.new("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 8, 0.5, 0),
+                Size = UDim2.new(1, -16, 0, 1),
+                BackgroundColor3 = T.CardStroke,
+                BackgroundTransparency = 0.4,
+                BorderSizePixel = 0,
+                ZIndex = 2,
+                Parent = gap,
+            })
+            continue
+        end
         local module = SectionsFolder:FindFirstChild(id)
         if not module then
             warn("[Computer] missing section " .. id)
@@ -473,30 +602,36 @@ function ComputerController.start()
         local button = Ui.new("TextButton", {
             Name = id,
             LayoutOrder = index,
-            Size = UDim2.new(1, 0, 0, 40),
+            Size = UDim2.new(1, 0, 0, 48),
+            BackgroundColor3 = T.Tile,
             BackgroundTransparency = 1,
             BorderSizePixel = 0,
             AutoButtonColor = false,
             Text = "",
+            ZIndex = 2,
             Parent = nav,
         })
-        Ui.corner(button, 10)
-        Ui.text(button, section.Icon, 16, {
+        Ui.corner(button, 12)
+        local icon = Ui.text(button, section.Icon, 21, {
             Position = UDim2.fromOffset(10, 0),
-            Size = UDim2.new(0, 26, 1, 0),
+            Size = UDim2.new(0, 30, 1, 0),
             TextXAlignment = Enum.TextXAlignment.Center,
+            TextWrapped = false,
+            ZIndex = 2,
         })
-        local label = Ui.fit(Ui.text(button, section.Name, 14, {
-            Position = UDim2.fromOffset(44, 0),
-            Size = UDim2.new(1, -50, 1, 0),
+        local label = Ui.fit(Ui.text(button, section.Name, 16, {
+            Position = UDim2.fromOffset(50, 0),
+            Size = UDim2.new(1, -88, 1, 0),
             Font = Enum.Font.GothamMedium,
             TextColor3 = T.SubText,
             TextWrapped = false,
+            ZIndex = 2,
         }))
         local badge = Ui.badge(button, "", "bad", {
             AnchorPoint = Vector2.new(1, 0.5),
             Position = UDim2.new(1, -8, 0.5, 0),
             Visible = false,
+            ZIndex = 2,
         })
         button.Activated:Connect(function()
             openSection(id)
@@ -504,7 +639,7 @@ function ComputerController.start()
         button.MouseEnter:Connect(function()
             if sections[id] ~= current then
                 button.BackgroundColor3 = T.Tile
-                Anim.tween(button, 0.12, { BackgroundTransparency = 0.5 })
+                Anim.tween(button, 0.12, { BackgroundTransparency = 0.4 })
             end
         end)
         button.MouseLeave:Connect(function()
@@ -512,7 +647,8 @@ function ComputerController.start()
                 Anim.tween(button, 0.12, { BackgroundTransparency = 1 })
             end
         end)
-        sections[id] = { Id = id, Module = section, Page = page, Handle = handle or {}, Button = button, Label = label, Badge = badge }
+        sections[id] = { Id = id, Module = section, Page = page, Handle = handle or {}, Button = button, Label = label, Icon = icon, Badge = badge }
+        firstSection = firstSection or id
     end
 
     -- Red counter on Support when complaints are waiting.
@@ -553,13 +689,13 @@ function ComputerController.start()
     local boot = Ui.new("Frame", {
         Name = "Boot",
         Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = Color3.fromRGB(8, 10, 16),
+        BackgroundColor3 = T.Background,
         BorderSizePixel = 0,
         Visible = false,
         ZIndex = 40,
         Parent = window,
     })
-    Ui.corner(boot, 14)
+    Ui.corner(boot, 18)
     local bootLogo = Ui.new("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0.5, 0, 0.5, -60),
@@ -586,7 +722,7 @@ function ComputerController.start()
         TextXAlignment = Enum.TextXAlignment.Center,
         ZIndex = 41,
     })
-    local bootBar, bootFill = Ui.bar(boot, 0, T.Blue, {
+    local bootBar, bootFill = Ui.bar(boot, 0, T.Accent, {
         AnchorPoint = Vector2.new(0.5, 0),
         Position = UDim2.new(0.5, 0, 0.5, 64),
         Size = UDim2.fromOffset(260, 6),
@@ -631,11 +767,13 @@ function ComputerController.start()
     window.DescendantAdded:Connect(hookButton)
 
     local openToken = 0
+    local booted = false
     local function setOpen(open)
         if open == isOpen then
             return
         end
         isOpen = open
+        UiBus.set("ComputerOpen", open)
         Sfx.play("Swipe")
         gui.Enabled = open
         if not open then
@@ -647,10 +785,13 @@ function ComputerController.start()
         uiScale.Scale = target * 0.94
         Anim.tween(uiScale, 0.35, { Scale = target }, Enum.EasingStyle.Back)
         dim.BackgroundTransparency = 1
-        Anim.tween(dim, 0.3, { BackgroundTransparency = 0.45 })
-        playBoot()
+        Anim.tween(dim, 0.3, { BackgroundTransparency = 0.4 })
+        if not booted then -- the boot screen only the first time: the HUD opens this often
+            booted = true
+            playBoot()
+        end
         if not current then
-            openSection("Dashboard")
+            openSection(firstSection)
         end
         task.delay(0.05, paintNav) -- layout is ready one frame after the GUI is enabled
         table.clear(renderedVersion)
@@ -661,18 +802,6 @@ function ComputerController.start()
         task.spawn(function()
             while isOpen and myToken == openToken do
                 task.wait(REFRESH_SECONDS)
-                -- Walked away from the computer: close.
-                local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-                local near = false
-                for _, screen in CollectionService:GetTagged(C.ComputerTag) do
-                    if root and screen:IsA("BasePart") and (screen.Position - root.Position).Magnitude <= C.UseDistance + 8 then
-                        near = true
-                    end
-                end
-                if not near then
-                    setOpen(false)
-                    break
-                end
                 if stale then
                     fetch()
                 end
@@ -689,11 +818,31 @@ function ComputerController.start()
     Remotes.get("CompanyOpen").OnClientEvent:Connect(function()
         setOpen(true)
     end)
+    -- The HUD's Store / Company buttons: open anywhere, straight on a section.
+    UiBus.register("OpenComputer", function(sectionId)
+        setOpen(true)
+        if type(sectionId) == "string" and sections[sectionId] and current ~= sections[sectionId] then
+            openSection(sectionId)
+            task.delay(0.05, paintNav)
+        end
+    end)
+    UiBus.register("CloseComputer", function()
+        setOpen(false)
+    end)
+    UiBus.observe("TabletOpen", function(value)
+        if value == true then
+            setOpen(false)
+        end
+    end)
     Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(rescale)
 
     -- Monitors in the world -----------------------------------------------------------------
     local function addMonitor(screen)
         if not screen:IsA("BasePart") or monitorGuis[screen] then
+            return
+        end
+        if not isMyComputer(screen) then
+            -- someone else's office: wait until it might become ours (party co-owner)
             return
         end
         local boot = screen:FindFirstChild("BootScreen")
@@ -712,7 +861,7 @@ function ComputerController.start()
         })
         local background = Ui.new("Frame", {
             Size = UDim2.fromScale(1, 1),
-            BackgroundColor3 = Color3.fromRGB(12, 16, 24),
+            BackgroundColor3 = T.Background,
             BorderSizePixel = 0,
             Parent = surface,
         })

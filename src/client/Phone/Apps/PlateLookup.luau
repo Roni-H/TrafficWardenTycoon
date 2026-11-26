@@ -19,27 +19,31 @@ function App.build(page, ctx)
     local scroll = Ui.scroll(page)
 
     local searchCard = Ui.card(scroll, { LayoutOrder = 1 })
-    Ui.text(searchCard, K("lookup.plate"), 10, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
+    Ui.label(searchCard, K("lookup.plate"), 1)
     local searchRow = Ui.new("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 40),
+        Size = UDim2.new(1, 0, 0, 46),
+        LayoutOrder = 2,
         Parent = searchCard,
     })
     local box = Ui.new("TextBox", {
-        Size = UDim2.new(1, -72, 1, 0),
-        BackgroundColor3 = T.Tile,
+        Size = UDim2.new(1, -92, 1, 0),
+        BackgroundColor3 = T.Background,
         BorderSizePixel = 0,
         ClearTextOnFocus = false,
         Font = Enum.Font.GothamBold,
         PlaceholderText = "ABC-123",
         PlaceholderColor3 = T.Muted,
         Text = "",
-        TextSize = 18,
+        TextSize = 20,
         TextColor3 = T.Text,
         Parent = searchRow,
     })
-    Ui.corner(box, 10)
-    Ui.stroke(box)
+    Ui.corner(box, Ui.Radius.Control)
+    local boxStroke = Ui.stroke(box)
+    box.Focused:Connect(function()
+        boxStroke.Color = T.Accent
+    end)
 
     local resultCard
     local function search()
@@ -57,18 +61,19 @@ function App.build(page, ctx)
     end
 
     Ui.button(searchRow, K("lookup.search"), search, {
+        Variant = "primary",
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
-        Size = UDim2.new(0, 64, 1, 0),
-        BackgroundColor3 = Color3.fromRGB(52, 120, 246),
+        Size = UDim2.new(0, 84, 1, 0),
     })
     box.FocusLost:Connect(function(enterPressed)
+        boxStroke.Color = T.CardStroke
         if enterPressed then
             search()
         end
     end)
 
-    Ui.button(scroll, Locale.format("\u{1F4F7}  {text}", { text = K("lookup.scan") }), function()
+    Ui.button(searchCard, Locale.format("\u{1F4E1}  {text}", { text = K("lookup.scan") }), function()
         local record = State.scan()
         if record then
             box.Text = record.Plate
@@ -76,49 +81,61 @@ function App.build(page, ctx)
         else
             ctx.toast(K("phone.none_in_range", { n = ctx.stat("ScanDistance") }), "bad")
         end
-    end, { LayoutOrder = 2, BackgroundColor3 = T.BlueBg, TextColor3 = T.Blue })
+    end, { Variant = "info", LayoutOrder = 3 })
 
     resultCard = Ui.card(scroll, { LayoutOrder = 3, Visible = false })
     local plateRow = Ui.new("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 30),
+        Size = UDim2.new(1, 0, 0, 44),
         LayoutOrder = 1,
         Parent = resultCard,
     })
-    local plateLabel = Ui.text(plateRow, "", 24, {
-        Size = UDim2.new(0.65, 0, 1, 0),
-        Font = Enum.Font.GothamBold,
-        TextWrapped = false,
-    })
+    local plate = Ui.plate(plateRow, 42, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) })
     local stateBadge = Ui.badge(plateRow, "", "good", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.fromScale(1, 0.5),
     })
-    local makeValue = Ui.row(resultCard, K("lookup.make"), "", { LayoutOrder = 2 })
-    local yearValue = Ui.row(resultCard, K("lookup.year"), "", { LayoutOrder = 3 })
-    local colorValue = Ui.row(resultCard, K("lookup.color"), "", { LayoutOrder = 4 })
-    local locationValue = Ui.row(resultCard, K("label.location"), "", { LayoutOrder = 5 })
-    local paymentValue = Ui.row(resultCard, K("lookup.payment"), "", { LayoutOrder = 6 })
-    local permitValue = Ui.row(resultCard, K("label.permit"), "", { LayoutOrder = 7 })
-    local previousValue = Ui.row(resultCard, K("lookup.previous"), "", { LayoutOrder = 8 })
-    local distanceValue = Ui.row(resultCard, K("label.distance"), "", { LayoutOrder = 9 })
+    Ui.divider(resultCard, 2)
+    local makeValue = Ui.row(resultCard, K("lookup.make"), "", { LayoutOrder = 3 })
+    local yearValue = Ui.row(resultCard, K("lookup.year"), "", { LayoutOrder = 4 })
+    local colorValue = Ui.row(resultCard, K("lookup.color"), "", { LayoutOrder = 5 })
+    local locationValue = Ui.row(resultCard, K("label.location"), "", { LayoutOrder = 6 })
+    Ui.divider(resultCard, 7)
+    local paymentValue = Ui.row(resultCard, K("lookup.payment"), "", { LayoutOrder = 8 })
+    local permitValue = Ui.row(resultCard, K("label.permit"), "", { LayoutOrder = 9 })
+    local previousValue = Ui.row(resultCard, K("lookup.previous"), "", { LayoutOrder = 10 })
+    local distanceValue = Ui.row(resultCard, K("label.distance"), "", { LayoutOrder = 11 })
+    local observedValue = Ui.row(resultCard, K("label.observed"), "", { LayoutOrder = 12 })
+    -- "Paid parking spot · Downtown" when the record says which area the car is in.
+    local function placeText(record)
+        local text = Locale.resolve(record.Location)
+        if record.AreaId and Locale.has("area." .. record.AreaId) then
+            text ..= "  \u{b7}  " .. L("area." .. record.AreaId)
+        end
+        return text
+    end
 
-    local actions = Ui.grid(scroll, 2, 38, 8, { LayoutOrder = 4, Visible = false })
-    Ui.button(actions, Locale.format("{text} \u{2192}", { text = K("control.photos") }), function()
+
+    local actions = Ui.grid(scroll, 2, 44, 8, { LayoutOrder = 4, Visible = false })
+    Ui.button(actions, Locale.format("\u{1F4F7}  {text}", { text = K("control.photos") }), function()
         ctx.openApp("Camera")
-    end)
-    Ui.button(actions, Locale.format("{text} \u{2192}", { text = K("app.Ticket.name") }), function()
+    end, { LayoutOrder = 1 })
+    Ui.button(actions, Locale.format("\u{1F9FE}  {text}", { text = K("app.Ticket.name") }), function()
         ctx.openApp("Ticket")
-    end, { BackgroundColor3 = Color3.fromRGB(150, 40, 40) })
+    end, { Variant = "danger", LayoutOrder = 2 })
+
+    local hint = Ui.emptyState(scroll, "\u{1F50D}", K("phone.select_hint"))
+    hint.LayoutOrder = 5
 
     local function refresh()
         local record = State.Record
         resultCard.Visible = record ~= nil
+        hint.Visible = record == nil
         actions.Visible = record ~= nil and not record.Ticketed
         if not record then
             return
         end
-        plateLabel.Text = record.Plate
+        Ui.setPlate(plate, record.Plate)
         if record.Ticketed then
             stateBadge.Text = L("status.ticketed")
             Ui.setTone(stateBadge, "good")
@@ -132,7 +149,9 @@ function App.build(page, ctx)
         makeValue.Text = record.Make
         yearValue.Text = tostring(record.Year)
         colorValue.Text = Locale.resolve(record.Color)
-        locationValue.Text = Locale.resolve(record.Location)
+        locationValue.Text = placeText(record)
+        observedValue.Parent.Visible = record.ObservedAt ~= nil
+        observedValue.Text = tostring(record.ObservedAt or "-")
         paymentValue.Text = Locale.resolve(record.PaymentText)
         local _, paymentTone = State.paymentSummary(record)
         paymentValue.TextColor3 = (Ui.tone(paymentTone))

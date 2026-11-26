@@ -31,6 +31,7 @@ local Anim = require(Util:WaitForChild("Anim"))
 local Settings = require(Util:WaitForChild("Settings"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local Waypoint = require(Util:WaitForChild("Waypoint"))
+local UiBus = require(Util:WaitForChild("UiBus"))
 
 local L, K = Locale.get, Locale.token
 local TOGGLE_KEY = Enum.KeyCode.M
@@ -213,9 +214,11 @@ function MapController.start()
         { K("citymap.park"), palette[4], "square" },
         { K("citymap.water"), palette[1], "square" },
         { K("citymap.building"), palette[8], "square" },
+        { K("citymap.locked_legend"), Color3.fromRGB(70, 72, 80), "square" },
         { K("citymap.hq"), COLORS.HQ, "square" },
         { K("citymap.you"), COLORS.Self, "arrow" },
         { K("citymap.players"), COLORS.Player, "dot" },
+        { K("citymap.staff"), COLORS.Staff, "dot" },
         { K("citymap.car"), COLORS.Car, "dot" },
         { K("map.waypoint"), COLORS.Waypoint, "pin" },
     }
@@ -418,6 +421,7 @@ function MapController.start()
             return
         end
         bigMapOpen = open
+        UiBus.set("MapOpen", open)
         bigGui.Enabled = open
         hud.Enabled = not open and minimapAllowed()
         Sfx.play("Swipe")
@@ -505,6 +509,17 @@ function MapController.start()
     miniButton.Activated:Connect(function()
         setBigMapOpen(true)
     end)
+    -- The HUD's Map button.
+    UiBus.register("ToggleMap", function()
+        setBigMapOpen(not bigMapOpen)
+    end)
+    for _, key in { "ComputerOpen", "TabletOpen", "InspectOpen" } do
+        UiBus.observe(key, function(value)
+            if value == true then
+                setBigMapOpen(false)
+            end
+        end)
+    end
     UserInputService.InputBegan:Connect(function(input, gameProcessed)
         if not gameProcessed and input.KeyCode == TOGGLE_KEY then
             setBigMapOpen(not bigMapOpen)

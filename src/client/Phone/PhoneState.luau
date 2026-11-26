@@ -76,6 +76,12 @@ local function addHistory(plate, kind, text)
     end
 end
 
+-- Used by the inspect panel (InspectController), which decides without the phone.
+function State.log(plate, kind, text)
+    addHistory(plate, kind, text)
+    changed()
+end
+
 local function setRecord(record, logIt)
     State.Record = record
     if record and logIt and not inspected[record.Plate] then
@@ -183,6 +189,7 @@ local PAYMENT_SUMMARY = {
 local PERMIT_SUMMARY = {
     Resident = { "permit.short.Resident", "good" },
     Disabled = { "permit.short.Disabled", "good" },
+    Delivery = { "permit.short.Delivery", "good" },
     None = { "permit.short.None", "none" },
 }
 

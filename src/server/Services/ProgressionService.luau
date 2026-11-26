@@ -59,7 +59,7 @@ end
 
 function ProgressionService.start()
     GameEvents.on("TicketIssued", function(event)
-        ProgressionService.addXp(event.Player, event.Violation.Xp)
+        ProgressionService.addXp(event.Player, event.Violation.Xp * (event.XpMultiplier or 1))
     end)
     GameEvents.on("LegalCarCleared", function(player)
         ProgressionService.addXp(player, Config.Progression.LegalCarXp)

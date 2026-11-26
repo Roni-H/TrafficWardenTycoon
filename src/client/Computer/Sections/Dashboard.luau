@@ -15,12 +15,12 @@ function Section.build(page, ctx)
     local Ui, Format = ctx.Ui, ctx.Format
     local T = Ui.Theme
     local scroll = Ui.scroll(page)
-    Ui.padding(scroll, 18, 20)
+    Ui.padding(scroll, 22, 26)
 
     local header = Ui.header(scroll, K("section.Dashboard"), "", 1)
     local subtitleLabel = header:GetChildren()[2]
 
-    local grid = Ui.grid(scroll, 4, 86, 12, { LayoutOrder = 2 })
+    local grid = Ui.grid(scroll, 4, 92, 12, { LayoutOrder = 2 })
     local function tile(caption, section, icon, accent)
         local _, value = Ui.stat(grid, caption, "-", function()
             ctx.open(section)
@@ -39,21 +39,21 @@ function Section.build(page, ctx)
     local chart = Ui.barChart(scroll, K("dashboard.chart"), {
         { Name = K("label.income"), Color = T.Green },
         { Name = K("section.Tickets"), Color = T.Blue },
-    }, 130, 3, function(value)
+    }, 140, 3, function(value)
         return tostring(value)
     end)
 
-    local columns = Ui.grid(scroll, 2, 300, 12, { LayoutOrder = 4 })
+    local columns = Ui.grid(scroll, 2, 356, 12, { LayoutOrder = 4 })
     local function panel(title)
         local card = Ui.new("Frame", { BackgroundColor3 = T.Card, BorderSizePixel = 0, Parent = columns })
-        Ui.corner(card, 12)
+        Ui.corner(card, 16)
         Ui.stroke(card)
-        Ui.padding(card, 12)
-        Ui.list(card, 6)
+        Ui.padding(card, 14)
+        Ui.list(card, 8)
         Ui.sectionTitle(card, title, 0)
         local list = Ui.new("Frame", {
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 1, -24),
+            Size = UDim2.new(1, 0, 1, -26),
             LayoutOrder = 1,
             Parent = card,
         })
@@ -99,9 +99,9 @@ function Section.build(page, ctx)
 
             Ui.clear(latestTickets)
             if #s.Tickets == 0 then
-                Ui.text(latestTickets, L("dashboard.no_tickets"), 12, {
+                Ui.text(latestTickets, L("dashboard.no_tickets"), 13, {
                     TextColor3 = T.SubText,
-                    Size = UDim2.new(1, 0, 0, 34),
+                    Size = UDim2.new(1, 0, 0, 40),
                 })
             end
             for index = 1, math.min(#s.Tickets, 7) do
@@ -114,12 +114,12 @@ function Section.build(page, ctx)
                     { Width = 0.26, Badge = { Text = status, Tone = tone } },
                 }, function()
                     ctx.open("Tickets", { select = ticket.Id })
-                end, { LayoutOrder = index, BackgroundColor3 = T.Tile })
+                end, { LayoutOrder = index })
             end
 
             Ui.clear(latestEvents)
             if #s.Transactions == 0 then
-                Ui.text(latestEvents, L("finance.empty"), 12, { TextColor3 = T.SubText })
+                Ui.text(latestEvents, L("finance.empty"), 13, { TextColor3 = T.SubText })
             end
             for index = 1, math.min(#s.Transactions, 7) do
                 local entry = s.Transactions[index]
@@ -133,7 +133,7 @@ function Section.build(page, ctx)
                         Bold = true,
                         Color = if entry.Amount >= 0 then T.Green else T.Red,
                     },
-                }, nil, { LayoutOrder = index, BackgroundColor3 = T.Tile })
+                }, nil, { LayoutOrder = index })
             end
         end,
     }

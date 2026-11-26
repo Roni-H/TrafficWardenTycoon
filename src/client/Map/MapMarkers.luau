@@ -19,6 +19,19 @@ local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Lo
 local Ui = require(script.Parent.Parent:WaitForChild("Phone"):WaitForChild("Ui"))
 local Waypoint = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Waypoint"))
 
+-- Six offices stand in the HQ Park: only the desk computer of this player's own office
+-- (or the party owner's office) counts as "mine".
+local function isMyComputer(screen)
+    local holder = screen:FindFirstAncestorWhichIsA("Model")
+    while holder and holder:GetAttribute("PlotIndex") == nil do
+        holder = holder:FindFirstAncestorWhichIsA("Model")
+    end
+    if not holder then
+        return true
+    end
+    local PlotLayout = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PlotLayout"))
+    return holder:GetAttribute("PlotIndex") == PlotLayout.myPlot()
+end
 local MapMarkers = {}
 
 MapMarkers.Colors = {
@@ -27,6 +40,7 @@ MapMarkers.Colors = {
     Car = Color3.fromRGB(255, 190, 70),
     Selected = Color3.fromRGB(255, 80, 80),
     HQ = Color3.fromRGB(52, 120, 246),
+    Staff = Color3.fromRGB(62, 218, 134), -- your field wardens
     Waypoint = Color3.fromRGB(255, 80, 80),
 }
 local COLORS = MapMarkers.Colors
@@ -188,7 +202,7 @@ function MapMarkers.update(renderer, layer, options)
     end
 
     for index, screen in CollectionService:GetTagged(Config.Company.ComputerTag) do
-        if screen:IsA("BasePart") then
+        if screen:IsA("BasePart") and isMyComputer(screen) then
             local point = renderer:worldToView(screen.Position.X, screen.Position.Z)
             if inView(point, 20) then
                 local badge = layer:get("hq" .. index, function()
@@ -222,6 +236,41 @@ function MapMarkers.update(renderer, layer, options)
                     dot.BackgroundColor3 = if selected then COLORS.Selected else COLORS.Car
                     dot.Position = UDim2.fromOffset(point.X, point.Y)
                 end
+            end
+        end
+    end
+
+    -- Your hired field wardens walking their areas (StaffController simulates them).
+    local okStaff, staff = pcall(function()
+        return require(script.Parent.Parent:WaitForChild("Controllers"):WaitForChild("StaffController")).positions()
+    end)
+    if okStaff and staff then
+        for name, position in staff do
+            local point = renderer:worldToView(position.X, position.Z)
+            if inView(point, 8) then
+                local marker = layer:get("staff" .. name, function()
+                    local frame = MapMarkers.dot(COLORS.Staff, (options.PlayerSize or 8) + 2)
+                    Ui.text(frame, "\u{1F46E}", math.max((options.PlayerSize or 8) - 1, 8), {
+                        Size = UDim2.fromScale(1, 1),
+                        TextXAlignment = Enum.TextXAlignment.Center,
+                        TextWrapped = false,
+                        ZIndex = 4,
+                    })
+                    if options.Names then
+                        Ui.text(frame, name, 11, {
+                            AnchorPoint = Vector2.new(0.5, 1),
+                            Position = UDim2.new(0.5, 0, 0, -2),
+                            Size = UDim2.fromOffset(120, 14),
+                            Font = Enum.Font.GothamBold,
+                            TextColor3 = COLORS.Staff,
+                            TextXAlignment = Enum.TextXAlignment.Center,
+                            TextStrokeTransparency = 0.3,
+                            TextWrapped = false,
+                        })
+                    end
+                    return frame
+                end)
+                marker.Position = UDim2.fromOffset(point.X, point.Y)
             end
         end
     end

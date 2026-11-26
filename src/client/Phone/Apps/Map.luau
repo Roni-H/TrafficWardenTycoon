@@ -81,7 +81,7 @@ function App.build(page, ctx)
         TextStrokeTransparency = 0.4,
         ZIndex = 8,
     })
-    local scaleLabel = Ui.text(view, "", 10, {
+    local scaleLabel = Ui.text(view, "", 11, {
         AnchorPoint = Vector2.new(0, 1),
         Position = UDim2.new(0, 10, 1, -8),
         Size = UDim2.fromOffset(90, 14),
@@ -123,7 +123,7 @@ function App.build(page, ctx)
         BackgroundColor3 = T.BlueBg,
         TextColor3 = T.Blue,
     })
-    Ui.text(info, K("map.tap_hint"), 10, {
+    Ui.text(info, K("map.tap_hint"), 11, {
         LayoutOrder = 4,
         TextColor3 = T.SubText,
         Size = UDim2.new(1, 0, 0, 0),

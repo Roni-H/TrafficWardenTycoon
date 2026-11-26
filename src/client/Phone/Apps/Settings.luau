@@ -33,7 +33,7 @@ function App.build(page, ctx)
         Parent = profileRow,
     })
     Ui.corner(avatar, 26)
-    Ui.stroke(avatar, Color3.fromRGB(64, 140, 255), 2)
+    Ui.stroke(avatar, T.Accent, 2)
     task.spawn(function()
         local ok, image = pcall(Players.GetUserThumbnailAsync, Players, ctx.Player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
         if ok then
@@ -56,7 +56,7 @@ function App.build(page, ctx)
     local order = 1
     local function group(title)
         order += 1
-        Ui.text(scroll, title, 10, {
+        Ui.text(scroll, title, 11, {
             Font = Enum.Font.GothamBold,
             TextColor3 = T.SubText,
             LayoutOrder = order,
@@ -69,15 +69,17 @@ function App.build(page, ctx)
 
     -- iOS-style switch row.
     local function switchRow(card, title, description, key)
-        local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, description and 36 or 26), Parent = card })
-        Ui.text(row, title, 13, {
-            Size = UDim2.new(1, -60, 0, 18),
+        local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, description and 40 or 28), Parent = card })
+        Ui.text(row, title, 14, {
+            Size = UDim2.new(1, -60, 0, 20),
             Font = Enum.Font.GothamBold,
         })
         if description then
-            Ui.text(row, description, 10, {
-                Position = UDim2.fromOffset(0, 19),
-                Size = UDim2.new(1, -60, 0, 14),
+            Ui.text(row, description, 11, {
+                Position = UDim2.fromOffset(0, 22),
+                Size = UDim2.new(1, -60, 0, 16),
+                TextWrapped = false,
+                TextTruncate = Enum.TextTruncate.AtEnd,
                 TextColor3 = T.SubText,
             })
         end
@@ -104,7 +106,7 @@ function App.build(page, ctx)
             local goal = {
                 Position = if on then UDim2.new(1, -24, 0.5, 0) else UDim2.new(0, 2, 0.5, 0),
             }
-            local color = if on then Color3.fromRGB(52, 199, 89) else Color3.fromRGB(72, 72, 80)
+            local color = if on then T.Green else T.Tile:Lerp(T.Muted, 0.35)
             if animate then
                 Anim.tween(knob, 0.22, goal, Enum.EasingStyle.Back)
                 Anim.tween(track, 0.22, { BackgroundColor3 = color })
@@ -134,7 +136,7 @@ function App.build(page, ctx)
         Ui.corner(bar, 9)
         local indicator = Ui.new("Frame", {
             Size = UDim2.new(1 / #options, -4, 1, -4),
-            BackgroundColor3 = Color3.fromRGB(64, 140, 255),
+            BackgroundColor3 = T.Accent,
             BorderSizePixel = 0,
             Parent = bar,
         })
@@ -168,7 +170,97 @@ function App.build(page, ctx)
                 indicator.Position = goal.Position
             end
             for index, label in labels do
-                label.TextColor3 = if index == value then Color3.new(1, 1, 1) else T.SubText
+                label.TextColor3 = if index == value then T.OnAccent else T.SubText
+            end
+        end
+        refreshers[key] = render
+        render(false)
+    end
+
+    -- Volume slider: settings 1..11 = 0..100 %. Tap or drag the bar, or use - / +.
+    local UserInputService = game:GetService("UserInputService")
+    local function volumeRow(card, title, key)
+        local options = ctx.Config.PlayerSettings[key].Options
+        local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 54), Parent = card })
+        Ui.text(row, title, 13, { Size = UDim2.new(1, -60, 0, 18), Font = Enum.Font.GothamBold, TextWrapped = false })
+        local valueLabel = Ui.text(row, "", 12, {
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.fromScale(1, 0),
+            Size = UDim2.fromOffset(60, 18),
+            Font = Enum.Font.GothamBold,
+            TextColor3 = T.SubText,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            TextWrapped = false,
+        })
+        local function step(delta)
+            local value = math.clamp((Settings.get(key) or 1) + delta, 1, options)
+            Sfx.play("Click")
+            Settings.set(key, value)
+        end
+        local minus = Ui.button(row, "\u{2212}", function()
+            step(-1)
+        end, { Position = UDim2.fromOffset(0, 24), Size = UDim2.fromOffset(28, 26), TextSize = 16 })
+        local plus = Ui.button(row, "+", function()
+            step(1)
+        end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 24), Size = UDim2.fromOffset(28, 26), TextSize = 16 })
+        minus:SetAttribute("AnimPress", true)
+        plus:SetAttribute("AnimPress", true)
+        local track = Ui.new("TextButton", {
+            Position = UDim2.new(0, 36, 0, 32),
+            Size = UDim2.new(1, -72, 0, 10),
+            BackgroundColor3 = T.Tile,
+            BorderSizePixel = 0,
+            AutoButtonColor = false,
+            Text = "",
+            Parent = row,
+        })
+        Ui.corner(track, 5)
+        local fill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Accent, BorderSizePixel = 0, Parent = track })
+        Ui.corner(fill, 5)
+        local knob = Ui.new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0, 0.5),
+            Size = UDim2.fromOffset(18, 18),
+            BackgroundColor3 = Color3.new(1, 1, 1),
+            BorderSizePixel = 0,
+            ZIndex = 2,
+            Parent = track,
+        })
+        Ui.corner(knob, 9)
+        local function setFromX(x)
+            local fraction = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+            local value = 1 + math.round(fraction * (options - 1))
+            if value ~= Settings.get(key) then
+                Settings.set(key, value)
+            end
+        end
+        local dragging = false
+        track.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                setFromX(input.Position.X)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                setFromX(input.Position.X)
+            end
+        end)
+        UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+            end
+        end)
+        local function render(animate)
+            local value = Settings.get(key) or 1
+            local fraction = (value - 1) / (options - 1)
+            valueLabel.Text = math.round(fraction * 100) .. " %"
+            if animate then
+                Anim.tween(fill, 0.12, { Size = UDim2.fromScale(fraction, 1) })
+                Anim.tween(knob, 0.12, { Position = UDim2.fromScale(fraction, 0.5) })
+            else
+                fill.Size = UDim2.fromScale(fraction, 1)
+                knob.Position = UDim2.fromScale(fraction, 0.5)
             end
         end
         refreshers[key] = render
@@ -241,8 +333,8 @@ function App.build(page, ctx)
         refreshers.Language = function()
             for index, button in buttons do
                 local selected = index == Settings.get("Language")
-                button.BackgroundColor3 = if selected then T.BlueBg else T.Tile
-                button.TextColor3 = if selected then T.Blue else T.Text
+                button.BackgroundColor3 = if selected then T.AmberBg else T.Tile
+                button.TextColor3 = if selected then T.Amber else T.Text
             end
         end
         refreshers.Language()
@@ -274,7 +366,7 @@ function App.build(page, ctx)
                 }),
                 Parent = tile,
             })
-            rings[index] = Ui.stroke(tile, Color3.fromRGB(64, 140, 255), 0)
+            rings[index] = Ui.stroke(tile, T.Accent, 0)
             tile.Activated:Connect(function()
                 Settings.set("Wallpaper", index)
             end)
@@ -296,6 +388,11 @@ function App.build(page, ctx)
     local appearance = group(K("settings.appearance"))
     wallpaperRow(appearance)
     segmentRow(appearance, K("settings.phone_size"), "PhoneSize", { K("settings.small"), K("settings.normal"), K("settings.large") })
+
+    local volume = group(K("settings.volume"))
+    volumeRow(volume, Locale.format("\u{1F3B5}  {text}", { text = K("settings.music_volume") }), "MusicVolume")
+    volumeRow(volume, Locale.format("\u{1F514}  {text}", { text = K("settings.effects_volume") }), "EffectsVolume")
+    volumeRow(volume, Locale.format("\u{1F3DF}\u{FE0F}  {text}", { text = K("settings.ambience_volume") }), "AmbienceVolume")
 
     local feel = group(K("settings.feel"))
     switchRow(feel, K("settings.sounds"), K("settings.sounds_desc"), "Sounds")

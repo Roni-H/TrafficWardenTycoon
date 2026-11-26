@@ -39,12 +39,13 @@ function App.build(page, ctx)
     local finder = Ui.new("Frame", {
         BackgroundColor3 = Color3.new(0, 0, 0),
         BorderSizePixel = 0,
-        Size = UDim2.new(1, 0, 0, 190),
+        Size = UDim2.new(1, 0, 0, 204),
         ClipsDescendants = true,
         LayoutOrder = 1,
         Parent = scroll,
     })
-    Ui.corner(finder, 12)
+    Ui.corner(finder, 16)
+    Ui.stroke(finder)
     local viewport = Ui.new("ViewportFrame", {
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.fromRGB(70, 88, 104),
@@ -54,7 +55,7 @@ function App.build(page, ctx)
         LightDirection = Vector3.new(-1, -1, -0.5),
         Parent = finder,
     })
-    Ui.corner(viewport, 12)
+    Ui.corner(viewport, 16)
     local viewCamera = Instance.new("Camera")
     viewCamera.FieldOfView = 50
     viewCamera.Parent = viewport
@@ -75,7 +76,7 @@ function App.build(page, ctx)
             })
         end
     end
-    Ui.text(finder, "\u{25CF} REC", 10, {
+    Ui.text(finder, "\u{25CF} REC", 11, {
         Position = UDim2.fromOffset(20, 18),
         Size = UDim2.fromOffset(60, 14),
         Font = Enum.Font.GothamBold,
@@ -116,39 +117,37 @@ function App.build(page, ctx)
 
     -- Shot list
     local listCard = Ui.card(scroll, { LayoutOrder = 2 })
-    Ui.text(listCard, K("camera.targets"), 10, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
+    Ui.label(listCard, K("camera.targets"), 0)
     local shotLabels = {}
     for index in targets do
-        shotLabels[index] = Ui.text(listCard, "", 13, { LayoutOrder = index + 1 })
+        shotLabels[index] = Ui.text(listCard, "", 14, { LayoutOrder = index + 1, Size = UDim2.new(1, 0, 0, 22) })
     end
 
     -- Shutter
     local shutterRow = Ui.new("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 70),
+        Size = UDim2.new(1, 0, 0, 84),
         LayoutOrder = 3,
         Parent = scroll,
     })
     local shutter = Ui.new("TextButton", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(62, 62),
+        Size = UDim2.fromOffset(68, 68),
         BackgroundColor3 = Color3.new(1, 1, 1),
         AutoButtonColor = true,
         Text = "",
         Parent = shutterRow,
     })
-    Ui.corner(shutter, 31)
+    Ui.corner(shutter, 34)
     shutter:SetAttribute("PressSound", "None") -- the shutter sound plays only on success
-    Ui.stroke(shutter, Color3.fromRGB(120, 120, 128), 4)
+    Ui.stroke(shutter, T.Accent, 4)
 
     local continueButton = Ui.button(scroll, K("camera.continue"), function()
         ctx.openApp("Ticket")
     end, {
         LayoutOrder = 4,
-        BackgroundColor3 = T.GreenBg,
-        TextColor3 = T.Green,
-        TextSize = 13,
+        Variant = "primary",
         Visible = false,
     })
 
@@ -203,13 +202,13 @@ function App.build(page, ctx)
             label.Text = (if done then "\u{2713}  " elseif isNext then "\u{25B6}  " else "\u{25CB}  ")
                 .. index .. ". " .. L("photo." .. targets[index])
             label.TextColor3 = if done then T.Green elseif isNext then T.Text else T.Muted
-            label.Font = if isNext then Enum.Font.GothamBold else Enum.Font.Gotham
+            label.Font = if isNext then Enum.Font.GothamBold else Enum.Font.GothamMedium
         end
         local complete = record ~= nil and photos >= required
         continueButton.Visible = complete and not record.Ticketed
         shutter.BackgroundColor3 = if record and not complete and not record.Ticketed
             then Color3.new(1, 1, 1)
-            else Color3.fromRGB(90, 90, 96)
+            else T.Muted
         updateView()
     end
 

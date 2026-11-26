@@ -31,6 +31,7 @@ local Config = {
         EmployeeSlots = 0, -- workstations placed in the office
         VehicleSlots = 0, -- garage bays placed in the office
         PenaltyFactor = 1, -- multiplier on the warden's own penalties and court fees
+        Luck = 1, -- multiplier on the odds of rare violation cars (Shared/Rarity)
     },
 
     -- Test commands (AdminService). The place owner is always an admin.
@@ -43,31 +44,46 @@ local Config = {
 
     HQ = {
         ActionRange = 130, -- how far from the lot's centre building actions work
-        SpawnPosition = Vector3.new(1245, 284.4, -1508.5), -- pavement in front of the lot
+        SpawnPosition = Vector3.new(1440, 284.4, -1850), -- HQ Park street (PlotService then moves each player to their own plot)
     },
 
     Progression = {
         MaxLevel = 50,
         XpBase = 40, -- XP to the next level = XpBase + XpPerLevel * level
         XpPerLevel = 15,
+        -- The first levels come fast so a new player feels the game moving at once:
+        -- XP from level n to n + 1 for n = 1..#EarlyXp (a ticket gives ~20 XP).
+        EarlyXp = { 20, 30, 45, 60, 75, 95, 115, 135, 160 },
         LegalCarXp = 5, -- correctly marking a legal car as fine
         EmployeeTicketXp = 4,
         -- Most workstations / garage bays the office may have at a level.
         Capacity = {
             Employees = {
-                { Level = 6, Count = 1 },
+                { Level = 1, Count = 1 },
+                { Level = 4, Count = 2 },
                 { Level = 10, Count = 3 },
                 { Level = 20, Count = 5 },
                 { Level = 30, Count = 8 },
                 { Level = 40, Count = 10 },
                 { Level = 50, Count = 12 },
             },
+            -- Field wardens walk the streets and need no desk (CompanyService, StaffController).
+            Field = {
+                { Level = 1, Count = 1 },
+                { Level = 6, Count = 2 },
+                { Level = 12, Count = 3 },
+                { Level = 20, Count = 4 },
+                { Level = 30, Count = 6 },
+                { Level = 40, Count = 8 },
+                { Level = 50, Count = 10 },
+            },
+            -- Garage bays stand in the 8 parking slots outside the office (HQCatalog.GarageSlots).
             Vehicles = {
                 { Level = 19, Count = 1 },
                 { Level = 20, Count = 3 },
                 { Level = 30, Count = 5 },
-                { Level = 40, Count = 8 },
-                { Level = 50, Count = 12 },
+                { Level = 40, Count = 7 },
+                { Level = 50, Count = 8 },
             },
         },
     },
@@ -76,19 +92,46 @@ local Config = {
         StartingMoney = 0,
     },
 
+    -- New-player guide (TutorialService). Every finished step pays a little, so the first
+    -- minutes are a run of rewards and level-ups.
+    Tutorial = {
+        StepXp = { Inspect = 10, Decide = 40, Desk = 30, Hire = 45, Property = 40, Upgrade = 40, Level5 = 60, PatrolCar = 80, Level10 = 100 },
+        StepMoney = { Inspect = 10, Decide = 60, Desk = 40, Hire = 60, Property = 60, Upgrade = 80, Level5 = 150, PatrolCar = 200, Level10 = 500 },
+    },
+
+    -- Parking signs in the map, made readable on the client (SignController).
+    Signs = {
+        BoardScale = 1.45,
+        MaxTextSize = 120,
+    },
+
+    -- Opening cinematic and welcome (IntroController on the client).
+    Intro = {
+        SkipHoldSeconds = 0.6, -- hold Space (or the skip button) this long to skip
+    },
+
     Violations = {
-        -- Parts with this CollectionService tag mark where illegally parked cars may appear.
-        -- If the map has none, a ring of fallback spots around the origin is used.
+        -- Parts with this CollectionService tag mark where cars park (Map.ViolationSpots,
+        -- made by ServerStorage.Tools.SpotTool). Their attributes are the rules of the place;
+        -- Shared/ParkingRules turns place + car into the violation. Without tagged parts a
+        -- ring of fallback spots around the origin is used.
         SpotTag = "ViolationSpot",
         FallbackSpotCount = 8,
         FallbackSpotRadius = 45,
 
-        InitialCount = 3,
-        MaxActive = 8,
-        SpawnIntervalSeconds = 5,
-        ExpireSeconds = 150, -- an un-ticketed car drives off after this long (phone flow takes ~30-60 s)
+        -- Cars on the server: BaseCount + PerPlayer per player, spread over the players and
+        -- only in areas their company has opened, MinDistance..SpawnRadius studs from them.
+        BaseCount = 20,
+        PerPlayer = 10,
+        SpawnIntervalSeconds = 1,
+        MinDistance = 14,
+        SpawnRadius = 300,
+        DespawnDistance = 700, -- no player this close -> the car drives off
+        ExpireSeconds = 240, -- an untouched car drives off after this long
         TicketHoldSeconds = 1.5,
-        PromptDistance = 12,
+        DecidedDespawnSeconds = 2, -- a car judged legal / judged wrong drives off this fast
+        PromptDistance = 15, -- measured from the car's centre; cars are ~14 studs long
+        CarScale = 0.75, -- of the CityKit car models
 
         -- Same order as CarColorIds: the phone shows the text color.<id>.
         CarColors = {
@@ -101,33 +144,96 @@ local Config = {
             Color3.fromRGB(163, 162, 165),
         },
         CarColorIds = { "Red", "Blue", "Green", "Yellow", "Gray", "Orange", "Silver" },
+        -- CityKit model -> colour id the phone shows for it.
+        ModelColors = {
+            Car_Medium = "Blue", Car_Small = "Blue", Car_Muscle = "Blue", Car_Taxi = "Yellow",
+            Var_Medium_Red = "Red", Var_Medium_White = "Silver", Var_Medium_Black = "Gray", Var_Medium_Green = "Green",
+            Var_Small_Yellow = "Yellow", Var_Small_White = "Silver", Var_Small_Silver = "Silver", Var_Small_Orange = "Orange",
+            Var_Muscle_Black = "Gray", Var_Muscle_Green = "Green", Var_Muscle_Red = "Red", Var_Muscle_Purple = "Blue",
+        },
 
-        -- Chance that a spawned car is parked LEGALLY (valid payment or permit). The warden
-        -- has to check it with the phone - ticketing a legal car costs ComplaintPenalty.
-        LegalCarChance = 0.25,
+        -- Share of cars that are parked LEGALLY. Ticketing one costs ComplaintPenalty and
+        -- reputation; marking an illegal car as OK costs nothing but the ticket.
+        LegalCarChance = 0.4,
         ComplaintPenalty = 15,
         WrongReasonPenalty = 10, -- right car, wrong violation
 
-        -- Weight = relative spawn chance. Reward = base money per ticket.
-        -- The reason's name is the text violation.<Id>. Location (text location.<id>) / Payment /
-        -- Permit = what the vehicle lookup shows, i.e. the clues the warden uses to pick the reason.
-        -- Payment: "Valid" | "Expired" | "None".  Permit: "Resident" | "Disabled" | "None".
+        -- Weight = relative spawn chance. Reward = base money per ticket. UnlockLevel = the
+        -- player level from which such cars appear and the phone offers the reason.
+        -- Name: text violation.<Id>. Clue = where the warden sees it (text clue.<Clue>).
         Types = {
-            { Id = "ExpiredMeter", Location = "PaidSpot", Payment = "Expired", Permit = "None", Reward = 25, Weight = 40, Xp = 20 },
-            { Id = "Unpaid", Location = "PaidSpot", Payment = "None", Permit = "None", Reward = 30, Weight = 25, Xp = 20 },
-            { Id = "NoParking", Location = "NoParkingZone", Payment = "None", Permit = "None", Reward = 40, Weight = 25, Xp = 22 },
-            { Id = "Sidewalk", Location = "Sidewalk", Payment = "None", Permit = "None", Reward = 45, Weight = 15, Xp = 25 },
-            { Id = "DoubleParked", Location = "Roadway", Payment = "None", Permit = "None", Reward = 60, Weight = 12, Xp = 28 },
-            { Id = "Hydrant", Location = "Hydrant", Payment = "None", Permit = "None", Reward = 90, Weight = 6, Xp = 35 },
-            { Id = "DisabledBay", Location = "DisabledBay", Payment = "None", Permit = "None", Reward = 150, Weight = 2, Xp = 45 },
+            { Id = "Unpaid", UnlockLevel = 1, Clue = "Phone", Reward = 30, Weight = 30, Xp = 20 },
+            { Id = "ExpiredMeter", UnlockLevel = 1, Clue = "Phone", Reward = 25, Weight = 30, Xp = 20 },
+            { Id = "NoParking", UnlockLevel = 1, Clue = "Sign", Reward = 40, Weight = 22, Xp = 22 },
+            { Id = "NoDisc", UnlockLevel = 3, Clue = "Dashboard", Reward = 35, Weight = 18, Xp = 22 },
+            { Id = "DiscExpired", UnlockLevel = 3, Clue = "Dashboard", Reward = 35, Weight = 18, Xp = 24 },
+            { Id = "Hydrant", UnlockLevel = 4, Clue = "Sign", Reward = 90, Weight = 8, Xp = 30 },
+            { Id = "Sidewalk", UnlockLevel = 5, Clue = "Position", Reward = 45, Weight = 10, Xp = 25 },
+            { Id = "DisabledBay", UnlockLevel = 6, Clue = "Sign", Reward = 150, Weight = 5, Xp = 40 },
+            { Id = "WrongHours", UnlockLevel = 7, Clue = "Sign", Reward = 55, Weight = 14, Xp = 28 },
+            { Id = "DoubleParked", UnlockLevel = 8, Clue = "Position", Reward = 60, Weight = 8, Xp = 28 },
+            { Id = "WrongPermit", UnlockLevel = 12, Clue = "Phone", Reward = 70, Weight = 14, Xp = 32 },
+            { Id = "LoadingZone", UnlockLevel = 18, Clue = "Sign", Reward = 80, Weight = 12, Xp = 35 },
+            { Id = "OutsideLines", UnlockLevel = 22, Clue = "Position", Reward = 50, Weight = 8, Xp = 30 },
         },
+    },
 
-        -- Legally parked cars: picked at random when a car rolls LegalCarChance.
-        LegalProfiles = {
-            { Location = "PaidSpot", Payment = "Valid", Permit = "None" },
-            { Location = "ResidentZone", Payment = "None", Permit = "Resident" },
-            { Location = "DisabledBay", Payment = "None", Permit = "Disabled" },
+    -- Late-game content (phase 7). Unlock levels follow the plan's level table.
+    -- VIP cars: rare, bigger rewards, but a wrong ticket costs more (they have lawyers).
+    Vip = { UnlockLevel = 35, Chance = 0.06, RewardMultiplier = 3, XpMultiplier = 1.5, PenaltyMultiplier = 3 },
+    -- Extra actions on a car you just ticketed (prompts on the car).
+    Extras = {
+        Clamp = { UnlockLevel = 28, Reward = 60, Xp = 10, MinPrevious = 3 }, -- repeat offenders
+        Tow = {
+            UnlockLevel = 31, Reward = 120, Xp = 15,
+            Violations = { Hydrant = true, DisabledBay = true, NoParking = true, DoubleParked = true, LoadingZone = true },
         },
+        LingerSeconds = 25, -- how long a ticketed car waits for an extra action
+    },
+    -- City events: every IntervalSeconds one runs for DurationSeconds in one area.
+    Events = {
+        FirstDelaySeconds = 240,
+        IntervalSeconds = 600,
+        DurationSeconds = 180,
+        Types = {
+            { Id = "Rush", UnlockLevel = 38, RewardMultiplier = 1.5, CarMultiplier = 1.5, VipChance = 0,
+              Areas = { "CityCenter", "Downtown", "Northside", "Westside" } },
+            { Id = "Concert", UnlockLevel = 48, RewardMultiplier = 2, CarMultiplier = 1.6, VipChance = 0.3,
+              Areas = { "ArenaDistrict" } },
+        },
+    },
+
+    -- Daily login streak (DailyService). One claim per UTC day; missing a day starts the
+    -- streak again from day 1. Money scales with the level: Money * (1 + level * LevelScale).
+    Daily = {
+        LevelScale = 0.15,
+        Rewards = {
+            { Money = 250 },
+            { Money = 500, Xp = 40 },
+            { Money = 900 },
+            { Money = 600, Boost = { Multiplier = 2, Minutes = 15 } },
+            { Money = 2000, Xp = 120 },
+            { Money = 3500, Boost = { Multiplier = 2, Minutes = 30 } },
+            { Money = 10000, Car = "GoldPatrol", Boost = { Multiplier = 3, Minutes = 30 }, Big = true },
+        },
+    },
+
+    -- Starter Pack (StarterPackService): sold for Robux with a game pass. Put the pass id
+    -- here once it is made on the Creator Hub (Monetization > Passes). While it is 0 the
+    -- pack can only be "bought" in Studio, for testing.
+    StarterPack = {
+        GamePassId = 0,
+        PriceRobux = 99, -- shown on the offer; the real price is set on the pass
+        Money = 5000,
+        Car = "StarterRacer",
+        Boost = { Multiplier = 4, Minutes = 60 }, -- 4x money for 60 minutes of play time
+    },
+
+    -- Company parties (PartyService): invite friends to work in your company.
+    Party = {
+        MaxMembers = 3, -- besides the owner
+        WorkerShare = 0.3, -- part of a worker's ticket money they keep (the rest goes to the owner)
+        InviteSeconds = 60,
     },
 
     -- The warden's work phone (PhoneController on the client, phone remotes in ViolationService).
@@ -154,11 +260,21 @@ local Config = {
         MaxComplaints = 30,
         MaxTransactions = 40,
 
-        BaseTicketsPerHour = 0.6, -- per employee on shift, before level / vehicle / area
+        AlwaysOnDuty = true, -- staff work at their desks all the time (no shifts / days off)
+        BaseTicketsPerHour = 1, -- per employee on shift, before level / vehicle / area
+        -- Role of a hire: "Office" sits at a desk (needs a workstation), "Field" walks the
+        -- streets in uniform (no desk, own limit Progression.Capacity.Field) and writes more.
+        Roles = { "Office", "Field" },
+        FieldOutput = 1.3, -- tickets per hour multiplier for field wardens
         BaseErrorChance = 0.14, -- chance an employee's ticket is wrong
-        ComplaintChance = 0.02, -- per company hour, for a correct ticket
-        ComplaintWindowHours = 6, -- complaints only come in this many hours after the ticket
-        InvalidComplaintChance = 0.35, -- per company hour, for a wrong ticket
+        ComplaintChance = 0.008, -- per company hour, for a correct ticket
+        ComplaintWindowHours = 4, -- complaints only come in this many hours after the ticket
+        InvalidComplaintChance = 0.1, -- per company hour, for a wrong ticket
+        -- Keep Support calm: at most this many open at once, one new per tick, and a pause
+        -- (in company hours) between two new ones. No complaints before ComplaintUnlockLevel.
+        MaxOpenComplaints = 3,
+        ComplaintCooldownHours = 4,
+        ComplaintUnlockLevel = 8,
         PaidChance = 0.15, -- per company hour, an open ticket gets paid
         CourtFee = 25, -- extra cost when a rejected complaint about a wrong ticket wins in court
         CourtDelaySeconds = 90,
@@ -179,7 +295,7 @@ local Config = {
 
         -- Index = level. Salary is paid per company hour on shift.
         Levels = {
-            { UnlockLevel = 6, Salary = 8, HireFee = 100, PromoteCost = 0, Productivity = 1 },
+            { UnlockLevel = 1, Salary = 8, HireFee = 100, PromoteCost = 0, Productivity = 1 },
             { UnlockLevel = 14, Salary = 13, HireFee = 220, PromoteCost = 300, Productivity = 1.3 },
             { UnlockLevel = 18, Salary = 19, HireFee = 0, PromoteCost = 700, Productivity = 1.6 },
             { UnlockLevel = 26, Salary = 27, HireFee = 0, PromoteCost = 1500, Productivity = 1.9 },
@@ -187,13 +303,16 @@ local Config = {
         },
         SupervisorLevel = 4, -- this staff level and up can handle complaints (see Settings)
 
+        -- Map districts (Shared/CityAreas draws their borders). Old saves used Mall /
+        -- Residential / Harbour / Airport: CompanyService renames them (AreaRenames).
         Areas = {
-            { Id = "CityCenter", UnlockLevel = 1, Difficulty = 1, UnlockCost = 0, Capacity = 3, IncomeMultiplier = 1, ParkingSpots = 40 },
-            { Id = "Mall", UnlockLevel = 10, Difficulty = 2, UnlockCost = 1500, Capacity = 3, IncomeMultiplier = 1.25, ParkingSpots = 120 },
-            { Id = "Residential", UnlockLevel = 20, Difficulty = 3, UnlockCost = 3500, Capacity = 4, IncomeMultiplier = 1.5, ParkingSpots = 80 },
-            { Id = "Harbour", UnlockLevel = 30, Difficulty = 4, UnlockCost = 7000, Capacity = 4, IncomeMultiplier = 1.8, ParkingSpots = 60 },
-            { Id = "Airport", UnlockLevel = 40, Difficulty = 5, UnlockCost = 14000, Capacity = 5, IncomeMultiplier = 2.3, ParkingSpots = 300 },
+            { Id = "CityCenter", UnlockLevel = 1, Difficulty = 1, UnlockCost = 0, Capacity = 3, IncomeMultiplier = 1, ParkingSpots = 146, TicketMultiplier = 1 },
+            { Id = "Downtown", UnlockLevel = 10, Difficulty = 2, UnlockCost = 1500, Capacity = 3, IncomeMultiplier = 1.25, ParkingSpots = 111, TicketMultiplier = 1.6 },
+            { Id = "Northside", UnlockLevel = 20, Difficulty = 3, UnlockCost = 3500, Capacity = 4, IncomeMultiplier = 1.5, ParkingSpots = 116, TicketMultiplier = 2.4 },
+            { Id = "ArenaDistrict", UnlockLevel = 30, Difficulty = 4, UnlockCost = 7000, Capacity = 4, IncomeMultiplier = 1.8, ParkingSpots = 160, TicketMultiplier = 3.4 },
+            { Id = "Westside", UnlockLevel = 40, Difficulty = 5, UnlockCost = 14000, Capacity = 5, IncomeMultiplier = 2.3, ParkingSpots = 132, TicketMultiplier = 4.8 },
         },
+        AreaRenames = { Mall = "Downtown", Residential = "Northside", Harbour = "ArenaDistrict", Airport = "Westside" },
 
         VehicleTypes = {
             { Id = "Compact", UnlockLevel = 19, Name = "Lumi Compact", Kind = "Car", Cost = 600, Upkeep = 2, Bonus = 0.2 },
@@ -211,8 +330,16 @@ local Config = {
             Color3.fromRGB(40, 40, 46),
         },
 
-        FirstNames = { "Aino", "Eetu", "Helmi", "Juho", "Kaisa", "Lauri", "Mikko", "Noora", "Oskari", "Pia", "Sami", "Tiina", "Ville", "Elina", "Antti", "Sanna" },
-        LastNames = { "Korhonen", "Virtanen", "Mäkinen", "Nieminen", "Heinänen", "Laine", "Koskinen", "Järvinen", "Lehtonen", "Salminen", "Saarinen", "Rantanen" },
+        FirstNames = {
+            "Emma", "Jack", "Olivia", "Liam", "Sophie", "Noah", "Grace", "Ethan", "Chloe", "Mason",
+            "Lily", "Ryan", "Ava", "Tyler", "Mia", "Dylan", "Zoe", "Logan", "Ella", "Owen",
+        },
+        LastNames = {
+            "Smith", "Johnson", "Brown", "Taylor", "Miller", "Wilson", "Davis", "Clark", "Walker",
+            "Turner", "Parker", "Hughes", "Carter", "Morgan", "Bennett", "Cooper",
+        },
+        -- Names from before the English lists: CompanyService renames these staff on load.
+        OldFirstNames = { "Aino", "Eetu", "Helmi", "Juho", "Kaisa", "Lauri", "Mikko", "Noora", "Oskari", "Pia", "Sami", "Tiina", "Ville", "Elina", "Antti", "Sanna" },
     },
 
     -- Player settings (phone Settings app). Saved in the player's data by SettingsService.
@@ -227,10 +354,30 @@ local Config = {
         Banners = { Default = true }, -- notification banners on the phone
         Minimap = { Default = true },
         MinimapZoom = { Default = 2, Options = 3 }, -- near / normal / far
+        -- Volume sliders: value 1..11 = 0 % .. 100 % in steps of 10 (AudioController, Sfx).
+        MusicVolume = { Default = 4, Options = 11 },
+        EffectsVolume = { Default = 8, Options = 11 },
+        AmbienceVolume = { Default = 6, Options = 11 },
     },
 
     -- Short UI sound effects (Roblox's own GUI sounds, usable in any experience).
+    -- Background music (APM tracks, free to use) and ambience (see AudioController).
+    -- Light, upbeat tracks that sit under the gameplay (APM / DistroKid, free in experiences).
+    Music = {
+        "rbxassetid://82074170178180", -- Happy Lofi Pulse
+        "rbxassetid://9048728489", -- Stay Golden
+        "rbxassetid://1842189158", -- Drifting Sky (b)
+        "rbxassetid://112203877551912", -- Happy Street Glide
+        "rbxassetid://9041854870", -- Coastal Cruising D
+        "rbxassetid://106329087901743", -- Lofi Hip Hop Swing
+    },
+    StadiumSoundRange = 36, -- studs around the stadium where the crowd is heard (about 10 m)
+    MusicVolume = 0.5, -- at 100 % on the phone's music slider (the default slider is 30 %)
+    StadiumCrowd = "rbxassetid://9119562636",
+
     Sounds = {
+        Cash = "rbxassetid://101396758527961",
+        LevelUp = "rbxassetid://85188102085028",
         Click = "rbxassetid://15675059323",
         Select = "rbxassetid://17208396156",
         Swipe = "rbxassetid://17208405682",
@@ -245,7 +392,12 @@ local Config = {
     -- UnlockLevel + LevelStep * T. The effect is PerLevel of Kind ("Add" / "Bonus") on Stat.
     -- Every level 2-50 must open something: see Progression.unlocksAt.
     -- Texts: upgrade.<id>.name / .desc / .effect.
-    UpgradeOrder = { "Sneakers", "BetterPen", "Training", "Reach", "Radio", "Lawyer", "Anpr", "Camera" },
+    -- Group: "Player" (default, the warden) or "Building" (the office: each tier also adds to
+    -- the look of the building, see Client/HQ/HQExterior). Both are in the Upgrades menu.
+    UpgradeOrder = {
+        "Sneakers", "BetterPen", "Training", "Luck", "Reach", "Radio", "Lawyer", "Anpr", "Camera", "CctvNetwork", "Drone",
+        "Signage", "StaffParking", "Garden", "SolarRoof", "Security", "Fountain", "Billboard", "Statue",
+    },
     Upgrades = {
         Sneakers = {
             Icon = "\u{1F45F}",
@@ -282,10 +434,67 @@ local Config = {
             Stat = "ScanDistance", Kind = "Add", PerLevel = 5,
             MaxLevel = 8, BaseCost = 350, CostGrowth = 1.6, UnlockLevel = 11, LevelStep = 5,
         },
+        CctvNetwork = {
+            Icon = "\u{1F4F9}",
+            Stat = "EmployeeOutput", Kind = "Bonus", PerLevel = 0.08,
+            MaxLevel = 3, BaseCost = 3000, CostGrowth = 1.8, UnlockLevel = 32, LevelStep = 4,
+        },
+        Drone = {
+            Icon = "\u{1F6F8}",
+            Stat = "ScanDistance", Kind = "Add", PerLevel = 12,
+            MaxLevel = 3, BaseCost = 8000, CostGrowth = 1.7, UnlockLevel = 44, LevelStep = 2,
+        },
         Camera = {
             Icon = "\u{1F4F7}",
             Stat = "RequiredPhotos", Kind = "Add", PerLevel = -1,
             MaxLevel = 2, BaseCost = 900, CostGrowth = 8, UnlockLevel = 13, LevelStep = 20,
+        },
+        Luck = {
+            Icon = "\u{1F340}",
+            Stat = "Luck", Kind = "Bonus", PerLevel = 0.1,
+            MaxLevel = 20, BaseCost = 400, CostGrowth = 1.42, UnlockLevel = 6, LevelStep = 2,
+        },
+
+        -- Building upgrades ------------------------------------------------------------
+        Signage = {
+            Icon = "\u{1FAA7}", Group = "Building",
+            Stat = "TicketReward", Kind = "Bonus", PerLevel = 0.03,
+            MaxLevel = 5, BaseCost = 300, CostGrowth = 1.75, UnlockLevel = 2, LevelStep = 6,
+        },
+        StaffParking = {
+            Icon = "\u{1F17F}\u{FE0F}", Group = "Building",
+            Stat = "EmployeeOutput", Kind = "Bonus", PerLevel = 0.04,
+            MaxLevel = 5, BaseCost = 500, CostGrowth = 1.7, UnlockLevel = 5, LevelStep = 6,
+        },
+        Garden = {
+            Icon = "\u{1F333}", Group = "Building",
+            Stat = "XpGain", Kind = "Bonus", PerLevel = 0.03,
+            MaxLevel = 5, BaseCost = 450, CostGrowth = 1.7, UnlockLevel = 8, LevelStep = 6,
+        },
+        SolarRoof = {
+            Icon = "\u{2600}\u{FE0F}", Group = "Building",
+            Stat = "EmployeeOutput", Kind = "Bonus", PerLevel = 0.05,
+            MaxLevel = 4, BaseCost = 2500, CostGrowth = 1.8, UnlockLevel = 12, LevelStep = 9,
+        },
+        Security = {
+            Icon = "\u{1F6E1}\u{FE0F}", Group = "Building",
+            Stat = "PenaltyFactor", Kind = "Bonus", PerLevel = -0.04,
+            MaxLevel = 4, BaseCost = 1500, CostGrowth = 1.75, UnlockLevel = 15, LevelStep = 8,
+        },
+        Fountain = {
+            Icon = "\u{26F2}", Group = "Building",
+            Stat = "Luck", Kind = "Bonus", PerLevel = 0.08,
+            MaxLevel = 3, BaseCost = 6000, CostGrowth = 2, UnlockLevel = 23, LevelStep = 9,
+        },
+        Billboard = {
+            Icon = "\u{1F4E2}", Group = "Building",
+            Stat = "TicketReward", Kind = "Bonus", PerLevel = 0.05,
+            MaxLevel = 3, BaseCost = 9000, CostGrowth = 2, UnlockLevel = 29, LevelStep = 7,
+        },
+        Statue = {
+            Icon = "\u{1F5FD}", Group = "Building",
+            Stat = "XpGain", Kind = "Bonus", PerLevel = 0.06,
+            MaxLevel = 3, BaseCost = 25000, CostGrowth = 2.2, UnlockLevel = 39, LevelStep = 5,
         },
     },
 }

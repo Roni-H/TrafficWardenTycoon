@@ -14,7 +14,18 @@ local L, K = Locale.get, Locale.token
 local CUi = setmetatable({}, { __index = Ui })
 local T = Ui.Theme
 
-CUi.Accent = Color3.fromRGB(64, 140, 255)
+CUi.Accent = T.Accent
+
+-- Desktop buttons are never smaller than 42 px / 15 pt, whatever a section asks for.
+function CUi.button(parent, text, onClick, props)
+    props = table.clone(props or {})
+    local size = props.Size
+    if size and size.Y.Scale == 0 and size.Y.Offset < 42 then
+        props.Size = UDim2.new(size.X.Scale, size.X.Offset, 0, 42)
+    end
+    props.TextSize = math.max(props.TextSize or 15, 15)
+    return Ui.button(parent, text, onClick, props)
+end
 
 -- Like the phone's scroll area but without padding: desktop sections add their own.
 function CUi.scroll(parent, props)
@@ -23,6 +34,7 @@ function CUi.scroll(parent, props)
     if padding then
         padding:Destroy()
     end
+    scroll:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 14)
     scroll.ScrollBarThickness = 6
     return scroll
 end
@@ -36,33 +48,39 @@ function CUi.clear(container)
     end
 end
 
+-- Page header: big title + muted subtitle. Children: [1] title, [2] subtitle.
 function CUi.header(parent, title, subtitle, order)
     local frame = Ui.new("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, subtitle and 46 or 28),
+        Size = UDim2.new(1, 0, 0, subtitle and 54 or 32),
         LayoutOrder = order or 0,
         Parent = parent,
     })
-    Ui.text(frame, title, 22, { Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 28) })
+    Ui.text(frame, title, 26, { Name = "Title", Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 32), TextWrapped = false })
     if subtitle then
-        Ui.text(frame, subtitle, 12, {
-            Position = UDim2.fromOffset(0, 28),
-            Size = UDim2.new(1, 0, 0, 16),
+        Ui.text(frame, subtitle, 13, {
+            Name = "Subtitle",
+            Position = UDim2.fromOffset(0, 34),
+            Size = UDim2.new(1, 0, 0, 18),
             TextColor3 = T.SubText,
+            TextWrapped = false,
+            TextTruncate = Enum.TextTruncate.AtEnd,
         })
     end
     return frame
 end
 
 function CUi.sectionTitle(parent, text, order)
-    return Ui.text(parent, text, 11, {
+    return Ui.text(parent, text, 13, {
         Font = Enum.Font.GothamBold,
         TextColor3 = T.SubText,
+        Size = UDim2.new(1, 0, 0, 20),
+        TextWrapped = false,
         LayoutOrder = order or 0,
     })
 end
 
--- Stat tile: big value + caption, optional icon (top right) and accent colour (top strip).
+-- Stat tile: caption, big value, optional icon chip (top right) and accent colour (left edge).
 -- Returns tile, valueLabel, captionLabel.
 function CUi.stat(parent, caption, value, onClick, icon, accent)
     local tile = Ui.new(if onClick then "TextButton" else "Frame", {
@@ -71,56 +89,54 @@ function CUi.stat(parent, caption, value, onClick, icon, accent)
         ClipsDescendants = true,
         Parent = parent,
     })
+    Ui.corner(tile, Ui.Radius.Card)
+    local stroke = Ui.stroke(tile)
     if onClick then
         tile.Text = ""
-        tile.AutoButtonColor = true
+        tile.AutoButtonColor = false
         tile.Activated:Connect(onClick)
+        tile.MouseEnter:Connect(function()
+            Anim.tween(tile, 0.12, { BackgroundColor3 = T.Tile })
+            stroke.Color = (accent or T.Accent):Lerp(T.Card, 0.45)
+        end)
+        tile.MouseLeave:Connect(function()
+            Anim.tween(tile, 0.12, { BackgroundColor3 = T.Card })
+            stroke.Color = T.CardStroke
+        end)
     end
-    Ui.corner(tile, 12)
-    Ui.stroke(tile)
-    Ui.new("UIGradient", {
-        Rotation = 90,
-        Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 204, 214)),
-        Parent = tile,
-    })
     if accent then
-        local strip = Ui.new("Frame", {
-            Size = UDim2.new(1, 0, 0, 3),
+        local edge = Ui.new("Frame", {
+            Name = "Accent",
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.new(0, 3, 1, -28),
             BackgroundColor3 = accent,
             BorderSizePixel = 0,
             Parent = tile,
         })
-        Ui.new("UIGradient", {
-            Transparency = NumberSequence.new(0, 0.85),
-            Parent = strip,
-        })
+        Ui.corner(edge, 2)
     end
     if icon then
-        local badge = Ui.new("TextLabel", {
+        Ui.chip(tile, icon, 32, (accent or T.Muted):Lerp(T.Card, 0.8), {
             AnchorPoint = Vector2.new(1, 0),
             Position = UDim2.new(1, -12, 0, 12),
-            Size = UDim2.fromOffset(30, 30),
-            BackgroundColor3 = accent or T.Tile,
-            BackgroundTransparency = 0.75,
-            Font = Enum.Font.GothamBold,
-            Text = icon,
-            TextSize = 16,
-            Parent = tile,
         })
-        Ui.corner(badge, 9)
     end
-    local valueLabel = Ui.text(tile, value or "-", 24, {
-        Position = UDim2.fromOffset(14, 12),
-        Size = UDim2.new(1, -28, 0, 30),
+    local captionLabel = Ui.fit(Ui.text(tile, caption, 12, {
+        Name = "Caption",
+        Position = UDim2.fromOffset(16, 13),
+        Size = UDim2.new(1, -66, 0, 16),
+        TextColor3 = T.SubText,
+        TextWrapped = false,
+    }))
+    local valueLabel = Ui.text(tile, value or "-", 26, {
+        Name = "Value",
+        Position = UDim2.new(0, 16, 1, -44),
+        Size = UDim2.new(1, -28, 0, 32),
         Font = Enum.Font.GothamBold,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
-    local captionLabel = Ui.fit(Ui.text(tile, caption, 12, {
-        Position = UDim2.new(0, 14, 1, -28),
-        Size = UDim2.new(1, -28, 0, 16),
-        TextColor3 = T.SubText,
-    }))
     return tile, valueLabel, captionLabel
 end
 
@@ -132,13 +148,19 @@ function CUi.smallButton(parent, text, tone, onClick, props)
         AutoButtonColor = true,
         Font = Enum.Font.GothamBold,
         Text = text,
-        TextSize = 12,
+        TextSize = 14,
         TextColor3 = if tone then fg else T.Text,
-        Size = UDim2.fromOffset(0, 26),
+        Size = UDim2.fromOffset(0, 40),
         AutomaticSize = Enum.AutomaticSize.X,
     })
-    Ui.corner(button, 8)
-    Ui.padding(button, 0, 10)
+    Ui.corner(button, 10)
+    Ui.padding(button, 0, 16)
+    local stroke = Ui.stroke(button, if tone then fg:Lerp(bg, 0.6) else T.CardStroke)
+    -- Sections recolour filter buttons; keep the outline in step.
+    button:GetPropertyChangedSignal("TextColor3"):Connect(function()
+        local color = button.TextColor3
+        stroke.Color = if color == T.Text or color == T.SubText then T.CardStroke else color:Lerp(button.BackgroundColor3, 0.6)
+    end)
     for key, value in props or {} do
         button[key] = value
     end
@@ -151,19 +173,7 @@ end
 
 -- Horizontal progress bar (0..1).
 function CUi.bar(parent, fraction, color, props)
-    local bar = Ui.new("Frame", {
-        BackgroundColor3 = T.Tile,
-        BorderSizePixel = 0,
-        Size = UDim2.new(1, 0, 0, 8),
-    })
-    Ui.corner(bar, 4)
-    local fill = Ui.new("Frame", {
-        BackgroundColor3 = color or T.Green,
-        BorderSizePixel = 0,
-        Size = UDim2.fromScale(math.clamp(fraction, 0, 1), 1),
-        Parent = bar,
-    })
-    Ui.corner(fill, 4)
+    local bar, fill = Ui.progress(nil, fraction, color or T.Green)
     for key, value in props or {} do
         bar[key] = value
     end
@@ -176,27 +186,26 @@ end
       { Text, Width (scale 0-1), Color?, Bold?, Align? ("Right"/"Center") }
       { Width, Buttons = { { Text, Tone?, OnClick }, ... } }
       { Width, Badge = { Text, Tone } }
-    Returns the row (a TextButton when onClick is given).
+    Returns the row (a TextButton when onClick is given). Rows are striped by LayoutOrder
+    (zebra) unless props sets a BackgroundColor3; clickable rows light up on hover.
 ]]
+local ROW_ODD = T.Card
+local ROW_EVEN = T.Card:Lerp(T.Background, 0.45)
+
 function CUi.tableRow(parent, columns, onClick, props)
     local row = Ui.new(if onClick then "TextButton" else "Frame", {
-        BackgroundColor3 = T.Card,
+        BackgroundColor3 = ROW_ODD,
         BorderSizePixel = 0,
-        Size = UDim2.new(1, 0, 0, 34),
+        Size = UDim2.new(1, 0, 0, 50),
     })
-    if onClick then
-        row.Text = ""
-        row.AutoButtonColor = true
-        row.Activated:Connect(onClick)
-    end
-    Ui.corner(row, 8)
+    Ui.corner(row, 10)
     local x = 0
     for index, column in columns do
         local cell = Ui.new("Frame", {
             Name = "Cell" .. index, -- row.Cell3 = third column, for custom content
             BackgroundTransparency = 1,
-            Position = UDim2.new(x, 10, 0, 0),
-            Size = UDim2.new(column.Width, -12, 1, 0),
+            Position = UDim2.new(x, 12, 0, 0),
+            Size = UDim2.new(column.Width, -14, 1, 0),
             ClipsDescendants = true,
             Parent = row,
         })
@@ -209,13 +218,14 @@ function CUi.tableRow(parent, columns, onClick, props)
         elseif column.Badge then
             local badge = Ui.badge(cell, column.Badge.Text, column.Badge.Tone, {
                 AnchorPoint = Vector2.new(0, 0.5),
-                Position = UDim2.fromScale(0, 0.5),
+                Position = UDim2.new(0, 1, 0.5, 0),
+                Size = UDim2.fromOffset(0, 20),
             })
             badge.TextSize = 10
         else
-            Ui.text(cell, column.Text or "", 12, {
+            Ui.text(cell, column.Text or "", 14, {
                 Size = UDim2.fromScale(1, 1),
-                Font = if column.Bold then Enum.Font.GothamBold else Enum.Font.Gotham,
+                Font = if column.Bold then Enum.Font.GothamBold else Enum.Font.GothamMedium,
                 TextColor3 = column.Color or T.Text,
                 TextWrapped = false,
                 TextTruncate = Enum.TextTruncate.AtEnd,
@@ -224,14 +234,34 @@ function CUi.tableRow(parent, columns, onClick, props)
         end
         x += column.Width
     end
+    local ownColor = false
     for key, value in props or {} do
         row[key] = value
+        if key == "BackgroundColor3" or key == "BackgroundTransparency" then
+            ownColor = true
+        end
+    end
+    if not ownColor and row.LayoutOrder % 2 == 0 then
+        row.BackgroundColor3 = ROW_EVEN
+    end
+    if onClick then
+        row.Text = ""
+        row.AutoButtonColor = false
+        row.Activated:Connect(onClick)
+        local stroke = Ui.stroke(row, T.Accent:Lerp(T.Card, 0.4))
+        stroke.Enabled = false
+        row.MouseEnter:Connect(function()
+            stroke.Enabled = true
+        end)
+        row.MouseLeave:Connect(function()
+            stroke.Enabled = false
+        end)
     end
     row.Parent = parent
     return row
 end
 
--- Header row for CUi.tableRow tables (same widths, muted caps text, no background).
+-- Header row for CUi.tableRow tables (same widths, muted caps text, hairline below).
 function CUi.tableHeader(parent, columns, order)
     local header = CUi.tableRow(parent, columns, nil, { LayoutOrder = order or 0, BackgroundTransparency = 1 })
     for _, label in header:GetDescendants() do
@@ -241,7 +271,17 @@ function CUi.tableHeader(parent, columns, order)
             label.TextSize = 11
         end
     end
-    header.Size = UDim2.new(1, 0, 0, 22)
+    header.Size = UDim2.new(1, 0, 0, 26)
+    Ui.new("Frame", {
+        Name = "Line",
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.fromScale(0, 1),
+        Size = UDim2.new(1, 0, 0, 1),
+        BackgroundColor3 = T.CardStroke,
+        BackgroundTransparency = 0.4,
+        BorderSizePixel = 0,
+        Parent = header,
+    })
     return header
 end
 
@@ -250,39 +290,57 @@ function CUi.toggle(parent, title, description, onChange, order)
     local row = Ui.new("Frame", {
         BackgroundColor3 = T.Card,
         BorderSizePixel = 0,
-        Size = UDim2.new(1, 0, 0, 56),
+        Size = UDim2.new(1, 0, 0, 64),
         LayoutOrder = order or 0,
         Parent = parent,
     })
-    Ui.corner(row, 10)
+    Ui.corner(row, 14)
     Ui.stroke(row)
-    Ui.text(row, title, 14, {
-        Position = UDim2.fromOffset(14, 9),
-        Size = UDim2.new(1, -130, 0, 18),
+    Ui.text(row, title, 15, {
+        Position = UDim2.fromOffset(16, 12),
+        Size = UDim2.new(1, -140, 0, 20),
         Font = Enum.Font.GothamBold,
+        TextWrapped = false,
     })
-    Ui.fit(Ui.text(row, description, 11, {
-        Position = UDim2.fromOffset(14, 29),
-        Size = UDim2.new(1, -130, 0, 16),
+    Ui.fit(Ui.text(row, description, 12, {
+        Position = UDim2.fromOffset(16, 34),
+        Size = UDim2.new(1, -140, 0, 18),
         TextColor3 = T.SubText,
     }))
+    local stateLabel = Ui.text(row, "", 11, {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -76, 0.5, 0),
+        Size = UDim2.fromOffset(48, 16),
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        TextWrapped = false,
+    })
     local switch = Ui.new("TextButton", {
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -14, 0.5, 0),
-        Size = UDim2.fromOffset(90, 28),
+        Position = UDim2.new(1, -16, 0.5, 0),
+        Size = UDim2.fromOffset(52, 30),
         BorderSizePixel = 0,
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
+        AutoButtonColor = false,
+        Text = "",
         Parent = row,
     })
-    Ui.corner(switch, 14)
+    Ui.corner(switch, 15)
+    local knob = Ui.new("Frame", {
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 3, 0.5, 0),
+        Size = UDim2.fromOffset(24, 24),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BorderSizePixel = 0,
+        Parent = switch,
+    })
+    Ui.corner(knob, 12)
     local value = false
     local function set(newValue)
         value = newValue
-        Locale.bind(switch, "Text", K(if value then "common.on" else "common.off"))
-        local fg, bg = Ui.tone(if value then "good" else "none")
-        switch.TextColor3 = fg
-        switch.BackgroundColor3 = bg
+        Locale.bind(stateLabel, "Text", K(if value then "common.on" else "common.off"))
+        stateLabel.TextColor3 = if value then T.Green else T.Muted
+        Anim.tween(switch, 0.18, { BackgroundColor3 = if value then T.Green else T.Tile:Lerp(T.Muted, 0.35) })
+        Anim.tween(knob, 0.18, { Position = if value then UDim2.new(1, -27, 0.5, 0) else UDim2.new(0, 3, 0.5, 0) })
     end
     switch.Activated:Connect(function()
         onChange(not value)
@@ -303,9 +361,10 @@ function CUi.barChart(parent, title, series, height, order, formatter)
     Ui.text(top, title, 11, {
         Size = UDim2.new(0.5, 0, 1, 0),
         Font = Enum.Font.GothamBold,
-        TextColor3 = T.SubText,
+        TextColor3 = T.Muted,
+        TextWrapped = false,
     })
-    local readout = Ui.text(top, "", 12, {
+    local readout = Ui.text(top, "", 13, {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromScale(1, 0),
         Size = UDim2.new(0.5, 0, 1, 0),
@@ -313,7 +372,7 @@ function CUi.barChart(parent, title, series, height, order, formatter)
         TextXAlignment = Enum.TextXAlignment.Right,
         RichText = true,
     })
-    local legend = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 2, Parent = card })
+    local legend = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 2, Parent = card })
     Ui.list(legend, 14, Enum.FillDirection.Horizontal)
     for index, entry in series do
         local item = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(120, 14), LayoutOrder = index, Parent = legend })
@@ -326,7 +385,7 @@ function CUi.barChart(parent, title, series, height, order, formatter)
             Parent = item,
         })
         Ui.corner(swatch, 3)
-        Ui.text(item, entry.Name, 11, { Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -16, 1, 0), TextColor3 = T.SubText })
+        Ui.text(item, entry.Name, 12, { Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -16, 1, 0), TextColor3 = T.SubText, TextWrapped = false })
     end
     local area = Ui.new("Frame", {
         BackgroundTransparency = 1,
@@ -346,12 +405,12 @@ function CUi.barChart(parent, title, series, height, order, formatter)
         })
     end
     local columns = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -16), Parent = area })
-    local empty = Ui.text(area, K("chart.empty"), 12, {
+    local empty = Ui.text(area, K("chart.empty"), 13, {
         Size = UDim2.new(1, 0, 1, -16),
         TextColor3 = T.Muted,
         TextXAlignment = Enum.TextXAlignment.Center,
     })
-    local maxLabel = Ui.text(area, "", 10, {
+    local maxLabel = Ui.text(area, "", 11, {
         Position = UDim2.fromOffset(0, -2),
         Size = UDim2.fromOffset(120, 12),
         TextColor3 = T.Muted,
@@ -415,9 +474,9 @@ function CUi.barChart(parent, title, series, height, order, formatter)
                     Ui.corner(bar, 3)
                     bars[s] = bar
                 end
-                local label = Ui.text(area, "", 9, {
+                local label = Ui.text(area, "", 10, {
                     AnchorPoint = Vector2.new(0.5, 1),
-                    Size = UDim2.fromOffset(40, 12),
+                    Size = UDim2.fromOffset(48, 12),
                     TextColor3 = T.Muted,
                     TextXAlignment = Enum.TextXAlignment.Center,
                     TextWrapped = false,
@@ -496,7 +555,8 @@ function CUi.evidence(parent, evidence, order)
         local ok = (evidence.Photos or 0) >= index
         local fg, bg = Ui.tone(if ok then "good" else "bad")
         local tile = Ui.new("Frame", { BackgroundColor3 = bg, BorderSizePixel = 0, Parent = grid })
-        Ui.corner(tile, 10)
+        Ui.corner(tile, 12)
+        Ui.stroke(tile, fg:Lerp(bg, 0.65))
         Ui.text(tile, if ok then "\u{1F4F7}" else "\u{D7}", 18, {
             Position = UDim2.fromOffset(0, 8),
             Size = UDim2.new(1, 0, 0, 24),

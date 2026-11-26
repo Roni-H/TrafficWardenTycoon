@@ -13,7 +13,7 @@ local App = {
     Title = K("app.Permits.title"),
 }
 
-local PERMIT_TYPES = { "Resident", "Disabled", "Business", "Service" } -- texts permit.type.<id>
+local PERMIT_TYPES = { "Resident", "Disabled", "Delivery", "Business", "Service" } -- texts permit.type.<id>
 
 function App.build(page, ctx)
     local Ui, State = ctx.Ui, ctx.State
@@ -28,19 +28,20 @@ function App.build(page, ctx)
     empty.LayoutOrder = 1
 
     local card = Ui.card(scroll, { LayoutOrder = 2 })
-    local plateLabel = Ui.text(card, "", 22, { Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 28) })
+    local plateHolder = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), Parent = card })
+    local plateLabel = Ui.plate(plateHolder, 40)
     local badgeRow = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Parent = card })
     local statusBadge = Ui.badge(badgeRow, "", "good", { TextSize = 13, Size = UDim2.fromOffset(0, 24) })
     local locationValue = Ui.row(card, K("label.location"), "")
-    Ui.new("Frame", { BackgroundColor3 = T.CardStroke, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), Parent = card })
+    Ui.divider(card)
     local permitRows = {}
     for _, id in PERMIT_TYPES do
         permitRows[id] = Ui.row(card, K("permit.type." .. id), "")
     end
 
     local tips = Ui.card(scroll, { LayoutOrder = 3 })
-    Ui.text(tips, K("phone.remember"), 10, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
-    Ui.text(tips, K("permits.tips", { disabled = K("violation.DisabledBay") }), 11, {
+    Ui.text(tips, K("phone.remember"), 11, { Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
+    Ui.text(tips, K("permits.tips", { disabled = K("violation.DisabledBay") }), 13, {
         TextColor3 = T.SubText,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
@@ -53,7 +54,7 @@ function App.build(page, ctx)
         if not record then
             return
         end
-        plateLabel.Text = record.Plate
+        Ui.setPlate(plateLabel, record.Plate)
         local hasPermit = record.PermitStatus ~= "None"
         statusBadge.Text = if hasPermit then L("permit.badge.valid") else L("permit.badge.none")
         Ui.setTone(statusBadge, if hasPermit then "good" else "none")

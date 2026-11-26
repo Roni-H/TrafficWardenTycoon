@@ -34,7 +34,8 @@ local Sfx = require(Util:WaitForChild("Sfx"))
 local L, K = Locale.get, Locale.token
 local T = Ui.Theme
 local CELL = HQCatalog.CellSize
-local ORIGIN = HQCatalog.Origin
+local ORIGIN = HQCatalog.Origin -- the office's origin on this player's plot (set in open)
+local PlotLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlotLayout"))
 local CAMERA_MARGIN = 1.35 -- room around the building for the panels
 local HIDDEN_GUIS = { "WorkPhone", "Minimap" }
 local GOOD, BAD = Color3.fromRGB(80, 220, 120), Color3.fromRGB(240, 80, 70)
@@ -58,8 +59,10 @@ local function hq()
     return ClientState.get("HQ")
 end
 
+-- The office's level (the party owner's for a co-owner): it decides the building size.
 local function level()
-    return ClientState.get("Level") or 1
+    local view = ClientState.get("HQView")
+    return (view and view.Level) or ClientState.get("Level") or 1
 end
 
 local function placedItem(id)
@@ -144,7 +147,7 @@ local function updateGhost()
     if not ghost then
         return
     end
-    local cframe = HQLayout.worldCFrame(ghost.ItemId, ghost.X, ghost.Z, ghost.R)
+    local cframe = HQLayout.worldCFrame(ghost.ItemId, ghost.X, ghost.Z, ghost.R) + (ORIGIN - HQCatalog.Origin)
     local w, d = HQLayout.footprint(ghost.ItemId, ghost.R)
     local fits, reason = HQLayout.canPlace(hq(), level(), ghost.ItemId, ghost.X, ghost.Z, ghost.R, ghost.MoveId)
     ghost.Fits = fits
@@ -265,11 +268,53 @@ local function pointerCell(position)
     return (point.X - ORIGIN.X) / CELL, (ORIGIN.Z - point.Z) / CELL
 end
 
+-- The free spot closest to (x, z) within a few cells, so the ghost slides into place
+-- instead of turning red when the pointer is a little off.
+local SNAP_CELLS = 3
+local function nearestFit(itemId, x, z, r, moveId)
+    local state, lvl = hq(), level()
+    if HQLayout.canPlace(state, lvl, itemId, x, z, r, moveId) then
+        return x, z
+    end
+    for radius = 1, SNAP_CELLS do
+        local best, bestDistance = nil, math.huge
+        for dx = -radius, radius do
+            for dz = -radius, radius do
+                if math.max(math.abs(dx), math.abs(dz)) == radius then
+                    local distance = dx * dx + dz * dz
+                    if distance < bestDistance and HQLayout.canPlace(state, lvl, itemId, x + dx, z + dz, r, moveId) then
+                        best, bestDistance = Vector2.new(x + dx, z + dz), distance
+                    end
+                end
+            end
+        end
+        if best then
+            return best.X, best.Y
+        end
+    end
+    return x, z
+end
+
+-- The placed item under a screen point, or nil.
+local function itemAt(position)
+    local cx, cz = pointerCell(position)
+    if not cx then
+        return nil
+    end
+    for _, item in hq().Items do
+        local w, d = HQLayout.footprint(item.Item, item.R)
+        if cx >= item.X and cx < item.X + w and cz >= item.Z and cz < item.Z + d then
+            return item
+        end
+    end
+    return nil
+end
+
 local function moveGhost(position)
     local cx, cz = pointerCell(position)
     if ghost and cx then
         local w, d = HQLayout.footprint(ghost.ItemId, ghost.R)
-        local x, z = math.round(cx - w / 2), math.round(cz - d / 2)
+        local x, z = nearestFit(ghost.ItemId, math.round(cx - w / 2), math.round(cz - d / 2), ghost.R, ghost.MoveId)
         if x ~= ghost.X or z ~= ghost.Z then
             ghost.X, ghost.Z = x, z
             updateGhost()
@@ -342,6 +387,13 @@ local function rebuildCards()
                 return
             end
             Sfx.play("Click")
+            if item.Outdoor then
+                -- garage bays have fixed slots on the parking lot outside: just take the next one
+                if send("autoPlace", { item = id }).ok then
+                    Sfx.play("Success")
+                end
+                return
+            end
             local bounds = HQLayout.bounds(HQLayout.stageFor(level()))
             startGhost(id, nil, math.floor((bounds.MinX + bounds.MaxX) / 2), bounds.MaxZ - 6, 0)
         end)
@@ -516,6 +568,7 @@ function BuildController.close()
 end
 
 function BuildController.open()
+    ORIGIN = PlotLayout.myOrigin()
     local player = Players.LocalPlayer
     local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if isOpen or not hq() or not humanoid or humanoid.Health <= 0 then
@@ -545,9 +598,40 @@ function BuildController.open()
     table.insert(connections, RunService.RenderStepped:Connect(aimCamera))
     table.insert(connections, humanoid.Died:Connect(BuildController.close))
     table.insert(connections, player.CharacterRemoving:Connect(BuildController.close))
+    -- Drag and drop: press on a placed item and drag it; let go to drop it there. A click
+    -- without dragging selects the item (rotate / sell).
+    local pressed = nil -- { Position, Item } while the mouse button is down on an item
+    local dragging = false
     table.insert(connections, UserInputService.InputChanged:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseMovement then
+            if pressed and not dragging and (Vector2.new(input.Position.X, input.Position.Y) - pressed.Position).Magnitude > 6 then
+                local item = pressed.Item
+                if item and placedItem(item.Id) then
+                    dragging = true
+                    startGhost(item.Item, item.Id, item.X, item.Z, item.R)
+                    Sfx.play("Select")
+                end
+            end
             moveGhost(input.Position)
+        end
+    end))
+    table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+            return
+        end
+        local wasPressed = pressed
+        pressed = nil
+        if dragging then
+            dragging = false
+            if ghost and ghost.Fits then
+                moveGhost(input.Position)
+                confirm()
+            else
+                Sfx.play("Error")
+                cancel()
+            end
+        elseif wasPressed then
+            tap(wasPressed.Position)
         end
     end))
     table.insert(connections, UserInputService.InputBegan:Connect(function(input, processed)
@@ -563,7 +647,8 @@ function BuildController.open()
                 moveGhost(input.Position)
                 confirm()
             else
-                tap(input.Position)
+                local position = Vector2.new(input.Position.X, input.Position.Y)
+                pressed = { Position = position, Item = itemAt(position) }
             end
         elseif input.UserInputType == Enum.UserInputType.Touch then
             -- Touch: tapping moves the ghost, the Place button confirms.

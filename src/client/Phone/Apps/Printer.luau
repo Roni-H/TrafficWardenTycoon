@@ -25,14 +25,14 @@ function App.build(page, ctx)
     local paper = 100
 
     local status = Ui.card(scroll, { LayoutOrder = 1 })
-    Ui.text(status, K("printer.model"), 12, { Font = Enum.Font.GothamBold })
+    Ui.text(status, K("printer.model"), 15, { Font = Enum.Font.GothamBold })
     local link = Ui.row(status, K("printer.link"), Locale.format("Bluetooth \u{b7} {text}", { text = K("printer.connected") }))
     link.TextColor3 = T.Green
     Ui.row(status, K("printer.battery"), K("common.percent", { n = 76 }))
     local paperValue = Ui.row(status, K("printer.paper"), "")
 
     local progressCard = Ui.card(scroll, { LayoutOrder = 2, Visible = false })
-    local progressLabel = Ui.text(progressCard, "", 12, { Font = Enum.Font.GothamBold })
+    local progressLabel = Ui.text(progressCard, "", 13, { Font = Enum.Font.GothamBold })
     local bar = Ui.new("Frame", {
         BackgroundColor3 = T.Tile,
         BorderSizePixel = 0,
@@ -60,8 +60,8 @@ function App.build(page, ctx)
         LayoutOrder = 4,
         Parent = scroll,
     })
-    Ui.corner(receipt, 4)
-    Ui.padding(receipt, 12, 14)
+    Ui.corner(receipt, 6)
+    Ui.padding(receipt, 16, 16)
     Ui.list(receipt, 2)
     local receiptLines = {}
     local function line(order, size, bold)
@@ -93,7 +93,7 @@ function App.build(page, ctx)
     Locale.bind(footer, "Text", K("printer.footer"))
 
     local printing = false
-    local reprint = Ui.button(scroll, Locale.format("\u{1F5A8}\u{FE0F}  {text}", { text = K("printer.again") }), nil, { LayoutOrder = 5 })
+    local reprint = Ui.button(scroll, Locale.format("\u{1F5A8}\u{FE0F}  {text}", { text = K("printer.again") }), nil, { LayoutOrder = 5, Variant = "primary" })
 
     local function render()
         local ticket = State.LastTicket
