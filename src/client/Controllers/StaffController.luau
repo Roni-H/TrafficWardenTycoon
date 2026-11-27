@@ -29,6 +29,9 @@ local ClientState = require(Util:WaitForChild("ClientState"))
 
 local MAX_WARDENS = 12 -- field wardens drawn at once (office staff sit at their desks)
 local SHOW_RADIUS = 320
+-- hidden only a bit further out than shown, so a warden walking along the edge doesn't
+-- flicker in and out (and reload its animations) every frame
+local HIDE_RADIUS = SHOW_RADIUS + 30
 local WALK_SPEED = 7
 -- Roblox's default R6 animations (the same ones the default Animate script uses)
 local ANIM_WALK = "rbxassetid://180426354"
@@ -173,10 +176,13 @@ local function buildFigure(name)
 end
 
 -- Animation tracks are loaded once the rig is in the world (the Animator needs that).
+-- Loaded once per visit: a failed load is not retried every frame, because each attempt that
+-- half-works adds a track and the Animator stops playing anything after 64.
 local function ensureTracks(warden)
-    if warden.Walk then
+    if warden.TracksLoaded then
         return
     end
+    warden.TracksLoaded = true
     local function load(id)
         local animation = Instance.new("Animation")
         animation.AnimationId = id
@@ -194,6 +200,16 @@ local function ensureTracks(warden)
     if warden.Idle then
         warden.Idle:Play()
     end
+end
+
+-- Tracks stop when the rig leaves the world. Destroy them (a dropped reference still counts
+-- towards the Animator's 64-track limit) so the next visit loads fresh ones.
+local function dropTracks(warden)
+    for _, track in { warden.Walk, warden.Idle } do
+        track:Stop(0)
+        track:Destroy()
+    end
+    warden.Walk, warden.Idle, warden.WasWalking, warden.TracksLoaded = nil, nil, nil, nil
 end
 
 -- "+$" over the warden's head when a ticket is written.
@@ -456,7 +472,8 @@ function StaffController.start()
                     warden.Target = target
                 end
             end
-            local near = (warden.Position - eye).Magnitude < SHOW_RADIUS
+            local distance = (warden.Position - eye).Magnitude
+            local near = distance < (if warden.Model.Parent then HIDE_RADIUS else SHOW_RADIUS)
             if near then
                 if warden.Model.Parent ~= folder then
                     warden.Model.Parent = folder
@@ -466,8 +483,7 @@ function StaffController.start()
                 pose(warden, base, walking, warden.Writing == true)
             elseif warden.Model.Parent then
                 warden.Model.Parent = nil
-                -- tracks stop when the rig leaves the world: start them again next time
-                warden.Walk, warden.Idle, warden.WasWalking = nil, nil, nil
+                dropTracks(warden)
             end
         end
     end)

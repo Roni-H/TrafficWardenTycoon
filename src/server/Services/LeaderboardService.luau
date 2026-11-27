@@ -11,6 +11,7 @@
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local CollectionService = game:GetService("CollectionService")
@@ -24,7 +25,8 @@ local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local LeaderboardService = {}
 
-local STORE_NAME = "RichestPlayers_v1"
+-- Studio gets its own store (like DataService), so test money never reaches the real board.
+local STORE_NAME = "RichestPlayers_v1" .. (if RunService:IsStudio() then "_Studio" else "")
 local WRITE_SECONDS = 120
 local READ_SECONDS = 60
 
@@ -65,15 +67,32 @@ local function serverTop()
     return list
 end
 
+-- In Studio with API access off every call fails and the engine logs it, so the first such
+-- error switches the store off for the rest of the session (the server list is used).
+local function checkError(err)
+    local message = tostring(err)
+    if string.find(message, "StudioAccessToApisNotAllowed", 1, true)
+        or string.find(message, "API access is not enabled", 1, true)
+        or string.find(message, "Studio access to APIs is not allowed", 1, true) then
+        if store then
+            warn("[LeaderboardService] DataStore API access is off in Studio: showing this server's players only")
+        end
+        store = nil
+    end
+end
+
 local function writeMoney(player)
     local data = DataService.get(player)
     if not store or not data then
         return
     end
     lastWrite[player] = os.clock()
-    pcall(function()
+    local ok, err = pcall(function()
         store:SetAsync(tostring(player.UserId), math.max(math.floor(data.Money or 0), 0))
     end)
+    if not ok then
+        checkError(err)
+    end
 end
 
 local function readTop()
@@ -83,7 +102,11 @@ local function readTop()
     local ok, pages = pcall(function()
         return store:GetSortedAsync(false, 10)
     end)
-    if not ok or not pages then
+    if not ok then
+        checkError(pages)
+        return false
+    end
+    if not pages then
         return false
     end
     local list = {}
