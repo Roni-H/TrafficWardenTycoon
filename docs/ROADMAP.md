@@ -21,7 +21,7 @@ samaa tiedostoa yhtä aikaa.
 - [x] Vaihe 1: yhteinen runko, kello, tallennus v2
 - [ ] Vaihe 2: autot, rikkomukset, alueet (odottaa karttaa)
 - [x] Vaihe 3: tasot, XP, kauppa
-- [x] Vaihe 4: toimisto ja rakennustila (toinen kerros tekemättä)
+- [x] Vaihe 4: toimisto ja rakennustila (3 sisustettavaa kerrosta + piha + uusi rakennusvalikko, 11/2026)
 - [ ] Vaihe 5: ajettava auto ja vaatteet
 - [ ] Vaihe 6: viimeistely ja tasapaino
 
@@ -62,6 +62,18 @@ Tavoite: 5 minuuttia hauskaa pelattavaa yhdellä kartalla.
 - [ ] Game passit + developer productit
 - [ ] Ikoni, thumbnailit, kuvaus, ikäluokitus-kysely
 - [ ] Suljettu playtest kavereilla → korjaukset → julkaisu
+
+## Tehty 11/2026
+
+- [x] Garage bay -ruudut parkkipaikan viivojen kohdalle, sivuovi autotallille
+- [x] Ekonomia: sakot +50 %, daily/tehtävät x1,5, työntekijät +25 %
+- [x] Rarity: harvinaisia autoja paljon useammin, palkkiot maltillisemmat
+- [x] Rarity näkyy vain oikean päätöksen jälkeen
+- [x] Intro vain ensimmäisellä kerralla
+- [x] Ilmoituspalkin aikapalkki ei enää mene reunojen yli
+- [x] Vanha HQ-kortteli -> Food Truck Plaza (Studio)
+- [ ] Testaa palaavan pelaajan intro-ohitus oikealla DataStorella (Studio käyttää väliaikaista dataa)
+- [ ] MapBaker uudelleen, jotta puhelimen kartta näyttää Food Truck Plazan
 
 ## Idealoota
 

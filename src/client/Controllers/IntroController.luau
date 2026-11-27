@@ -1,6 +1,6 @@
 --!nonstrict
 --[[
-    IntroController - the ~13 second opening every time the player joins, then the welcome.
+    IntroController - the ~13 second opening on the first visit only, then the welcome.
 
     A fast camera ride with big slammed-in titles tells the story and the game:
       1 aerial over the city      "PARKING CHAOS!"
@@ -100,8 +100,25 @@ local function carsNear(position)
     return list
 end
 
+-- The cinematic plays only on the player's very first visit (ClientState Visit.New, from
+-- the save): a returning player goes straight to "Welcome back". IntroPlaying is set at
+-- once so the daily reward / starter pack wait until we know which one it is.
 function IntroController.start()
-    task.spawn(IntroController.play)
+    UiBus.set("IntroPlaying", true)
+    task.spawn(function()
+        local visit = ClientState.get("Visit")
+        local waited = 0
+        while not visit and waited < 8 do
+            waited += task.wait(0.2)
+            visit = ClientState.get("Visit")
+        end
+        if visit and visit.New == true then
+            IntroController.play()
+        else
+            UiBus.set("IntroPlaying", false)
+            IntroController.welcome()
+        end
+    end)
 end
 
 function IntroController.play()

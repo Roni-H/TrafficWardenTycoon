@@ -1011,7 +1011,7 @@ local function spawnFor(player)
     cases[plate] = case
     occupied[spot] = case
     if rarity.Announce then
-        -- everyone hears about a Legendary or rarer car (the notification bar)
+        -- everyone hears about an Impossible or rarer car (the notification bar)
         local message = K("rarity.spotted", { rarity = K("rarity." .. rarity.Id), chance = Rarity.chanceText(rarity.Chance), area = K("area." .. areaId) })
         for _, other in Players:GetPlayers() do
             notify:FireClient(other, message)
@@ -1690,12 +1690,14 @@ local function quickDecide(player, plateArg, choice)
     result.TruthName = if truth then K("violation." .. truth) else K("inspect.legal")
     result.TruthDesc = if truth then K("violation." .. truth .. ".desc") else K("inspect.legal_desc")
     result.Correct = (truth == nil and choice == "Legal") or (truth ~= nil and truth == choice)
-    -- the rarity reveal after every decision
-    local tier = case.Rarity or Rarity.Basic
-    result.RarityId = tier.Id
-    result.RarityIndex = tier.Index
-    result.RarityChance = tier.Chance
-    result.RarityReward = tier.Reward
+    -- the rarity reveal is the prize for a right decision: a wrong one learns nothing about it
+    if result.Correct then
+        local tier = case.Rarity or Rarity.Basic
+        result.RarityId = tier.Id
+        result.RarityIndex = tier.Index
+        result.RarityChance = tier.Chance
+        result.RarityReward = tier.Reward
+    end
     if case.Car then
         case.Car:SetAttribute("Handled", true)
     end

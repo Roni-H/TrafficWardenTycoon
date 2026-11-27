@@ -20,12 +20,15 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HQCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HQCatalog"))
+local HQLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HQLayout"))
 
 local ORIGIN = HQCatalog.Origin
 local HEIGHT = HQCatalog.WallHeight
 local RGB, V = Color3.fromRGB, Vector3.new
 local M = Enum.Material
-local SIDEWALK_EDGE = 112 -- z where the lot meets the street
+-- The level pieces stay in a strip in front of the building (up to 14 studs deep): the
+-- rest of the front yard (HQCatalog.Yard) is the player's to decorate.
+local SIDEWALK_EDGE = HQCatalog.Yard.MinZ * HQCatalog.CellSize + 1 + 14
 local LOT_LEFT = 52 -- how far the left yard reaches from the centre line
 
 local GOLD, DARK, METAL, WHITE = RGB(236, 186, 60), RGB(34, 36, 42), RGB(160, 166, 176), RGB(240, 242, 246)
@@ -33,9 +36,9 @@ local LEAF, LEAF2, TRUNK = RGB(70, 160, 70), RGB(50, 130, 60), RGB(110, 76, 48)
 
 local HQExterior = {}
 
--- The building gets a storey every 5 levels (1 at the start, 11 at level 50).
+-- Storeys of the building (max 3, Shared/HQLayout).
 function HQExterior.floorsFor(level)
-    return math.clamp(1 + math.floor(level / 5), 1, 11)
+    return HQLayout.floorsFor(level)
 end
 
 -- Building helpers --------------------------------------------------------------------

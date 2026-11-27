@@ -168,19 +168,19 @@ local Config = {
         -- player level from which such cars appear and the phone offers the reason.
         -- Name: text violation.<Id>. Clue = where the warden sees it (text clue.<Clue>).
         Types = {
-            { Id = "Unpaid", UnlockLevel = 1, Clue = "Phone", Reward = 30, Weight = 30, Xp = 20 },
-            { Id = "ExpiredMeter", UnlockLevel = 1, Clue = "Phone", Reward = 25, Weight = 30, Xp = 20 },
-            { Id = "NoParking", UnlockLevel = 1, Clue = "Sign", Reward = 40, Weight = 22, Xp = 22 },
-            { Id = "NoDisc", UnlockLevel = 3, Clue = "Dashboard", Reward = 35, Weight = 18, Xp = 22 },
-            { Id = "DiscExpired", UnlockLevel = 3, Clue = "Dashboard", Reward = 35, Weight = 18, Xp = 24 },
-            { Id = "Hydrant", UnlockLevel = 4, Clue = "Sign", Reward = 90, Weight = 8, Xp = 30 },
-            { Id = "Sidewalk", UnlockLevel = 5, Clue = "Position", Reward = 45, Weight = 10, Xp = 25 },
-            { Id = "DisabledBay", UnlockLevel = 6, Clue = "Sign", Reward = 150, Weight = 5, Xp = 40 },
-            { Id = "WrongHours", UnlockLevel = 7, Clue = "Sign", Reward = 55, Weight = 14, Xp = 28 },
-            { Id = "DoubleParked", UnlockLevel = 8, Clue = "Position", Reward = 60, Weight = 8, Xp = 28 },
-            { Id = "WrongPermit", UnlockLevel = 12, Clue = "Phone", Reward = 70, Weight = 14, Xp = 32 },
-            { Id = "LoadingZone", UnlockLevel = 18, Clue = "Sign", Reward = 80, Weight = 12, Xp = 35 },
-            { Id = "OutsideLines", UnlockLevel = 22, Clue = "Position", Reward = 50, Weight = 8, Xp = 30 },
+            { Id = "Unpaid", UnlockLevel = 1, Clue = "Phone", Reward = 45, Weight = 30, Xp = 20 },
+            { Id = "ExpiredMeter", UnlockLevel = 1, Clue = "Phone", Reward = 40, Weight = 30, Xp = 20 },
+            { Id = "NoParking", UnlockLevel = 1, Clue = "Sign", Reward = 60, Weight = 22, Xp = 22 },
+            { Id = "NoDisc", UnlockLevel = 3, Clue = "Dashboard", Reward = 55, Weight = 18, Xp = 22 },
+            { Id = "DiscExpired", UnlockLevel = 3, Clue = "Dashboard", Reward = 55, Weight = 18, Xp = 24 },
+            { Id = "Hydrant", UnlockLevel = 4, Clue = "Sign", Reward = 135, Weight = 8, Xp = 30 },
+            { Id = "Sidewalk", UnlockLevel = 5, Clue = "Position", Reward = 70, Weight = 10, Xp = 25 },
+            { Id = "DisabledBay", UnlockLevel = 6, Clue = "Sign", Reward = 225, Weight = 5, Xp = 40 },
+            { Id = "WrongHours", UnlockLevel = 7, Clue = "Sign", Reward = 85, Weight = 14, Xp = 28 },
+            { Id = "DoubleParked", UnlockLevel = 8, Clue = "Position", Reward = 90, Weight = 8, Xp = 28 },
+            { Id = "WrongPermit", UnlockLevel = 12, Clue = "Phone", Reward = 105, Weight = 14, Xp = 32 },
+            { Id = "LoadingZone", UnlockLevel = 18, Clue = "Sign", Reward = 120, Weight = 12, Xp = 35 },
+            { Id = "OutsideLines", UnlockLevel = 22, Clue = "Position", Reward = 75, Weight = 8, Xp = 30 },
         },
     },
 
@@ -189,9 +189,9 @@ local Config = {
     Vip = { UnlockLevel = 35, Chance = 0.06, RewardMultiplier = 3, XpMultiplier = 1.5, PenaltyMultiplier = 3 },
     -- Extra actions on a car you just ticketed (prompts on the car).
     Extras = {
-        Clamp = { UnlockLevel = 28, Reward = 60, Xp = 10, MinPrevious = 3 }, -- repeat offenders
+        Clamp = { UnlockLevel = 28, Reward = 90, Xp = 10, MinPrevious = 3 }, -- repeat offenders
         Tow = {
-            UnlockLevel = 31, Reward = 120, Xp = 15,
+            UnlockLevel = 31, Reward = 180, Xp = 15,
             Violations = { Hydrant = true, DisabledBay = true, NoParking = true, DoubleParked = true, LoadingZone = true },
         },
         LingerSeconds = 25, -- how long a ticketed car waits for an extra action
@@ -214,13 +214,13 @@ local Config = {
     Daily = {
         LevelScale = 0.15,
         Rewards = {
-            { Money = 250 },
-            { Money = 500, Xp = 40 },
-            { Money = 900 },
-            { Money = 600, Boost = { Multiplier = 2, Minutes = 15 } },
-            { Money = 2000, Xp = 120 },
-            { Money = 3500, Boost = { Multiplier = 2, Minutes = 30 } },
-            { Money = 10000, Car = "GoldPatrol", Boost = { Multiplier = 3, Minutes = 30 }, Big = true },
+            { Money = 400 },
+            { Money = 750, Xp = 40 },
+            { Money = 1350 },
+            { Money = 900, Boost = { Multiplier = 2, Minutes = 15 } },
+            { Money = 3000, Xp = 120 },
+            { Money = 5250, Boost = { Multiplier = 2, Minutes = 30 } },
+            { Money = 15000, Car = "GoldPatrol", Boost = { Multiplier = 3, Minutes = 30 }, Big = true },
         },
     },
 
@@ -267,7 +267,7 @@ local Config = {
         MaxTransactions = 40,
 
         AlwaysOnDuty = true, -- staff work at their desks all the time (no shifts / days off)
-        BaseTicketsPerHour = 1, -- per employee on shift, before level / vehicle / area
+        BaseTicketsPerHour = 1.25, -- per employee on shift, before level / vehicle / area
         -- Role of a hire: "Office" sits at a desk (needs a workstation), "Field" walks the
         -- streets in uniform (no desk, own limit Progression.Capacity.Field) and writes more.
         Roles = { "Office", "Field" },

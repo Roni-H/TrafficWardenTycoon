@@ -59,6 +59,11 @@ function Progression.unlocksAt(level: number): { string }
             table.insert(unlocks, L("unlock.building", { w = stage.Width, d = stage.Depth }))
         end
     end
+    for index, floor in HQCatalog.Floors do
+        if floor.UnlockLevel == level and index > 1 then
+            table.insert(unlocks, L("unlock.floor", { n = index }))
+        end
+    end
     for _, id in Config.UpgradeOrder do
         local upgrade = Config.Upgrades[id]
         local tier = (level - upgrade.UnlockLevel) / upgrade.LevelStep

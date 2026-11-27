@@ -7,43 +7,79 @@
     cell z grows from the back wall towards the street (world -Z). Cells never move when the
     building grows, so expanding keeps every item where it is.
 
-    Item.Parts: { size, offset from the item's floor centre, colour, material? }. The item's
-    front faces the street at rotation 0.
+    Item.Parts: { size, offset from the item's floor centre, colour, material?, shape? }. The
+    item's front faces the street at rotation 0. shape: "Ball", "Cyl" (an upright cylinder:
+    size = diameter, height, diameter) or "Sign" (a block with the company name on its front).
 
-    Names are texts: hq.item.<id> and hq.effect.<id> (items with Effects), hq.category.<Id>,
-    hq.layout.<Id>, hq.style.<key> and hq.look.<Id>.
+    Floors: the building has up to 3 storeys (HQCatalog.Floors) and a front yard. An item's
+    F is its floor: 1..3 inside, 0 = the yard (items with Yard = true). Old saves have no F:
+    that is floor 1. Flat items (rugs, lawns) lie on the floor and may go under furniture.
+
+    Names are texts: hq.item.<id>, hq.desc.<id> and hq.effect.<id> (items with Effects),
+    hq.category.<Id>, hq.layout.<Id>, hq.style.<key> and hq.look.<Id>.
 ]]
 
 local V, RGB, M = Vector3.new, Color3.fromRGB, Enum.Material
 
 local WOOD, DARK, METAL, WHITE = RGB(150, 104, 66), RGB(38, 42, 52), RGB(150, 156, 166), RGB(236, 238, 242)
 local BLUE, YELLOW, GREEN, SCREEN = RGB(46, 98, 190), RGB(250, 200, 40), RGB(70, 150, 70), RGB(90, 190, 255)
+local RED, ORANGE, LEAF, LEAF2 = RGB(200, 60, 50), RGB(240, 140, 40), RGB(70, 160, 70), RGB(50, 130, 60)
+local TRUNK, STONE, WATER, BLACK = RGB(110, 76, 48), RGB(205, 205, 210), RGB(90, 170, 240), RGB(24, 26, 32)
+local LIGHTWOOD, LEATHER, GOLD = RGB(196, 160, 112), RGB(92, 56, 40), RGB(236, 186, 60)
 
 local HQCatalog = {}
 
 HQCatalog.Origin = V(1245, 284.3, -1400) -- floor level at the middle of the back wall
 HQCatalog.CellSize = 2
 HQCatalog.WallHeight = 14
-HQCatalog.MaxItems = 150
+HQCatalog.StoreyHeight = 12 -- height of the upper storeys (a 0.8 slab sits between storeys)
+HQCatalog.SlabThickness = 0.8
+HQCatalog.MaxItems = 260
 HQCatalog.SellRate = 0.5
 HQCatalog.DoorCells = 2 -- half width of the front door, in cells
 
--- One stage per 10 levels. Width x Depth in studs.
+-- One stage per 10 levels. Width x Depth in studs. The building stays compact (it grows up
+-- instead, see Floors) so the front of the lot is a yard the player decorates.
 HQCatalog.Stages = {
     { UnlockLevel = 1, Width = 30, Depth = 36 },
-    { UnlockLevel = 10, Width = 42, Depth = 46 },
-    { UnlockLevel = 20, Width = 54, Depth = 58 },
-    { UnlockLevel = 30, Width = 66, Depth = 72 },
-    { UnlockLevel = 40, Width = 78, Depth = 88 },
-    { UnlockLevel = 50, Width = 84, Depth = 100 },
+    { UnlockLevel = 10, Width = 38, Depth = 40 },
+    { UnlockLevel = 20, Width = 46, Depth = 44 },
+    { UnlockLevel = 30, Width = 52, Depth = 48 },
+    { UnlockLevel = 40, Width = 58, Depth = 52 },
+    { UnlockLevel = 50, Width = 64, Depth = 56 },
 }
+
+-- Storeys the player can furnish. Every storey has the footprint of the current stage.
+HQCatalog.Floors = {
+    { UnlockLevel = 1 },
+    { UnlockLevel = 12 },
+    { UnlockLevel = 25 },
+}
+
+-- Studs from the ground floor up to the floor of storey `floor` (0 for the yard).
+function HQCatalog.floorY(floor: number?): number
+    floor = floor or 1
+    if floor <= 1 then
+        return 0
+    end
+    return HQCatalog.WallHeight + HQCatalog.SlabThickness + (floor - 2) * (HQCatalog.StoreyHeight + HQCatalog.SlabThickness)
+end
 
 -- The desk with the company computer (Workspace.CompanyOffice) keeps its place.
 HQCatalog.ComputerZone = { X = -4, Z = 9, W = 8, D = 7 }
+-- The lift between the storeys stands by the back wall on every floor (cells).
+HQCatalog.ElevatorZone = { X = -7, Z = 1, W = 3, D = 3 }
+-- The side door in the +X wall (the garage side): cells Z .. Z + D - 1 next to that wall.
+HQCatalog.SideDoor = { Z = 4, D = 4 }
+-- The front yard between the building and the street (cells, inclusive). It is the yard of
+-- the biggest stage, so it never moves; PathHalf cells either side of the centre line stay
+-- free as the path to the front door.
+HQCatalog.Yard = { MinX = -21, MaxX = 20, MinZ = 35, MaxZ = 51, PathHalf = 2 }
 
 -- Garage bays are not built inside: they stand in these 8 fixed slots on the parking lot
--- left of the office (seen from the street, Map.Landmarks.HQBlock.ParkingLot). Grid cells
--- like the items; rotation 1 = the open end faces the office.
+-- left of the office (seen from the street, Plot_<i>.Block.ParkingLot), between the white
+-- stall lines of the lot. Grid cells like the items; rotation 1 = the open end faces the
+-- office.
 HQCatalog.GarageSlots = {}
 for index = 0, 7 do
     table.insert(HQCatalog.GarageSlots, { X = 28, Z = 2 + index * 6, R = 1 })
@@ -59,8 +95,30 @@ HQCatalog.Layouts = {
     { Id = "Suite", UnlockLevel = 20, Back = true, Wings = true },
 }
 
-HQCatalog.StyleOrder = { "Walls", "Floor", "Roof", "Facade" }
+HQCatalog.StyleOrder = { "Walls", "Floor", "Roof", "Facade", "Yard", "Accent" }
 HQCatalog.Styles = {
+    -- The ground of the front yard (the path to the door is always paved).
+    Yard = {
+        { Id = "Grass", Color = RGB(96, 166, 78), Material = M.Grass, UnlockLevel = 1 },
+        { Id = "Paving", Color = RGB(176, 172, 164), Material = M.Pavement, UnlockLevel = 1 },
+        { Id = "Lot", Color = RGB(120, 124, 132), Material = M.Concrete, UnlockLevel = 1 },
+        { Id = "Garden", Color = RGB(78, 140, 64), Material = M.LeafyGrass, UnlockLevel = 8, Border = RGB(150, 104, 66) },
+        { Id = "Sand", Color = RGB(222, 200, 150), Material = M.Sand, UnlockLevel = 16 },
+        { Id = "Stone", Color = RGB(150, 150, 156), Material = M.Cobblestone, UnlockLevel = 22 },
+        { Id = "Marble", Color = RGB(232, 228, 220), Material = M.Marble, UnlockLevel = 36, Border = GOLD },
+    },
+    -- The brand colour: flags, banners, the awning and the company name on the signs.
+    Accent = {
+        { Id = "Blue", Color = RGB(52, 120, 246), UnlockLevel = 1 },
+        { Id = "Yellow", Color = RGB(255, 196, 61), UnlockLevel = 1 },
+        { Id = "Red", Color = RGB(220, 60, 60), UnlockLevel = 3 },
+        { Id = "Green", Color = RGB(46, 170, 90), UnlockLevel = 6 },
+        { Id = "Orange", Color = RGB(245, 140, 40), UnlockLevel = 10 },
+        { Id = "Purple", Color = RGB(150, 84, 220), UnlockLevel = 14 },
+        { Id = "Pink", Color = RGB(255, 110, 180), UnlockLevel = 20 },
+        { Id = "Black", Color = RGB(40, 42, 50), UnlockLevel = 26 },
+        { Id = "Gold", Color = RGB(236, 186, 60), UnlockLevel = 34 },
+    },
     Walls = {
         { Id = "White", Color = RGB(232, 234, 238), Material = M.SmoothPlastic, UnlockLevel = 1 },
         { Id = "Concrete", Color = RGB(160, 162, 168), Material = M.Concrete, UnlockLevel = 1 },
@@ -110,18 +168,33 @@ HQCatalog.Styles = {
     },
 }
 
+-- Build menu tabs (the Yard tab places on the front yard, the rest inside).
 HQCatalog.Categories = {
-    { Id = "Work" },
-    { Id = "Machine" },
-    { Id = "Decor" },
+    { Id = "Work", Icon = "\u{1F5A5}\u{FE0F}" },
+    { Id = "Machine", Icon = "\u{2699}\u{FE0F}" },
+    { Id = "Furniture", Icon = "\u{1F6CB}\u{FE0F}" },
+    { Id = "Decor", Icon = "\u{1FAB4}" },
+    { Id = "Yard", Icon = "\u{1F333}" },
 }
 
 -- Max = how many may be placed; MaxFrom = limited by Progression.capacity(MaxFrom) instead.
 -- Cost of the n-th one = Cost * CostGrowth ^ (n - 1). Effects work only while placed.
 HQCatalog.ItemOrder = {
-    "Workstation", "GarageBay",
-    "Coffee", "Locker", "Printer", "ServerRack", "TrainingDesk", "LawLibrary", "ControlRoom", "Safe",
-    "Plant", "Lamp", "Chair", "Table", "Sofa", "Bookshelf", "WaterCooler", "Whiteboard", "Trophy", "Aquarium",
+    -- Work
+    "Workstation", "GarageBay", "ReceptionDesk", "DispatchConsole", "BossDesk", "Conference",
+    -- Machines
+    "Coffee", "VendingMachine", "Locker", "Kitchenette", "ScannerDock", "EvidenceLocker", "Printer",
+    "ArcadeMachine", "ServerRack", "TrainingDesk", "LawLibrary", "ControlRoom", "Safe",
+    -- Furniture
+    "Chair", "Armchair", "BeanBag", "CoffeeTable", "Table", "Sofa", "FilingCabinet", "Bookshelf",
+    "TVStand", "Fridge", "Divider", "Rug", "PoolTable",
+    -- Decor
+    "Plant", "BigPlant", "Cactus", "Lamp", "WaterCooler", "ConeStack", "Barrier", "Globe", "FloorClock",
+    "Whiteboard", "CityMap", "NeonSign", "Trophy", "Aquarium",
+    -- Yard
+    "Lawn", "Paving", "Bench", "Planter", "FlowerBed", "Hedge", "Tree", "Palm", "LampPost", "YardBins",
+    "Bollard", "BikeRack", "Flagpole", "PicnicTable", "EvCharger", "MonumentSign", "Pond", "Fountain",
+    "Gazebo", "YardStatue",
 }
 HQCatalog.Items = {
     Workstation = {
@@ -217,19 +290,19 @@ HQCatalog.Items = {
         Parts = { { V(1, 0.2, 1), V(0, 0.1, 0), DARK }, { V(0.2, 5, 0.2), V(0, 2.5, 0), DARK }, { V(1.2, 1.1, 1.2), V(0, 5.4, 0), RGB(255, 226, 160), M.Neon } },
     },
     Chair = {
-        Icon = "\u{1FA91}", Category = "Decor", W = 1, D = 1, UnlockLevel = 2, Max = 20, Cost = 30, CostGrowth = 1,
+        Icon = "\u{1FA91}", Category = "Furniture", W = 1, D = 1, UnlockLevel = 2, Max = 20, Cost = 30, CostGrowth = 1,
         Parts = { { V(1.6, 0.3, 1.6), V(0, 1.7, 0), BLUE, M.Fabric }, { V(1.6, 1.9, 0.3), V(0, 2.7, 0.7), BLUE, M.Fabric }, { V(0.4, 1.6, 0.4), V(0, 0.8, 0), METAL } },
     },
     Table = {
-        Icon = "\u{1F6CB}\u{FE0F}", Category = "Decor", W = 4, D = 2, UnlockLevel = 4, Max = 6, Cost = 120, CostGrowth = 1,
+        Icon = "\u{1FAB5}", Category = "Furniture", W = 4, D = 2, UnlockLevel = 4, Max = 6, Cost = 120, CostGrowth = 1,
         Parts = { { V(7.4, 0.3, 3.6), V(0, 2.8, 0), WOOD, M.WoodPlanks }, { V(0.6, 2.7, 2.4), V(-2.6, 1.35, 0), DARK }, { V(0.6, 2.7, 2.4), V(2.6, 1.35, 0), DARK } },
     },
     Sofa = {
-        Icon = "\u{1F6CB}\u{FE0F}", Category = "Decor", W = 3, D = 2, UnlockLevel = 7, Max = 6, Cost = 160, CostGrowth = 1,
+        Icon = "\u{1F6CB}\u{FE0F}", Category = "Furniture", W = 3, D = 2, UnlockLevel = 7, Max = 6, Cost = 160, CostGrowth = 1,
         Parts = { { V(5.6, 1.6, 2.8), V(0, 0.8, 0), BLUE, M.Fabric }, { V(5.6, 2, 0.8), V(0, 2.4, 1), BLUE, M.Fabric }, { V(0.7, 2.4, 2.8), V(-2.6, 1.2, 0), DARK, M.Fabric }, { V(0.7, 2.4, 2.8), V(2.6, 1.2, 0), DARK, M.Fabric } },
     },
     Bookshelf = {
-        Icon = "\u{1F4DA}", Category = "Decor", W = 3, D = 1, UnlockLevel = 11, Max = 8, Cost = 180, CostGrowth = 1,
+        Icon = "\u{1F4DA}", Category = "Furniture", W = 3, D = 1, UnlockLevel = 11, Max = 8, Cost = 180, CostGrowth = 1,
         Parts = { { V(5.6, 6.6, 0.2), V(0, 3.3, 0.7), WOOD }, { V(5.6, 0.3, 1.4), V(0, 0.4, 0), WOOD }, { V(5.6, 0.3, 1.4), V(0, 3.4, 0), WOOD }, { V(5.6, 0.3, 1.4), V(0, 6.5, 0), WOOD }, { V(5, 1.8, 1), V(0, 1.5, 0), RGB(190, 90, 60) }, { V(5, 1.8, 1), V(0, 4.5, 0), GREEN } },
     },
     WaterCooler = {
@@ -248,6 +321,366 @@ HQCatalog.Items = {
         Icon = "\u{1F420}", Category = "Decor", W = 3, D = 1, UnlockLevel = 33, Max = 2, Cost = 2400, CostGrowth = 1,
         Parts = { { V(5.4, 2.4, 1.7), V(0, 1.2, 0), DARK }, { V(5.2, 2.4, 1.6), V(0, 3.6, 0), RGB(80, 170, 220), M.Glass }, { V(0.7, 0.4, 0.2), V(-1, 3.6, -0.9), RGB(255, 140, 40), M.Neon } },
     },
+
+    -- Work ---------------------------------------------------------------------------------
+    ReceptionDesk = {
+        Icon = "\u{1F6CE}\u{FE0F}", Category = "Work", W = 4, D = 2, UnlockLevel = 6, Max = 1,
+        Cost = 600, CostGrowth = 1, Effects = { TicketReward = { Bonus = 0.03 } },
+        Parts = {
+            { V(7.6, 3.4, 0.6), V(0, 1.7, -1.5), WHITE }, { V(0.6, 3.4, 3.2), V(-3.5, 1.7, 0.1), WHITE },
+            { V(8, 0.3, 1.4), V(0, 3.55, -1.4), LIGHTWOOD, M.WoodPlanks }, { V(7.4, 0.25, 2.6), V(0, 2.6, 0.4), LIGHTWOOD, M.WoodPlanks },
+            { V(4.5, 0.5, 0.08), V(0, 2.3, -1.84), "Accent", M.Neon }, { V(1.8, 1.2, 0.15), V(1.4, 3.6, 0.8), DARK },
+            { V(1.6, 1, 0.05), V(1.4, 3.6, 0.7), SCREEN, M.Neon }, { V(0.9, 0.4, 0.6), V(-1.4, 2.93, 0.5), WHITE },
+            { V(1.6, 0.3, 1.6), V(0.5, 1.7, 1.1), DARK, M.Fabric },
+        },
+    },
+    DispatchConsole = {
+        Icon = "\u{1F4FB}", Category = "Work", W = 4, D = 2, UnlockLevel = 18, Max = 2,
+        Cost = 3000, CostGrowth = 1.8, Effects = { EmployeeOutput = { Bonus = 0.06 } },
+        Parts = {
+            { V(7.8, 2.6, 2.2), V(0, 1.3, 0.8), DARK, M.Metal }, { V(7.8, 0.2, 2.4), V(0, 2.7, 0.7), METAL, M.Metal },
+            { V(2.4, 1.8, 0.2), V(-2.6, 4, 1.7), BLACK }, { V(2.4, 1.8, 0.2), V(0, 4, 1.7), BLACK }, { V(2.4, 1.8, 0.2), V(2.6, 4, 1.7), BLACK },
+            { V(2.2, 1.6, 0.05), V(-2.6, 4, 1.58), SCREEN, M.Neon }, { V(2.2, 1.6, 0.05), V(0, 4, 1.58), GREEN, M.Neon }, { V(2.2, 1.6, 0.05), V(2.6, 4, 1.58), SCREEN, M.Neon },
+            { V(0.2, 1, 0.2), V(1.6, 3.3, 0.2), METAL }, { V(0.5, 0.4, 0.5), V(1.6, 3.9, 0.2), BLACK },
+            { V(1.8, 0.3, 1.6), V(0, 1.7, -1.1), RED, M.Fabric }, { V(0.4, 1.6, 0.4), V(0, 0.8, -1.1), METAL },
+        },
+    },
+    BossDesk = {
+        Icon = "\u{1F454}", Category = "Work", W = 4, D = 3, UnlockLevel = 14, Max = 1,
+        Cost = 2500, CostGrowth = 1, Effects = { XpGain = { Bonus = 0.04 } },
+        Parts = {
+            { V(7.4, 0.35, 3.4), V(0, 3, 0.4), RGB(70, 44, 30), M.Wood }, { V(7.2, 2.8, 0.3), V(0, 1.4, -1.15), RGB(70, 44, 30), M.Wood },
+            { V(0.4, 2.8, 3.2), V(-3.4, 1.4, 0.4), RGB(70, 44, 30), M.Wood }, { V(0.4, 2.8, 3.2), V(3.4, 1.4, 0.4), RGB(70, 44, 30), M.Wood },
+            { V(2.4, 0.4, 2.2), V(0, 1.8, 2.3), LEATHER, M.Fabric }, { V(2.4, 3, 0.5), V(0, 3.3, 2.8), LEATHER, M.Fabric },
+            { V(2, 0.5, 0.2), V(-1.8, 3.4, -0.9), GOLD, M.Metal }, { V(0.4, 1.4, 0.4), V(2.6, 3.9, 1.2), GOLD, M.Metal },
+            { V(1.2, 0.6, 1.2), V(2.6, 4.8, 1.2), RGB(60, 140, 80) }, { V(1.6, 1.1, 0.12), V(0.4, 3.75, 1.1), BLACK },
+        },
+    },
+    Conference = {
+        Icon = "\u{1F91D}", Category = "Work", W = 6, D = 4, UnlockLevel = 16, Max = 2,
+        Cost = 1400, CostGrowth = 1.5, Effects = { XpGain = { Bonus = 0.02 } },
+        Parts = {
+            { V(10, 0.35, 4.2), V(0, 2.8, 0), WOOD, M.WoodPlanks }, { V(1.2, 2.6, 2.4), V(-3.5, 1.3, 0), DARK }, { V(1.2, 2.6, 2.4), V(3.5, 1.3, 0), DARK },
+            { V(1, 0.2, 1), V(0, 3.05, 0), BLACK },
+            { V(1.8, 0.3, 1.6), V(-3.2, 1.7, -3), BLUE, M.Fabric }, { V(1.8, 0.3, 1.6), V(0, 1.7, -3), BLUE, M.Fabric }, { V(1.8, 0.3, 1.6), V(3.2, 1.7, -3), BLUE, M.Fabric },
+            { V(1.8, 1.8, 0.3), V(-3.2, 2.6, -3.7), BLUE, M.Fabric }, { V(1.8, 1.8, 0.3), V(0, 2.6, -3.7), BLUE, M.Fabric }, { V(1.8, 1.8, 0.3), V(3.2, 2.6, -3.7), BLUE, M.Fabric },
+            { V(1.8, 0.3, 1.6), V(-3.2, 1.7, 3), BLUE, M.Fabric }, { V(1.8, 0.3, 1.6), V(0, 1.7, 3), BLUE, M.Fabric }, { V(1.8, 0.3, 1.6), V(3.2, 1.7, 3), BLUE, M.Fabric },
+            { V(1.8, 1.8, 0.3), V(-3.2, 2.6, 3.7), BLUE, M.Fabric }, { V(1.8, 1.8, 0.3), V(0, 2.6, 3.7), BLUE, M.Fabric }, { V(1.8, 1.8, 0.3), V(3.2, 2.6, 3.7), BLUE, M.Fabric },
+        },
+    },
+
+    -- Machines -----------------------------------------------------------------------------
+    VendingMachine = {
+        Icon = "\u{1F964}", Category = "Machine", W = 2, D = 1, UnlockLevel = 4, Max = 2,
+        Cost = 350, CostGrowth = 1.6, Effects = { EmployeeOutput = { Bonus = 0.02 } }, Light = V(-0.4, 3.8, -0.92),
+        Parts = {
+            { V(3.6, 6.6, 1.8), V(0, 3.3, 0), RED }, { V(2.4, 4.4, 0.1), V(-0.4, 3.8, -0.92), RGB(170, 225, 255), M.Glass },
+            { V(0.8, 2, 0.1), V(1.3, 3.8, -0.92), BLACK }, { V(2.4, 0.6, 0.1), V(-0.4, 1, -0.92), BLACK },
+            { V(3.6, 0.6, 0.1), V(0, 6.2, -0.92), WHITE, M.Neon },
+        },
+    },
+    Kitchenette = {
+        Icon = "\u{1F37D}\u{FE0F}", Category = "Machine", W = 4, D = 1, UnlockLevel = 8, Max = 1,
+        Cost = 800, CostGrowth = 1, Effects = { EmployeeOutput = { Bonus = 0.03 } },
+        Parts = {
+            { V(7.8, 3, 1.8), V(0, 1.5, 0), WHITE }, { V(8, 0.25, 2), V(0, 3.1, 0), DARK, M.Slate },
+            { V(1.8, 0.1, 1.2), V(-1.8, 3.25, 0), METAL, M.Metal }, { V(0.2, 0.8, 0.2), V(-1.8, 3.6, 0.6), METAL, M.Metal },
+            { V(1.8, 1.1, 1.2), V(1.8, 3.8, 0.1), DARK }, { V(1.1, 0.7, 0.05), V(1.6, 3.8, -0.52), SCREEN, M.Glass },
+            { V(7.8, 2, 1.2), V(0, 7, 0.4), WHITE }, { V(0.6, 0.7, 0.6), V(0.2, 3.6, 0), RED },
+        },
+    },
+    ScannerDock = {
+        Icon = "\u{1F4F2}", Category = "Machine", W = 1, D = 1, UnlockLevel = 9, Max = 2,
+        Cost = 700, CostGrowth = 1.8, Effects = { ScanDistance = { Add = 3 } },
+        Parts = {
+            { V(1.8, 2.6, 1.6), V(0, 1.3, 0), DARK }, { V(1.8, 0.15, 1.6), V(0, 2.68, 0), METAL },
+            { V(0.4, 0.8, 0.25), V(-0.55, 3.1, 0), YELLOW }, { V(0.4, 0.8, 0.25), V(0, 3.1, 0), YELLOW }, { V(0.4, 0.8, 0.25), V(0.55, 3.1, 0), YELLOW },
+            { V(0.3, 0.08, 0.05), V(-0.55, 2.4, -0.82), GREEN, M.Neon }, { V(0.3, 0.08, 0.05), V(0, 2.4, -0.82), GREEN, M.Neon }, { V(0.3, 0.08, 0.05), V(0.55, 2.4, -0.82), GREEN, M.Neon },
+        },
+    },
+    EvidenceLocker = {
+        Icon = "\u{1F5C3}\u{FE0F}", Category = "Machine", W = 2, D = 1, UnlockLevel = 10, Max = 2,
+        Cost = 900, CostGrowth = 1.8, Effects = { PenaltyFactor = { Bonus = -0.03 } },
+        Parts = {
+            { V(3.8, 6, 1.8), V(0, 3, 0), RGB(110, 116, 126), M.Metal },
+            { V(3.6, 0.08, 0.05), V(0, 1.6, -0.92), DARK }, { V(3.6, 0.08, 0.05), V(0, 3, -0.92), DARK }, { V(3.6, 0.08, 0.05), V(0, 4.4, -0.92), DARK },
+            { V(0.8, 0.2, 0.15), V(0, 2.3, -0.95), METAL }, { V(0.8, 0.2, 0.15), V(0, 3.7, -0.95), METAL }, { V(0.8, 0.2, 0.15), V(0, 0.9, -0.95), METAL },
+            { V(1.6, 0.5, 0.05), V(0, 5.3, -0.92), YELLOW },
+        },
+    },
+    ArcadeMachine = {
+        Icon = "\u{1F579}\u{FE0F}", Category = "Machine", W = 1, D = 1, UnlockLevel = 15, Max = 2,
+        Cost = 1200, CostGrowth = 1.6, Effects = { XpGain = { Bonus = 0.02 } },
+        Parts = {
+            { V(1.8, 5.8, 1.6), V(0, 2.9, 0.15), RGB(60, 30, 120) }, { V(1.4, 1.2, 0.05), V(0, 4.2, -0.67), RGB(255, 80, 200), M.Neon },
+            { V(1.8, 0.3, 0.6), V(0, 3.1, -0.85), BLACK }, { V(0.3, 0.3, 0.3), V(-0.4, 3.4, -0.85), RED, M.Neon, "Ball" },
+            { V(0.25, 0.25, 0.25), V(0.4, 3.35, -0.85), YELLOW, M.Neon, "Ball" }, { V(1.8, 0.6, 0.1), V(0, 5.4, -0.68), YELLOW, M.Neon },
+        },
+    },
+
+    -- Furniture ----------------------------------------------------------------------------
+    Armchair = {
+        Icon = "\u{1F4BA}", Category = "Furniture", W = 2, D = 2, UnlockLevel = 5, Max = 10, Cost = 90, CostGrowth = 1,
+        Parts = {
+            { V(3.2, 1.2, 3), V(0, 0.9, 0), LEATHER, M.Fabric }, { V(3.2, 2.4, 0.7), V(0, 2.4, 1.3), LEATHER, M.Fabric },
+            { V(0.6, 1.8, 3), V(-1.6, 1.4, 0), LEATHER, M.Fabric }, { V(0.6, 1.8, 3), V(1.6, 1.4, 0), LEATHER, M.Fabric },
+            { V(2, 0.3, 2), V(0, 1.6, -0.2), RGB(120, 74, 54), M.Fabric },
+        },
+    },
+    BeanBag = {
+        Icon = "\u{1F7E0}", Category = "Furniture", W = 1, D = 1, UnlockLevel = 3, Max = 12, Cost = 45, CostGrowth = 1,
+        Parts = { { V(1.9, 1.9, 1.9), V(0, 0.7, 0), ORANGE, M.Fabric, "Ball" }, { V(1.4, 1.4, 1.4), V(0, 1.2, 0.35), ORANGE, M.Fabric, "Ball" } },
+    },
+    CoffeeTable = {
+        Icon = "\u{2615}", Category = "Furniture", W = 2, D = 1, UnlockLevel = 3, Max = 8, Cost = 60, CostGrowth = 1,
+        Parts = {
+            { V(3.6, 0.25, 1.6), V(0, 1.4, 0), LIGHTWOOD, M.WoodPlanks }, { V(0.3, 1.3, 1.2), V(-1.5, 0.65, 0), DARK }, { V(0.3, 1.3, 1.2), V(1.5, 0.65, 0), DARK },
+            { V(0.8, 0.06, 0.6), V(0.6, 1.56, 0), RED },
+        },
+    },
+    FilingCabinet = {
+        Icon = "\u{1F5C4}\u{FE0F}", Category = "Furniture", W = 1, D = 1, UnlockLevel = 2, Max = 12, Cost = 50, CostGrowth = 1,
+        Parts = {
+            { V(1.8, 4.4, 1.7), V(0, 2.2, 0), METAL, M.Metal },
+            { V(1.6, 0.08, 0.05), V(0, 1.3, -0.87), DARK }, { V(1.6, 0.08, 0.05), V(0, 2.6, -0.87), DARK }, { V(1.6, 0.08, 0.05), V(0, 3.9, -0.87), DARK },
+        },
+    },
+    TVStand = {
+        Icon = "\u{1F4FA}", Category = "Furniture", W = 3, D = 1, UnlockLevel = 9, Max = 4, Cost = 220, CostGrowth = 1,
+        Parts = {
+            { V(5.6, 1.8, 1.6), V(0, 0.9, 0), DARK }, { V(0.5, 1.1, 0.3), V(0, 2.3, 0.3), DARK },
+            { V(5, 2.9, 0.2), V(0, 4.2, 0.3), BLACK }, { V(4.7, 2.6, 0.05), V(0, 4.2, 0.17), SCREEN, M.Neon },
+        },
+    },
+    Fridge = {
+        Icon = "\u{1F9CA}", Category = "Furniture", W = 1, D = 1, UnlockLevel = 6, Max = 3, Cost = 160, CostGrowth = 1,
+        Parts = {
+            { V(1.8, 6.4, 1.8), V(0, 3.2, 0), WHITE }, { V(1.7, 0.08, 0.05), V(0, 4.2, -0.92), METAL },
+            { V(0.15, 1.4, 0.15), V(0.6, 5.2, -0.97), METAL }, { V(0.15, 1.6, 0.15), V(0.6, 2.8, -0.97), METAL },
+        },
+    },
+    Divider = {
+        Icon = "\u{1F9F1}", Category = "Furniture", W = 4, D = 1, UnlockLevel = 4, Max = 30, Cost = 40, CostGrowth = 1,
+        Parts = { { V(7.9, 9, 0.5), V(0, 4.6, 0), WHITE }, { V(8, 0.3, 0.7), V(0, 9.2, 0), DARK }, { V(8, 0.4, 0.7), V(0, 0.2, 0), DARK } },
+    },
+    Rug = {
+        Icon = "\u{1F7E5}", Category = "Furniture", W = 4, D = 3, UnlockLevel = 3, Max = 12, Cost = 80, CostGrowth = 1, Flat = true,
+        Parts = {
+            { V(7.6, 0.06, 5.6), V(0, 0.05, 0), RGB(150, 50, 60), M.Fabric }, { V(6.6, 0.07, 4.6), V(0, 0.06, 0), RGB(220, 190, 120), M.Fabric },
+            { V(6, 0.08, 4), V(0, 0.07, 0), RGB(150, 50, 60), M.Fabric },
+        },
+    },
+    PoolTable = {
+        Icon = "\u{1F3B1}", Category = "Furniture", W = 4, D = 2, UnlockLevel = 21, Max = 1, Cost = 1800, CostGrowth = 1,
+        Parts = {
+            { V(7.6, 2.4, 3.6), V(0, 1.6, 0), WOOD, M.Wood }, { V(7, 0.1, 3), V(0, 2.85, 0), RGB(40, 130, 70), M.Fabric },
+            { V(0.4, 0.4, 0.4), V(1, 3.1, 0.3), RED, M.SmoothPlastic, "Ball" }, { V(0.4, 0.4, 0.4), V(1.5, 3.1, -0.4), YELLOW, M.SmoothPlastic, "Ball" },
+            { V(0.4, 0.4, 0.4), V(-1.6, 3.1, -0.2), WHITE, M.SmoothPlastic, "Ball" }, { V(5, 0.12, 0.12), V(0, 2.98, 1.2), LIGHTWOOD },
+        },
+    },
+
+    -- Decor --------------------------------------------------------------------------------
+    BigPlant = {
+        Icon = "\u{1F334}", Category = "Decor", W = 1, D = 1, UnlockLevel = 6, Max = 15, Cost = 70, CostGrowth = 1,
+        Parts = {
+            { V(1.6, 1.6, 1.6), V(0, 0.8, 0), DARK, M.Concrete, "Cyl" }, { V(0.3, 3, 0.3), V(0, 3, 0), TRUNK, M.Wood, "Cyl" },
+            { V(2.6, 2.6, 2.6), V(0, 5.2, 0), LEAF, M.Grass, "Ball" }, { V(1.8, 1.8, 1.8), V(0.4, 6.4, -0.2), LEAF2, M.Grass, "Ball" },
+        },
+    },
+    Cactus = {
+        Icon = "\u{1F335}", Category = "Decor", W = 1, D = 1, UnlockLevel = 4, Max = 15, Cost = 35, CostGrowth = 1,
+        Parts = {
+            { V(1.4, 1.2, 1.4), V(0, 0.6, 0), ORANGE, M.Concrete, "Cyl" }, { V(0.8, 2.6, 0.8), V(0, 2.4, 0), GREEN, M.Grass, "Cyl" },
+            { V(0.5, 1, 0.5), V(0.55, 2.6, 0), GREEN, M.Grass, "Cyl" }, { V(0.8, 0.8, 0.8), V(0, 3.7, 0), GREEN, M.Grass, "Ball" },
+        },
+    },
+    ConeStack = {
+        Icon = "\u{1F6A7}", Category = "Decor", W = 1, D = 1, UnlockLevel = 1, Max = 12, Cost = 25, CostGrowth = 1,
+        Parts = {
+            { V(0.9, 0.15, 0.9), V(-0.45, 0.08, 0), ORANGE }, { V(0.6, 1.6, 0.6), V(-0.45, 0.9, 0), ORANGE, M.SmoothPlastic, "Cyl" },
+            { V(0.64, 0.25, 0.64), V(-0.45, 1.1, 0), WHITE, M.Neon, "Cyl" },
+            { V(0.9, 0.15, 0.9), V(0.45, 0.08, 0), ORANGE }, { V(0.6, 1.6, 0.6), V(0.45, 0.9, 0), ORANGE, M.SmoothPlastic, "Cyl" },
+            { V(0.64, 0.25, 0.64), V(0.45, 1.1, 0), WHITE, M.Neon, "Cyl" },
+        },
+    },
+    Barrier = {
+        Icon = "\u{1F6A7}", Category = "Decor", W = 3, D = 1, UnlockLevel = 2, Max = 10, Cost = 40, CostGrowth = 1,
+        Parts = {
+            { V(0.4, 2.6, 0.4), V(-2.6, 1.3, 0), DARK }, { V(0.4, 2.6, 0.4), V(2.6, 1.3, 0), DARK }, { V(5.6, 0.5, 0.25), V(0, 2.2, 0), RED },
+            { V(0.8, 0.52, 0.27), V(-1.6, 2.2, 0), WHITE }, { V(0.8, 0.52, 0.27), V(0, 2.2, 0), WHITE }, { V(0.8, 0.52, 0.27), V(1.6, 2.2, 0), WHITE },
+        },
+    },
+    Globe = {
+        Icon = "\u{1F30D}", Category = "Decor", W = 1, D = 1, UnlockLevel = 12, Max = 4, Cost = 150, CostGrowth = 1,
+        Parts = { { V(0.8, 2.6, 0.8), V(0, 1.3, 0), WOOD, M.Wood, "Cyl" }, { V(1.6, 1.6, 1.6), V(0, 3.4, 0), RGB(60, 130, 200), M.SmoothPlastic, "Ball" }, { V(0.9, 0.9, 0.9), V(0.3, 3.7, -0.4), GREEN, M.SmoothPlastic, "Ball" } },
+    },
+    FloorClock = {
+        Icon = "\u{1F570}\u{FE0F}", Category = "Decor", W = 1, D = 1, UnlockLevel = 17, Max = 3, Cost = 260, CostGrowth = 1,
+        Parts = { { V(1.6, 6.4, 1.2), V(0, 3.2, 0.2), RGB(90, 56, 36), M.Wood }, { V(1.2, 1.2, 0.05), V(0, 5.2, -0.42), WHITE }, { V(0.2, 1.6, 0.05), V(0, 2.8, -0.42), GOLD, M.Metal } },
+    },
+    CityMap = {
+        Icon = "\u{1F5FA}\u{FE0F}", Category = "Decor", W = 3, D = 1, UnlockLevel = 10, Max = 3, Cost = 240, CostGrowth = 1,
+        Parts = {
+            { V(5.6, 3.6, 0.25), V(0, 4.6, 0.2), WHITE }, { V(0.25, 6.4, 0.25), V(-2.6, 3.2, 0.35), METAL }, { V(0.25, 6.4, 0.25), V(2.6, 3.2, 0.35), METAL },
+            { V(2.5, 1.5, 0.05), V(-1.3, 5.3, 0.05), RGB(110, 180, 110) }, { V(2.5, 1.5, 0.05), V(1.3, 5.3, 0.05), RGB(150, 180, 230) },
+            { V(2.5, 1.5, 0.05), V(-1.3, 3.8, 0.05), RGB(240, 200, 120) }, { V(2.5, 1.5, 0.05), V(1.3, 3.8, 0.05), RGB(230, 140, 140) },
+            { V(0.35, 0.35, 0.35), V(0.4, 4.4, 0), RED, M.Neon, "Ball" },
+        },
+    },
+    NeonSign = {
+        Icon = "\u{1F17F}\u{FE0F}", Category = "Decor", W = 2, D = 1, UnlockLevel = 18, Max = 3, Cost = 400, CostGrowth = 1, Light = V(-0.7, 4.2, 0.05),
+        Parts = {
+            { V(3.6, 3.6, 0.4), V(0, 4.2, 0.3), BLACK }, { V(0.4, 2.6, 0.1), V(-0.7, 4.2, 0.05), "Accent", M.Neon },
+            { V(1.4, 0.4, 0.1), V(-0.1, 5.3, 0.05), "Accent", M.Neon }, { V(0.4, 1.1, 0.1), V(0.5, 4.75, 0.05), "Accent", M.Neon },
+            { V(1.4, 0.4, 0.1), V(-0.1, 4.2, 0.05), "Accent", M.Neon }, { V(0.4, 2.4, 0.4), V(0, 1.2, 0.3), DARK }, { V(2, 0.3, 1.4), V(0, 0.15, 0), DARK },
+        },
+    },
+
+    -- Yard ---------------------------------------------------------------------------------
+    Lawn = {
+        Icon = "\u{1F7E9}", Category = "Yard", Yard = true, Flat = true, W = 3, D = 3, UnlockLevel = 1, Max = 40, Cost = 15, CostGrowth = 1,
+        Parts = { { V(5.9, 0.12, 5.9), V(0, 0.07, 0), LEAF, M.Grass } },
+    },
+    Paving = {
+        Icon = "\u{2B1C}", Category = "Yard", Yard = true, Flat = true, W = 2, D = 2, UnlockLevel = 1, Max = 60, Cost = 10, CostGrowth = 1,
+        Parts = { { V(3.9, 0.14, 3.9), V(0, 0.08, 0), STONE, M.Pavement } },
+    },
+    Bench = {
+        Icon = "\u{1FA91}", Category = "Yard", Yard = true, W = 3, D = 1, UnlockLevel = 1, Max = 12, Cost = 50, CostGrowth = 1,
+        Parts = {
+            { V(5.4, 0.25, 1.4), V(0, 1.6, 0), WOOD, M.WoodPlanks }, { V(5.4, 1.3, 0.25), V(0, 2.4, 0.6), WOOD, M.WoodPlanks },
+            { V(0.3, 1.5, 1.2), V(-2.2, 0.75, 0), DARK, M.Metal }, { V(0.3, 1.5, 1.2), V(2.2, 0.75, 0), DARK, M.Metal },
+        },
+    },
+    Planter = {
+        Icon = "\u{1FAB4}", Category = "Yard", Yard = true, W = 2, D = 1, UnlockLevel = 2, Max = 16, Cost = 40, CostGrowth = 1,
+        Parts = {
+            { V(3.6, 1.4, 1.6), V(0, 0.7, 0), RGB(120, 124, 132), M.Concrete }, { V(3.2, 0.1, 1.2), V(0, 1.42, 0), RGB(80, 56, 40), M.Ground },
+            { V(1.5, 1.5, 1.5), V(-0.8, 2, 0), LEAF, M.Grass, "Ball" }, { V(1.5, 1.5, 1.5), V(0.8, 2, 0), LEAF2, M.Grass, "Ball" },
+        },
+    },
+    FlowerBed = {
+        Icon = "\u{1F337}", Category = "Yard", Yard = true, W = 3, D = 1, UnlockLevel = 3, Max = 16, Cost = 60, CostGrowth = 1,
+        Parts = {
+            { V(5.6, 0.8, 1.6), V(0, 0.4, 0), WOOD, M.WoodPlanks }, { V(5.2, 0.1, 1.2), V(0, 0.82, 0), RGB(80, 56, 40), M.Ground },
+            { V(1.1, 1.1, 1.1), V(-2, 1, 0), LEAF, M.Grass, "Ball" }, { V(1.1, 1.1, 1.1), V(-0.7, 1, 0), LEAF, M.Grass, "Ball" },
+            { V(1.1, 1.1, 1.1), V(0.7, 1, 0), LEAF, M.Grass, "Ball" }, { V(1.1, 1.1, 1.1), V(2, 1, 0), LEAF, M.Grass, "Ball" },
+            { V(0.7, 0.7, 0.7), V(-2, 1.5, -0.1), RGB(255, 90, 140), M.SmoothPlastic, "Ball" }, { V(0.7, 0.7, 0.7), V(-0.7, 1.5, -0.1), RGB(255, 220, 70), M.SmoothPlastic, "Ball" },
+            { V(0.7, 0.7, 0.7), V(0.7, 1.5, -0.1), RGB(170, 110, 255), M.SmoothPlastic, "Ball" }, { V(0.7, 0.7, 0.7), V(2, 1.5, -0.1), WHITE, M.SmoothPlastic, "Ball" },
+        },
+    },
+    Hedge = {
+        Icon = "\u{1F33F}", Category = "Yard", Yard = true, W = 4, D = 1, UnlockLevel = 4, Max = 20, Cost = 70, CostGrowth = 1,
+        Parts = { { V(7.8, 2.6, 1.8), V(0, 1.3, 0), LEAF2, M.Grass }, { V(7.4, 0.5, 1.4), V(0, 2.8, 0), LEAF, M.Grass } },
+    },
+    Tree = {
+        Icon = "\u{1F333}", Category = "Yard", Yard = true, W = 2, D = 2, UnlockLevel = 2, Max = 14, Cost = 90, CostGrowth = 1,
+        Parts = {
+            { V(0.8, 5, 0.8), V(0, 2.5, 0), TRUNK, M.Wood, "Cyl" }, { V(4.6, 4.6, 4.6), V(0, 6.2, 0), LEAF, M.Grass, "Ball" },
+            { V(3.2, 3.2, 3.2), V(0.8, 7.8, -0.4), LEAF2, M.Grass, "Ball" },
+        },
+    },
+    Palm = {
+        Icon = "\u{1F334}", Category = "Yard", Yard = true, W = 2, D = 2, UnlockLevel = 14, Max = 10, Cost = 160, CostGrowth = 1,
+        Parts = {
+            { V(0.7, 8, 0.7), V(0, 4, 0), TRUNK, M.Wood, "Cyl" }, { V(4.6, 0.3, 1), V(-1.9, 8, 0), LEAF, M.Grass }, { V(4.6, 0.3, 1), V(1.9, 8, 0), LEAF, M.Grass },
+            { V(1, 0.3, 4.6), V(0, 8, -1.9), LEAF, M.Grass }, { V(1, 0.3, 4.6), V(0, 8, 1.9), LEAF, M.Grass }, { V(1.2, 1.2, 1.2), V(0, 8.2, 0), LEAF2, M.Grass, "Ball" },
+        },
+    },
+    LampPost = {
+        Icon = "\u{1F4A1}", Category = "Yard", Yard = true, W = 1, D = 1, UnlockLevel = 5, Max = 12, Cost = 80, CostGrowth = 1, Light = V(0, 8.4, 0),
+        Parts = { { V(1, 0.4, 1), V(0, 0.2, 0), DARK, M.Metal }, { V(0.35, 8, 0.35), V(0, 4, 0), DARK, M.Metal, "Cyl" }, { V(1.3, 1.3, 1.3), V(0, 8.4, 0), RGB(255, 236, 190), M.Neon, "Ball" } },
+    },
+    YardBins = {
+        Icon = "\u{1F5D1}\u{FE0F}", Category = "Yard", Yard = true, W = 2, D = 1, UnlockLevel = 6, Max = 6, Cost = 45, CostGrowth = 1,
+        Parts = {
+            { V(1.1, 2.2, 1.4), V(-1.2, 1.1, 0), RGB(40, 140, 60) }, { V(1.1, 2.2, 1.4), V(0, 1.1, 0), RGB(40, 90, 200) }, { V(1.1, 2.2, 1.4), V(1.2, 1.1, 0), RGB(220, 180, 40) },
+            { V(3.7, 0.2, 1.5), V(0, 2.3, 0), DARK },
+        },
+    },
+    Bollard = {
+        Icon = "\u{1F7E8}", Category = "Yard", Yard = true, W = 1, D = 1, UnlockLevel = 7, Max = 24, Cost = 25, CostGrowth = 1,
+        Parts = { { V(0.7, 1.8, 0.7), V(0, 0.9, 0), DARK, M.Metal, "Cyl" }, { V(0.75, 0.2, 0.75), V(0, 1.4, 0), YELLOW, M.Neon, "Cyl" } },
+    },
+    BikeRack = {
+        Icon = "\u{1F6B2}", Category = "Yard", Yard = true, W = 3, D = 1, UnlockLevel = 9, Max = 4, Cost = 90, CostGrowth = 1,
+        Parts = {
+            { V(5.4, 0.2, 0.2), V(0, 0.1, 0), METAL, M.Metal },
+            { V(0.15, 1.8, 0.15), V(-1.8, 0.9, -0.5), METAL, M.Metal }, { V(0.15, 1.8, 0.15), V(-1.8, 0.9, 0.5), METAL, M.Metal }, { V(0.15, 0.15, 1.15), V(-1.8, 1.8, 0), METAL, M.Metal },
+            { V(0.15, 1.8, 0.15), V(-0.6, 0.9, -0.5), METAL, M.Metal }, { V(0.15, 1.8, 0.15), V(-0.6, 0.9, 0.5), METAL, M.Metal }, { V(0.15, 0.15, 1.15), V(-0.6, 1.8, 0), METAL, M.Metal },
+            { V(0.15, 1.8, 0.15), V(0.6, 0.9, -0.5), METAL, M.Metal }, { V(0.15, 1.8, 0.15), V(0.6, 0.9, 0.5), METAL, M.Metal }, { V(0.15, 0.15, 1.15), V(0.6, 1.8, 0), METAL, M.Metal },
+            { V(0.15, 1.8, 0.15), V(1.8, 0.9, -0.5), METAL, M.Metal }, { V(0.15, 1.8, 0.15), V(1.8, 0.9, 0.5), METAL, M.Metal }, { V(0.15, 0.15, 1.15), V(1.8, 1.8, 0), METAL, M.Metal },
+        },
+    },
+    Flagpole = {
+        Icon = "\u{1F6A9}", Category = "Yard", Yard = true, W = 1, D = 1, UnlockLevel = 11, Max = 6, Cost = 120, CostGrowth = 1,
+        Parts = {
+            { V(1.2, 0.6, 1.2), V(0, 0.3, 0), STONE, M.Concrete }, { V(0.3, 13, 0.3), V(0, 6.5, 0), WHITE, M.Metal, "Cyl" },
+            { V(0.6, 0.6, 0.6), V(0, 13.2, 0), GOLD, M.Metal, "Ball" }, { V(3.2, 2, 0.1), V(1.75, 11.8, 0), "Accent", M.Fabric },
+        },
+    },
+    PicnicTable = {
+        Icon = "\u{26F1}\u{FE0F}", Category = "Yard", Yard = true, W = 3, D = 2, UnlockLevel = 13, Max = 6, Cost = 140, CostGrowth = 1,
+        Parts = {
+            { V(5, 0.25, 2.8), V(0, 2.6, 0), WOOD, M.WoodPlanks }, { V(5, 0.2, 0.9), V(0, 1.5, -1.6), RGB(130, 90, 56), M.WoodPlanks },
+            { V(5, 0.2, 0.9), V(0, 1.5, 1.6), RGB(130, 90, 56), M.WoodPlanks }, { V(0.4, 2.5, 0.4), V(-1.8, 1.25, 0), DARK, M.Metal },
+            { V(0.4, 2.5, 0.4), V(1.8, 1.25, 0), DARK, M.Metal }, { V(0.2, 6, 0.2), V(0, 5.6, 0), WHITE, M.Metal, "Cyl" },
+            { V(6, 0.3, 6), V(0, 8.6, 0), "Accent", M.Fabric, "Cyl" },
+        },
+    },
+    EvCharger = {
+        Icon = "\u{1F50C}", Category = "Yard", Yard = true, W = 1, D = 1, UnlockLevel = 19, Max = 2,
+        Cost = 1500, CostGrowth = 1.6, Effects = { EmployeeOutput = { Bonus = 0.02 } },
+        Parts = {
+            { V(1.6, 0.2, 1.6), V(0, 0.1, 0), DARK }, { V(1.2, 4.6, 0.9), V(0, 2.3, 0.2), WHITE },
+            { V(0.8, 0.8, 0.05), V(0, 3.6, -0.27), GREEN, M.Neon }, { V(0.25, 1.8, 0.25), V(0.5, 2.2, -0.35), BLACK },
+        },
+    },
+    MonumentSign = {
+        Icon = "\u{1FAA7}", Category = "Yard", Yard = true, W = 4, D = 1, UnlockLevel = 8, Max = 2, Cost = 300, CostGrowth = 1,
+        Parts = { { V(7.6, 1, 1.6), V(0, 0.5, 0), STONE, M.Concrete }, { V(7, 3.2, 1), V(0, 2.6, 0), BLACK, M.SmoothPlastic, "Sign" }, { V(7.4, 0.3, 1.2), V(0, 4.35, 0), "Accent" } },
+    },
+    Pond = {
+        Icon = "\u{1F41F}", Category = "Yard", Yard = true, W = 4, D = 3, UnlockLevel = 17, Max = 3, Cost = 450, CostGrowth = 1,
+        Parts = {
+            { V(7.6, 0.5, 5.6), V(0, 0.25, 0), STONE, M.Slate }, { V(7, 0.2, 5), V(0, 0.45, 0), WATER, M.Glass },
+            { V(0.9, 0.9, 0.9), V(-3, 0.5, -2), RGB(130, 130, 136), M.Slate, "Ball" }, { V(1.1, 1.1, 1.1), V(3, 0.5, 1.8), RGB(130, 130, 136), M.Slate, "Ball" },
+            { V(0.9, 0.06, 0.9), V(1.4, 0.58, 0.8), LEAF, M.Grass, "Cyl" }, { V(0.5, 0.2, 0.3), V(-1, 0.56, -0.5), ORANGE, M.Neon },
+        },
+    },
+    Fountain = {
+        Icon = "\u{26F2}", Category = "Yard", Yard = true, W = 4, D = 4, UnlockLevel = 10, Max = 1,
+        Cost = 3000, CostGrowth = 1, Effects = { Luck = { Bonus = 0.03 } }, Light = V(0, 1.35, 0), Jet = V(0, 5, 0),
+        Parts = {
+            { V(7.6, 1.4, 7.6), V(0, 0.7, 0), STONE, M.Marble, "Cyl" }, { V(6.8, 0.2, 6.8), V(0, 1.35, 0), WATER, M.Glass, "Cyl" },
+            { V(1, 3.4, 1), V(0, 2.4, 0), STONE, M.Marble, "Cyl" }, { V(3, 0.6, 3), V(0, 4.2, 0), STONE, M.Marble, "Cyl" },
+            { V(2.4, 0.15, 2.4), V(0, 4.5, 0), WATER, M.Glass, "Cyl" }, { V(0.8, 0.8, 0.8), V(0, 5, 0), STONE, M.Marble, "Ball" },
+        },
+    },
+    Gazebo = {
+        Icon = "\u{26FA}", Category = "Yard", Yard = true, W = 4, D = 4, UnlockLevel = 24, Max = 2, Cost = 900, CostGrowth = 1,
+        Parts = {
+            { V(7.6, 0.4, 7.6), V(0, 0.2, 0), WOOD, M.WoodPlanks },
+            { V(0.5, 7, 0.5), V(-3.4, 3.9, -3.4), WHITE }, { V(0.5, 7, 0.5), V(3.4, 3.9, -3.4), WHITE },
+            { V(0.5, 7, 0.5), V(-3.4, 3.9, 3.4), WHITE }, { V(0.5, 7, 0.5), V(3.4, 3.9, 3.4), WHITE },
+            { V(8.4, 0.5, 8.4), V(0, 7.6, 0), "Accent" }, { V(5, 0.6, 5), V(0, 8.1, 0), "Accent" }, { V(2, 0.6, 2), V(0, 8.6, 0), WHITE },
+            { V(4, 0.25, 1.2), V(0, 1.6, 2.6), WOOD, M.WoodPlanks },
+        },
+    },
+    YardStatue = {
+        Icon = "\u{1F5FF}", Category = "Yard", Yard = true, W = 2, D = 2, UnlockLevel = 32, Max = 1, Cost = 6000, CostGrowth = 1,
+        Parts = {
+            { V(3.4, 2, 3.4), V(0, 1, 0), STONE, M.Marble }, { V(1.4, 2, 0.8), V(0, 3, 0), GOLD, M.Metal }, { V(1.8, 2, 1), V(0, 5, 0), GOLD, M.Metal },
+            { V(1.2, 1.2, 1.2), V(0, 6.7, 0), GOLD, M.Metal, "Ball" }, { V(1.4, 0.4, 1.4), V(0, 7.4, 0), GOLD, M.Metal },
+            { V(0.9, 0.6, 0.1), V(1.3, 5.8, -0.6), RGB(255, 236, 120), M.Neon },
+        },
+    },
 }
+
+-- Default floor of an item: 0 = the yard, 1 = the ground floor.
+function HQCatalog.defaultFloor(itemId: string): number
+    local item = HQCatalog.Items[itemId]
+    return if item and item.Yard then 0 else 1
+end
 
 return HQCatalog

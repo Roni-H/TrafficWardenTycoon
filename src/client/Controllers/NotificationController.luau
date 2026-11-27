@@ -139,15 +139,24 @@ function NotificationController.start()
         TextTruncate = Enum.TextTruncate.AtEnd,
         TextTransparency = 1,
     })
-    local progress = Ui.new("Frame", {
-        Name = "Progress",
-        AnchorPoint = Vector2.new(0, 1),
-        Position = UDim2.new(0, 0, 1, 0),
-        Size = UDim2.new(0, 0, 0, 2),
-        BackgroundColor3 = T.Accent,
-        BorderSizePixel = 0,
+    -- The time bar runs inside the pill's straight part: ClipsDescendants does not follow
+    -- the rounded corners, so a full-width bar would stick out past the curves.
+    local track = Ui.new("Frame", {
+        Name = "ProgressTrack",
+        AnchorPoint = Vector2.new(0.5, 1),
+        Position = UDim2.new(0.5, 0, 1, -3),
+        Size = UDim2.new(1, -BAR_HEIGHT, 0, 3),
+        BackgroundTransparency = 1,
         Parent = bar,
     })
+    local progress = Ui.new("Frame", {
+        Name = "Progress",
+        Size = UDim2.fromScale(0, 1),
+        BackgroundColor3 = T.Accent,
+        BorderSizePixel = 0,
+        Parent = track,
+    })
+    Ui.corner(progress, 2)
 
     -- History panel above the bar
     local panel = Ui.new("Frame", {
@@ -242,7 +251,7 @@ function NotificationController.start()
         tween(bar, 0.3, { Size = UDim2.fromOffset(PILL_WIDTH, BAR_HEIGHT), Position = UDim2.new(0.5, 0, 1, BAR_HEIGHT + 16) })
         bell.Text = "\u{1F514}"
         barStroke.Color = T.CardStroke
-        progress.Size = UDim2.new(0, 0, 0, 2)
+        progress.Size = UDim2.fromScale(0, 1)
         count.Visible = false
         task.delay(0.3, function()
             if not showing then
@@ -281,8 +290,8 @@ function NotificationController.start()
             Sfx.play("Notify")
         end
         local seconds = if #queue > 0 then SHOW_SECONDS_BUSY else SHOW_SECONDS
-        progress.Size = UDim2.new(1, 0, 0, 2)
-        tween(progress, seconds, { Size = UDim2.new(0, 0, 0, 2) }, Enum.EasingStyle.Linear)
+        progress.Size = UDim2.fromScale(1, 1)
+        tween(progress, seconds, { Size = UDim2.fromScale(0, 1) }, Enum.EasingStyle.Linear)
         task.delay(seconds, function()
             tween(message, 0.15, { TextTransparency = 1 })
             task.wait(0.15)

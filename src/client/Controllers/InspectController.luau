@@ -463,7 +463,14 @@ function InspectController.start()
             s.Scale = 0.85
             Anim.tween(s, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
         end
-        local revealSeconds = playReveal(answer)
+        -- the rarity is only revealed for a right decision
+        local revealSeconds = 0
+        if answer.Correct and answer.RarityId then
+            revealSeconds = playReveal(answer)
+        else
+            revealId += 1 -- stops a roll still running from the previous car
+            reveal.Visible = false
+        end
         task.delay(math.max(if answer.Correct then RESULT_SECONDS_RIGHT else RESULT_SECONDS_WRONG, revealSeconds + 0.4), function()
             if openId == myId then
                 closePanel()

@@ -26,7 +26,9 @@ local Section = { Id = "Office", Name = K("section.Office"), Icon = "\u{1F3E2}" 
 local TABS = {
     { Id = "Work", Icon = "\u{1F5A5}\u{FE0F}", Color = Color3.fromRGB(70, 200, 120) },
     { Id = "Machine", Icon = "\u{2699}\u{FE0F}", Color = Color3.fromRGB(90, 160, 255) },
+    { Id = "Furniture", Icon = "\u{1F6CB}\u{FE0F}", Color = Color3.fromRGB(80, 200, 220) },
     { Id = "Decor", Icon = "\u{1F33F}", Color = Color3.fromRGB(255, 170, 60) },
+    { Id = "Yard", Icon = "\u{1F333}", Color = Color3.fromRGB(120, 210, 90) },
     { Id = "Style", Icon = "\u{1F3A8}", Color = Color3.fromRGB(220, 110, 255) },
 }
 
@@ -217,7 +219,7 @@ function Section.build(page, ctx)
         local button = Ui.button(tabRow, Locale.format("{icon}  {name}", { icon = tab.Icon, name = K("office.tab." .. tab.Id) }), function()
             Sfx.play("Click")
             selectTab(tab.Id)
-        end, { Size = UDim2.fromOffset(134, 48), TextSize = 16, LayoutOrder = index })
+        end, { Size = UDim2.fromOffset(88, 48), TextSize = 13, LayoutOrder = index })
         button.Name = "Tab_" .. tab.Id
         tabButtons[tab.Id] = { Button = button }
     end

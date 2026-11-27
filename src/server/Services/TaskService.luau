@@ -39,20 +39,20 @@ local lastMoney = {} -- [player] = number
 
 -- Goal and money at level 1; both grow with the level when the tasks are made.
 local DAILY = {
-    { Kind = "Tickets", Goal = 15, Reward = 300, Xp = 120 },
-    { Kind = "Earn", Goal = 1500, Reward = 250, Xp = 100 },
-    { Kind = "Legal", Goal = 5, Reward = 220, Xp = 90 },
-    { Kind = "Streak", Goal = 6, Reward = 300, Xp = 120 },
-    { Kind = "Rare", Goal = 2, Reward = 400, Xp = 150 },
-    { Kind = "Quests", Goal = 4, Reward = 350, Xp = 140 },
+    { Kind = "Tickets", Goal = 15, Reward = 450, Xp = 120 },
+    { Kind = "Earn", Goal = 2250, Reward = 400, Xp = 100 },
+    { Kind = "Legal", Goal = 5, Reward = 350, Xp = 90 },
+    { Kind = "Streak", Goal = 6, Reward = 450, Xp = 120 },
+    { Kind = "Rare", Goal = 6, Reward = 600, Xp = 150 },
+    { Kind = "Quests", Goal = 4, Reward = 550, Xp = 140 },
 }
 local WEEKLY = {
-    { Kind = "Tickets", Goal = 120, Reward = 3500, Xp = 1200 },
-    { Kind = "Earn", Goal = 15000, Reward = 3000, Xp = 1000 },
-    { Kind = "Legal", Goal = 35, Reward = 2500, Xp = 900 },
-    { Kind = "Streak", Goal = 15, Reward = 3500, Xp = 1200 },
-    { Kind = "Rare", Goal = 15, Reward = 5000, Xp = 1500 },
-    { Kind = "Quests", Goal = 25, Reward = 4000, Xp = 1400 },
+    { Kind = "Tickets", Goal = 120, Reward = 5250, Xp = 1200 },
+    { Kind = "Earn", Goal = 22500, Reward = 4500, Xp = 1000 },
+    { Kind = "Legal", Goal = 35, Reward = 3750, Xp = 900 },
+    { Kind = "Streak", Goal = 15, Reward = 5250, Xp = 1200 },
+    { Kind = "Rare", Goal = 40, Reward = 7500, Xp = 1500 },
+    { Kind = "Quests", Goal = 25, Reward = 6000, Xp = 1400 },
 }
 
 -- Stat: a number in data.Tasks.Records, or "Level" / "Staff". Rarity: best tier index found.

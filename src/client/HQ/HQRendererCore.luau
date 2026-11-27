@@ -1,35 +1,43 @@
 --!nonstrict
 --[[
-    HQRenderer - draws the local player's office from ClientState ("HQ", "Level", "Company").
-    Everything is local: other players see their own building on the same lot.
-    The shell is rebuilt when size, floor plan or style changes; items are diffed by id.
+    HQRendererCore - draws one office (shell, storeys, lift, yard, items, exterior).
+    Everything is local: every client draws every office from the data it has.
+    The shell is rebuilt when size, storeys, floor plan or style changes; items are diffed.
+
+    Storeys: the building has 1..3 furnishable storeys (Shared/HQLayout.floorsFor) joined by
+    a glass lift by the back wall (hold E / Q in it to ride up / down). The +X wall has a
+    side door with a path to the garage bays on the parking lot. The front of the lot is a
+    yard (style Yard) the player decorates with yard items (floor 0).
+
+    Build mode looks at one storey at a time: setViewFloor(n) hides everything above floor
+    n (parts carry the attribute Storey: storey s is visible when s <= n; a ceiling has
+    s + 0.5). setViewFloor(nil) shows everything.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local HQCatalog = require(Shared:WaitForChild("HQCatalog"))
 local HQLayout = require(Shared:WaitForChild("HQLayout"))
+local Locale = require(Shared:WaitForChild("Locale"))
 
-local Client = script.Parent.Parent
-local ClientState = require(Client:WaitForChild("Util"):WaitForChild("ClientState"))
 local HQModels = require(script.Parent:WaitForChild("HQModels"))
 local HQExterior = require(script.Parent:WaitForChild("HQExterior"))
 
+local K = Locale.token
 local CELL = HQCatalog.CellSize
 local HEIGHT = HQCatalog.WallHeight
+local STOREY = HQCatalog.StoreyHeight
+local SLAB = HQCatalog.SlabThickness
 local DOOR_HEIGHT = 10
 local PARTITION_HEIGHT = 9
 local LIGHT_SPACING = 18
-local STOREY = 12 -- height of the upper storeys
-local MAX_FLOORS = 11
 local GLASS = Color3.fromRGB(120, 168, 205)
-
--- The building gets a storey every 5 levels (1 at the start, 11 at level 50).
-local function floorsFor(level)
-    return math.clamp(1 + math.floor(level / 5), 1, MAX_FLOORS)
-end
+local YARD_FRONT = 104 -- studs from the back wall to the street edge of the yard
+local YARD_HALF = 44
+local PARKING_EDGE = 53 -- where the garage parking lot starts (+X, studs from the centre line)
 
 local HQRenderer = {}
 
@@ -53,10 +61,12 @@ end
 local root, shell, roof, itemFolder, signLabel
 local exteriorGround, exteriorRoof, exteriorKey -- HQExterior: what each level and building upgrade adds outside
 local shellKey = nil
+local itemsKey = nil -- accent + name: when it changes every item is built again
 local items = {} -- [id] = { Model, Key }
-local roofVisible = true
+local viewFloor = nil -- nil = everything visible
+local currentFloors = 1
 
-local function block(parent, name, size, position, color, material, transparency)
+local function block(parent, name, size, position, color, material, transparency, storey)
     local part = Instance.new("Part")
     part.Name = name
     part.Size = size
@@ -68,8 +78,21 @@ local function block(parent, name, size, position, color, material, transparency
     part.CanTouch = false
     part.TopSurface = Enum.SurfaceType.Smooth
     part.BottomSurface = Enum.SurfaceType.Smooth
+    part:SetAttribute("BaseTransparency", part.Transparency)
+    if storey then
+        part:SetAttribute("Storey", storey)
+    end
     part.Parent = parent
     return part
+end
+
+local function ceilingLight(part, range)
+    local light = Instance.new("SurfaceLight")
+    light.Face = Enum.NormalId.Bottom
+    light.Angle = 150
+    light.Range = range or 24
+    light.Brightness = 1.1
+    light.Parent = part
 end
 
 -- A straight wall from (x0, z0) to (x1, z1) in studs from ORIGIN (z towards the street).
@@ -80,7 +103,7 @@ local function wall(x0, z0, x1, z1, kind, look, bottom, facade)
     local length = math.abs(x1 - x0) + math.abs(z1 - z0)
     local middle = ORIGIN + Vector3.new((x0 + x1) / 2, 0, -(z0 + z1) / 2)
     local function piece(from, to, thickness, offset, width, color, material, transparency)
-        if to - from <= 0 then
+        if to - from <= 0 or width <= 0 then
             return
         end
         local size = if alongX then Vector3.new(width, to - from, thickness) else Vector3.new(thickness, to - from, width)
@@ -124,7 +147,7 @@ local function buildPartitions(layoutId, bounds, look)
     end
 end
 
-local function buildSign(depth)
+local function buildSign(depth, accent)
     local sign = block(shell, "Sign", Vector3.new(22, 3, 0.4), ORIGIN + Vector3.new(0, DOOR_HEIGHT + 2, -depth - 0.3), Color3.fromRGB(24, 30, 46))
     sign.CanCollide = false
     local gui = Instance.new("SurfaceGui")
@@ -139,13 +162,13 @@ local function buildSign(depth)
     signLabel.Size = UDim2.fromScale(0.92, 0.76)
     signLabel.Font = Enum.Font.GothamBlack
     signLabel.TextScaled = true
-    signLabel.TextColor3 = Color3.fromRGB(255, 214, 90)
+    signLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.25)
     signLabel.Parent = gui
 end
 
 -- One face of an upper storey: slab edge, glass and mullions (in the roof folder, so
--- build mode can hide everything above the ground floor).
-local function storeyFace(parent, x0, z0, x1, z1, y0, look, facade)
+-- build mode can hide it).
+local function storeyFace(parent, x0, z0, x1, z1, y0, look, facade, storey)
     local alongX = z0 == z1
     local length = math.abs(x1 - x0) + math.abs(z1 - z0)
     local middle = ORIGIN + Vector3.new((x0 + x1) / 2, y0, -(z0 + z1) / 2)
@@ -155,9 +178,7 @@ local function storeyFace(parent, x0, z0, x1, z1, y0, look, facade)
         end
         local size = if alongX then Vector3.new(width, to - from, thickness) else Vector3.new(thickness, to - from, width)
         local shift = if alongX then Vector3.new(offset, 0, 0) else Vector3.new(0, 0, offset)
-        local part = block(parent, "Facade", size, middle + shift + Vector3.new(0, (from + to) / 2, 0), color, material, transparency)
-        part:SetAttribute("BaseTransparency", transparency or 0)
-        return part
+        return block(parent, "Facade", size, middle + shift + Vector3.new(0, (from + to) / 2, 0), color, material, transparency, storey)
     end
     -- glass band, posts, neon trim and fins all come from the facade entry
     local band = facade.Band or { 1.4, STOREY - 0.4 }
@@ -179,8 +200,8 @@ local function storeyFace(parent, x0, z0, x1, z1, y0, look, facade)
     end
 end
 
-local function companySign(parent, width, position, height)
-    local sign = block(parent, "RoofSign", Vector3.new(width, height, 0.6), position, Color3.fromRGB(18, 22, 34))
+local function companySign(parent, width, position, height, accent, storey)
+    local sign = block(parent, "RoofSign", Vector3.new(width, height, 0.6), position, Color3.fromRGB(18, 22, 34), nil, nil, storey)
     sign.CanCollide = false
     local gui = Instance.new("SurfaceGui")
     gui.Face = Enum.NormalId.Front
@@ -196,92 +217,89 @@ local function companySign(parent, width, position, height)
     label.Size = UDim2.fromScale(0.94, 0.84)
     label.Font = Enum.Font.GothamBlack
     label.TextScaled = true
-    label.TextColor3 = Color3.fromRGB(255, 206, 64)
+    label.TextColor3 = accent:Lerp(Color3.fromRGB(255, 220, 120), 0.35)
     label.Parent = gui
     local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(120, 70, 0)
+    stroke.Color = Color3.fromRGB(20, 20, 26)
     stroke.Thickness = 2
     stroke.Parent = label
     return label
 end
 
+local function ceilingLamps(size, y, storey)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    local columns = math.max(1, math.floor(size.Width / LIGHT_SPACING))
+    local rows = math.max(1, math.floor(depth / LIGHT_SPACING))
+    for column = 1, columns do
+        for row = 1, rows do
+            local position = ORIGIN + Vector3.new(-halfWidth + size.Width * (column - 0.5) / columns, y, -depth * (row - 0.5) / rows)
+            local lamp = block(roof, "Lamp", Vector3.new(4, 0.2, 1.4), position, Color3.fromRGB(255, 246, 224), Enum.Material.Neon, nil, storey)
+            lamp.CanCollide = false
+            ceilingLight(lamp)
+        end
+    end
+end
+
 local roofSignLabel
 
 -- Storeys 2..floors on top of the ground floor, then the roof with its details.
-local function buildUpperFloors(size, floors, level, walls, roofLook, facade)
+local function buildUpperFloors(size, floors, level, walls, floorLook, roofLook, facade, accent)
     roofSignLabel = nil
     local halfWidth, depth = size.Width / 2, size.Depth
-    local y = HEIGHT + 0.8
-    local inset = 0
     for storey = 2, floors do
-        -- the two top storeys of a tall building step back
-        if floors >= 6 and storey == floors - 1 then
-            inset = math.min(6, halfWidth * 0.2)
-        end
-        local x0, x1 = -halfWidth + inset, halfWidth - inset
-        local z0, z1 = inset, depth - inset
-        storeyFace(roof, x0, z1, x1, z1, y, walls, facade) -- street side
-        storeyFace(roof, x0, z0, x1, z0, y, walls, facade)
-        storeyFace(roof, x0, z0, x0, z1, y, walls, facade)
-        storeyFace(roof, x1, z0, x1, z1, y, walls, facade)
-        local slab = block(roof, "Slab", Vector3.new(x1 - x0 + 0.6, 0.8, z1 - z0 + 0.6), ORIGIN + Vector3.new(0, y + STOREY + 0.4, -(z0 + z1) / 2), roofLook.Color, roofLook.Material)
-        slab:SetAttribute("BaseTransparency", 0)
-        y += STOREY + 0.8
+        local y = HQCatalog.floorY(storey)
+        local x0, x1, z0, z1 = -halfWidth, halfWidth, 0, depth
+        storeyFace(roof, x0, z1, x1, z1, y, walls, facade, storey) -- street side
+        storeyFace(roof, x0, z0, x1, z0, y, walls, facade, storey)
+        storeyFace(roof, x0, z0, x0, z1, y, walls, facade, storey)
+        storeyFace(roof, x1, z0, x1, z1, y, walls, facade, storey)
+        -- the floor of this storey (on the slab below it) and the slab above it
+        local carpet = block(roof, "UpperFloor", Vector3.new(size.Width - 1.2, 0.08, depth - 1.2), ORIGIN + Vector3.new(0, y + 0.04, -depth / 2), floorLook.Color, floorLook.Material, nil, storey - 0.5)
+        carpet.CanCollide = false
+        block(roof, "Slab", Vector3.new(size.Width + 0.6, SLAB, depth + 0.6), ORIGIN + Vector3.new(0, y + STOREY + SLAB / 2, -depth / 2), roofLook.Color, roofLook.Material, nil, storey + 0.5)
+        ceilingLamps(size, y + STOREY - 0.15, storey + 0.5)
     end
 
-    -- Roof edge (parapet) around the top.
-    local topW, topD = size.Width - inset * 2, depth - inset * 2
+    -- Roof edge (parapet) and machinery on top, then the lit company name.
+    local top = HQCatalog.floorY(floors) + (if floors == 1 then HEIGHT else STOREY) + SLAB
+    local roofStorey = floors + 0.5
     local centreZ = -depth / 2
     if floors >= 2 then
         for _, edge in {
-            { Vector3.new(topW + 0.6, 1.4, 0.6), Vector3.new(0, 0, -topD / 2) },
-            { Vector3.new(topW + 0.6, 1.4, 0.6), Vector3.new(0, 0, topD / 2) },
-            { Vector3.new(0.6, 1.4, topD), Vector3.new(-topW / 2, 0, 0) },
-            { Vector3.new(0.6, 1.4, topD), Vector3.new(topW / 2, 0, 0) },
+            { Vector3.new(size.Width + 0.6, 1.4, 0.6), Vector3.new(0, 0, -depth / 2) },
+            { Vector3.new(size.Width + 0.6, 1.4, 0.6), Vector3.new(0, 0, depth / 2) },
+            { Vector3.new(0.6, 1.4, depth), Vector3.new(-halfWidth, 0, 0) },
+            { Vector3.new(0.6, 1.4, depth), Vector3.new(halfWidth, 0, 0) },
         } do
-            local part = block(roof, "Parapet", edge[1], ORIGIN + Vector3.new(0, y + 0.7, centreZ) + edge[2], walls.Color, walls.Material)
-            part:SetAttribute("BaseTransparency", 0)
+            block(roof, "Parapet", edge[1], ORIGIN + Vector3.new(0, top + 0.7, centreZ) + edge[2], walls.Color, walls.Material, nil, roofStorey)
         end
-        -- rooftop machinery
-        local units = math.clamp(math.floor(topW / 16), 1, 4)
+        local units = math.clamp(math.floor(size.Width / 16), 1, 4)
         for i = 1, units do
-            local x = -topW / 2 + topW * (i - 0.5) / units
-            local unit = block(roof, "AirUnit", Vector3.new(5, 3, 4), ORIGIN + Vector3.new(x, y + 1.5, centreZ + topD * 0.25), Color3.fromRGB(176, 180, 186), Enum.Material.DiamondPlate)
-            unit:SetAttribute("BaseTransparency", 0)
-            local fan = block(roof, "Fan", Vector3.new(0.2, 2.6, 2.6), ORIGIN + Vector3.new(x, y + 3.05, centreZ + topD * 0.25), Color3.fromRGB(60, 62, 68))
+            local x = -size.Width / 2 + size.Width * (i - 0.5) / units
+            block(roof, "AirUnit", Vector3.new(5, 3, 4), ORIGIN + Vector3.new(x, top + 1.5, centreZ + depth * 0.25), Color3.fromRGB(176, 180, 186), Enum.Material.DiamondPlate, nil, roofStorey)
+            local fan = block(roof, "Fan", Vector3.new(0.2, 2.6, 2.6), ORIGIN + Vector3.new(x, top + 3.05, centreZ + depth * 0.25), Color3.fromRGB(60, 62, 68), nil, nil, roofStorey)
             fan.Shape = Enum.PartType.Cylinder
             fan.CFrame = CFrame.new(fan.Position) * CFrame.Angles(0, 0, math.rad(90))
-            fan:SetAttribute("BaseTransparency", 0)
         end
-    end
-
-    -- Big lit company name on the roof edge, facing the street.
-    if floors >= 3 then
-        local width = math.min(topW * 0.8, 44)
+        local width = math.min(size.Width * 0.8, 44)
         local height = math.clamp(width / 7, 3.5, 6.5)
-        roofSignLabel = companySign(roof, width, ORIGIN + Vector3.new(0, y + 1.4 + height / 2, -depth + inset + 1.2), height)
+        roofSignLabel = companySign(roof, width, ORIGIN + Vector3.new(0, top + 1.4 + height / 2, -depth + 1.2), height, accent, roofStorey)
         for _, side in { -1, 1 } do
-            local leg = block(roof, "SignLeg", Vector3.new(0.5, height + 1.4, 0.5), ORIGIN + Vector3.new(side * width * 0.4, y + (height + 1.4) / 2, -depth + inset + 1.8), Color3.fromRGB(60, 62, 68))
-            leg:SetAttribute("BaseTransparency", 0)
+            block(roof, "SignLeg", Vector3.new(0.5, height + 1.4, 0.5), ORIGIN + Vector3.new(side * width * 0.4, top + (height + 1.4) / 2, -depth + 1.8), Color3.fromRGB(60, 62, 68), nil, nil, roofStorey)
         end
     end
-
     -- Antenna on the tall versions, helipad on the biggest.
-    if floors >= 8 then
-        local mast = block(roof, "Antenna", Vector3.new(0.8, 22, 0.8), ORIGIN + Vector3.new(topW * 0.3, y + 11, centreZ - topD * 0.2), Color3.fromRGB(200, 202, 208), Enum.Material.Metal)
-        mast:SetAttribute("BaseTransparency", 0)
-        local beacon = block(roof, "Beacon", Vector3.new(1.2, 1.2, 1.2), ORIGIN + Vector3.new(topW * 0.3, y + 22.4, centreZ - topD * 0.2), Color3.fromRGB(255, 50, 50), Enum.Material.Neon)
+    if floors >= 3 and level >= 40 then
+        block(roof, "Antenna", Vector3.new(0.8, 22, 0.8), ORIGIN + Vector3.new(size.Width * 0.3, top + 11, centreZ - depth * 0.2), Color3.fromRGB(200, 202, 208), Enum.Material.Metal, nil, roofStorey)
+        local beacon = block(roof, "Beacon", Vector3.new(1.2, 1.2, 1.2), ORIGIN + Vector3.new(size.Width * 0.3, top + 22.4, centreZ - depth * 0.2), Color3.fromRGB(255, 50, 50), Enum.Material.Neon, nil, roofStorey)
         beacon.Shape = Enum.PartType.Ball
-        beacon:SetAttribute("BaseTransparency", 0)
     end
     if level >= 50 then
-        local pad = block(roof, "Helipad", Vector3.new(0.3, 20, 20), ORIGIN + Vector3.new(-topW * 0.2, y + 0.2, centreZ - topD * 0.15), Color3.fromRGB(52, 56, 64), Enum.Material.Concrete)
+        local pad = block(roof, "Helipad", Vector3.new(0.3, 20, 20), ORIGIN + Vector3.new(-size.Width * 0.2, top + 0.2, centreZ - depth * 0.15), Color3.fromRGB(52, 56, 64), Enum.Material.Concrete, nil, roofStorey)
         pad.Shape = Enum.PartType.Cylinder
         pad.CFrame = CFrame.new(pad.Position) * CFrame.Angles(0, 0, math.rad(90))
-        pad:SetAttribute("BaseTransparency", 0)
-        local mark = block(roof, "HelipadMark", Vector3.new(14, 0.05, 14), pad.Position + Vector3.new(0, 0.18, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, 1)
+        local mark = block(roof, "HelipadMark", Vector3.new(14, 0.05, 14), pad.Position + Vector3.new(0, 0.18, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, 1, roofStorey)
         mark.CanCollide = false
-        mark:SetAttribute("BaseTransparency", 1)
         local gui = Instance.new("SurfaceGui")
         gui.Face = Enum.NormalId.Top
         gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -331,79 +349,225 @@ local function buildEntrance(depth)
     light.Parent = canopy
 end
 
+-- The side door to the garage: a small canopy, a "garage" sign and a path to the parking lot.
+local function buildSideDoor(halfWidth, accent)
+    local side = HQCatalog.SideDoor
+    local z0, z1 = side.Z * CELL, (side.Z + side.D) * CELL
+    local midZ = -(z0 + z1) / 2
+    local canopy = block(shell, "SideCanopy", Vector3.new(4, 0.4, z1 - z0 + 2), ORIGIN + Vector3.new(halfWidth + 2, DOOR_HEIGHT + 0.2, midZ), Color3.fromRGB(40, 44, 54), Enum.Material.Metal)
+    canopy.CanCollide = false
+    local light = Instance.new("SurfaceLight")
+    light.Face = Enum.NormalId.Bottom
+    light.Brightness = 1.2
+    light.Range = 12
+    light.Parent = canopy
+    local length = PARKING_EDGE - halfWidth + 1
+    local path = block(shell, "GaragePath", Vector3.new(length, 0.5, z1 - z0), ORIGIN + Vector3.new(halfWidth + length / 2, -0.12, midZ), Color3.fromRGB(176, 172, 164), Enum.Material.Pavement)
+    path.CanCollide = true
+    for _, dz in { -1, 1 } do
+        local edge = block(shell, "PathEdge", Vector3.new(length, 0.56, 0.3), ORIGIN + Vector3.new(halfWidth + length / 2, -0.1, midZ + dz * ((z1 - z0) / 2 - 0.15)), accent, Enum.Material.SmoothPlastic)
+        edge.CanCollide = false
+    end
+    local sign = block(shell, "GarageSign", Vector3.new(0.3, 1.6, 5), ORIGIN + Vector3.new(halfWidth + 0.7, DOOR_HEIGHT + 1.3, midZ), Color3.fromRGB(24, 30, 46))
+    sign.CanCollide = false
+    local gui = Instance.new("SurfaceGui")
+    gui.Face = Enum.NormalId.Right -- +X, out of the building
+    gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+    gui.PixelsPerStud = 40
+    gui.LightInfluence = 0
+    gui.Parent = sign
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.fromScale(1, 1)
+    label.Font = Enum.Font.GothamBlack
+    label.TextScaled = true
+    label.TextColor3 = Color3.fromRGB(255, 200, 70)
+    Locale.bind(label, "Text", K("hq.garage_sign"))
+    label.Parent = gui
+end
+
+-- The front yard: ground in the yard style, a paved path from the door to the street.
+local function buildYard(depth, yardLook)
+    local length = YARD_FRONT - depth
+    if length <= 1 then
+        return
+    end
+    local midZ = -(depth + YARD_FRONT) / 2
+    local ground = block(shell, "YardGround", Vector3.new(YARD_HALF * 2, 0.1, length), ORIGIN + Vector3.new(0, 0.03, midZ), yardLook.Color, yardLook.Material)
+    ground.CanCollide = false
+    local door = HQCatalog.DoorCells * CELL
+    local path = block(shell, "YardPath", Vector3.new(door * 2 + 2, 0.12, length), ORIGIN + Vector3.new(0, 0.05, midZ), Color3.fromRGB(196, 192, 184), Enum.Material.Pavement)
+    path.CanCollide = false
+    if yardLook.Border then
+        for _, side in { -1, 1 } do
+            local kerb = block(shell, "YardBorder", Vector3.new(0.6, 0.5, length), ORIGIN + Vector3.new(side * (YARD_HALF - 0.3), 0.25, midZ), yardLook.Border, Enum.Material.SmoothPlastic)
+            kerb.CanCollide = false
+        end
+        for _, side in { -1, 1 } do
+            local width = YARD_HALF - door - 1
+            local kerb = block(shell, "YardBorder", Vector3.new(width, 0.5, 0.6), ORIGIN + Vector3.new(side * (door + 1 + width / 2), 0.25, -(YARD_FRONT - 0.3)), yardLook.Border, Enum.Material.SmoothPlastic)
+            kerb.CanCollide = false
+        end
+    end
+end
+
+-- The glass lift by the back wall. Each storey has its own piece of shaft; hold E to go up
+-- and Q to go down (local teleport of this player's character).
+local function buildElevator(floors, accent)
+    local zone = HQCatalog.ElevatorZone
+    local x0, x1 = zone.X * CELL, (zone.X + zone.W) * CELL
+    local z0, z1 = zone.Z * CELL, (zone.Z + zone.D) * CELL
+    local midX, midZ = (x0 + x1) / 2, -(z0 + z1) / 2
+    local frame = Color3.fromRGB(46, 50, 60)
+    for storey = 1, floors do
+        local y = HQCatalog.floorY(storey)
+        local height = if storey == 1 then HEIGHT else STOREY
+        local parent = if storey == 1 then shell else roof
+        local tag = if storey == 1 then nil else storey
+        -- glass on three sides, posts at the corners, the front is open
+        block(parent, "LiftGlass", Vector3.new(0.3, height, z1 - z0), ORIGIN + Vector3.new(x0, y + height / 2, midZ), GLASS, Enum.Material.Glass, 0.45, tag)
+        block(parent, "LiftGlass", Vector3.new(0.3, height, z1 - z0), ORIGIN + Vector3.new(x1, y + height / 2, midZ), GLASS, Enum.Material.Glass, 0.45, tag)
+        for _, x in { x0, x1 } do
+            block(parent, "LiftPost", Vector3.new(0.6, height, 0.6), ORIGIN + Vector3.new(x, y + height / 2, -z1), frame, Enum.Material.Metal, nil, tag)
+        end
+        block(parent, "LiftLintel", Vector3.new(x1 - x0 + 0.6, 1, 0.6), ORIGIN + Vector3.new(midX, y + DOOR_HEIGHT - 0.5, -z1), frame, Enum.Material.Metal, nil, tag)
+        local plate = block(parent, "LiftFloor", Vector3.new(x1 - x0 - 0.4, 0.12, z1 - z0 - 0.4), ORIGIN + Vector3.new(midX, y + 0.1, midZ), accent, Enum.Material.DiamondPlate, nil, tag)
+        plate.CanCollide = false
+        local number = block(parent, "LiftNumber", Vector3.new(2.2, 1, 0.2), ORIGIN + Vector3.new(midX, y + DOOR_HEIGHT + 0.6, -z1 - 0.1), Color3.fromRGB(18, 20, 28), nil, nil, tag)
+        number.CanCollide = false
+        local gui = Instance.new("SurfaceGui")
+        gui.Face = Enum.NormalId.Front
+        gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+        gui.PixelsPerStud = 40
+        gui.LightInfluence = 0
+        gui.Parent = number
+        local label = Instance.new("TextLabel")
+        label.BackgroundTransparency = 1
+        label.Size = UDim2.fromScale(1, 1)
+        label.Font = Enum.Font.GothamBlack
+        label.TextScaled = true
+        label.TextColor3 = Color3.fromRGB(120, 230, 255)
+        label.Text = "\u{21C5} " .. tostring(storey)
+        label.Parent = gui
+
+        -- the prompts sit on an invisible part in the middle of the cabin
+        local anchor = block(parent, "LiftPrompt", Vector3.new(1, 1, 1), ORIGIN + Vector3.new(midX, y + 3, midZ), Color3.new(1, 1, 1), nil, 1, tag)
+        anchor.CanCollide = false
+        anchor.CanQuery = false
+        anchor:SetAttribute("BaseTransparency", 1)
+        local function prompt(target, key, gamepadKey, textKey)
+            local p = Instance.new("ProximityPrompt")
+            p.KeyboardKeyCode = key
+            p.GamepadKeyCode = gamepadKey
+            p.HoldDuration = 0.25
+            p.MaxActivationDistance = 7
+            p.RequiresLineOfSight = false
+            p.Style = Enum.ProximityPromptStyle.Default
+            Locale.bind(p, "ActionText", K(textKey, { n = target }))
+            Locale.bind(p, "ObjectText", K("hq.elevator"))
+            p.Triggered:Connect(function()
+                local character = Players.LocalPlayer.Character
+                if not character then
+                    return
+                end
+                local spot = ORIGIN + Vector3.new(midX, HQCatalog.floorY(target) + 3.2, midZ + 0.5)
+                character:PivotTo(TRANSFORM * CFrame.lookAt(spot, spot + Vector3.new(0, 0, -1)))
+            end)
+            p.Parent = anchor
+        end
+        if storey < floors then
+            prompt(storey + 1, Enum.KeyCode.E, Enum.KeyCode.ButtonY, "hq.elevator.up")
+        end
+        if storey > 1 then
+            prompt(storey - 1, Enum.KeyCode.Q, Enum.KeyCode.ButtonX, "hq.elevator.down")
+        end
+    end
+end
+
+local function pick(style, key)
+    local options = HQCatalog.Styles[key]
+    return options[style[key] or 1] or options[1]
+end
+
 local function buildShell(stage, layoutId, style, level)
     shell:ClearAllChildren()
+    signLabel = nil
     local size = HQCatalog.Stages[stage]
     local halfWidth, depth = size.Width / 2, size.Depth
-    local function pick(key)
-        local options = HQCatalog.Styles[key]
-        return options[style[key] or 1] or options[1]
-    end
-    local walls, floor, roofLook = pick("Walls"), pick("Floor"), pick("Roof")
-    local facade = pick("Facade") -- Glass is the default (index 1)
+    local walls, floor, roofLook = pick(style, "Walls"), pick(style, "Floor"), pick(style, "Roof")
+    local facade = pick(style, "Facade") -- Glass is the default (index 1)
+    local yardLook, accent = pick(style, "Yard"), pick(style, "Accent").Color
     local frontKind = facade.Front or "Glass"
     local sideKind = facade.Side or "Glass"
+    local floors = HQLayout.floorsFor(level)
+    currentFloors = floors
 
     local middle = ORIGIN - Vector3.new(0, 0, depth / 2)
     block(shell, "Floor", Vector3.new(size.Width, 0.14, depth), middle + Vector3.new(0, 0.05, 0), floor.Color, floor.Material)
 
     local inset = 0.5
     local door = HQCatalog.DoorCells * CELL
+    local sideZ0, sideZ1 = HQCatalog.SideDoor.Z * CELL, (HQCatalog.SideDoor.Z + HQCatalog.SideDoor.D) * CELL
     wall(-halfWidth, inset, halfWidth, inset, "Solid", walls)
     wall(-halfWidth + inset, 0, -halfWidth + inset, depth, sideKind, walls, nil, facade)
-    wall(halfWidth - inset, 0, halfWidth - inset, depth, sideKind, walls, nil, facade)
+    -- the +X wall has the side door to the garage
+    wall(halfWidth - inset, 0, halfWidth - inset, sideZ0, sideKind, walls, nil, facade)
+    wall(halfWidth - inset, sideZ0, halfWidth - inset, sideZ1, "Solid", walls, DOOR_HEIGHT)
+    wall(halfWidth - inset, sideZ1, halfWidth - inset, depth, sideKind, walls, nil, facade)
     wall(-halfWidth, depth - inset, -door, depth - inset, frontKind, walls, nil, facade)
     wall(door, depth - inset, halfWidth, depth - inset, frontKind, walls, nil, facade)
     wall(-door, depth - inset, door, depth - inset, "Solid", walls, DOOR_HEIGHT)
     buildPartitions(layoutId, HQLayout.bounds(stage), walls)
-    buildSign(depth)
+    buildSign(depth, accent)
+    buildEntrance(depth)
+    buildSideDoor(halfWidth, accent)
+    buildYard(depth, yardLook)
 
     roof = Instance.new("Folder")
     roof.Name = "Roof"
     roof.Parent = shell
-    local floors = floorsFor(level)
-    local roofSlab = block(roof, "Roof", Vector3.new(size.Width + 1.5, 0.8, depth + 1.5), middle + Vector3.new(0, HEIGHT + 0.4, 0), roofLook.Color, roofLook.Material)
-    roofSlab:SetAttribute("BaseTransparency", 0)
-    buildEntrance(depth)
-    buildUpperFloors(size, floors, level, walls, roofLook, facade)
-    local columns = math.max(1, math.floor(size.Width / LIGHT_SPACING))
-    local rows = math.max(1, math.floor(depth / LIGHT_SPACING))
-    for column = 1, columns do
-        for row = 1, rows do
-            local position = ORIGIN + Vector3.new(
-                -halfWidth + size.Width * (column - 0.5) / columns,
-                HEIGHT - 0.15,
-                -depth * (row - 0.5) / rows
-            )
-            local lamp = block(roof, "Lamp", Vector3.new(4, 0.2, 1.4), position, Color3.fromRGB(255, 246, 224), Enum.Material.Neon)
-            lamp.CanCollide = false
-            lamp:SetAttribute("BaseTransparency", 0)
-            local light = Instance.new("SurfaceLight")
-            light.Face = Enum.NormalId.Bottom
-            light.Angle = 150
-            light.Range = 24
-            light.Brightness = 1.1
-            light.Parent = lamp
-        end
-    end
-    self.setRoofVisible(roofVisible)
+    block(roof, "Roof", Vector3.new(size.Width + 1.5, SLAB, depth + 1.5), middle + Vector3.new(0, HEIGHT + SLAB / 2, 0), roofLook.Color, roofLook.Material, nil, 1.5)
+    ceilingLamps(size, HEIGHT - 0.15, 1.5)
+    buildUpperFloors(size, floors, level, walls, floor, roofLook, facade, accent)
+    buildElevator(floors, accent)
+    self.setViewFloor(viewFloor)
 end
 
-local function syncItems(hq)
+local function accentOf(hq)
+    return pick(hq.Style or {}, "Accent").Color
+end
+
+local function syncItems(hq, companyName)
+    local accent = accentOf(hq)
+    local key = accent:ToHex() .. "|" .. (companyName or "")
+    if key ~= itemsKey then
+        -- the brand colour or the name changed: build every item again
+        itemsKey = key
+        for id, entry in items do
+            entry.Model:Destroy()
+            items[id] = nil
+        end
+    end
     local seen = {}
     for _, item in hq.Items do
+        if not HQCatalog.Items[item.Item] then
+            continue
+        end
         seen[item.Id] = true
-        local key = item.Item .. "," .. item.X .. "," .. item.Z .. "," .. item.R
+        local floor = HQLayout.floorOf(item)
+        local itemKey = item.Item .. "," .. item.X .. "," .. item.Z .. "," .. item.R .. "," .. floor
         local current = items[item.Id]
         if not current then
-            current = { Model = HQModels.build(item.Item) }
+            current = { Model = HQModels.build(item.Item, { Accent = accent, Name = companyName }) }
             current.Model:SetAttribute("ItemId", item.Id)
             items[item.Id] = current
         end
-        if current.Key ~= key then
-            current.Key = key
-            current.Model:PivotTo(TRANSFORM * (HQLayout.worldCFrame(item.Item, item.X, item.Z, item.R) + Vector3.new(0, 0.12, 0)))
+        if current.Key ~= itemKey then
+            current.Key = itemKey
+            current.Model:SetAttribute("Floor", if HQCatalog.Items[item.Item].Outdoor then 0 else floor)
+            current.Model:PivotTo(TRANSFORM * (HQLayout.worldCFrame(item.Item, item.X, item.Z, item.R, floor) + Vector3.new(0, 0.12, 0)))
             current.Model.Parent = itemFolder
+            self.setViewFloor(viewFloor, current.Model)
         end
     end
     for id, entry in items do
@@ -419,8 +583,10 @@ local function render()
     if not hq or not level then
         return
     end
+    hq.Style = hq.Style or {}
     local stage = HQLayout.stageFor(level)
-    local parts = { stage, floorsFor(level), if level >= 50 then 1 else 0, hq.Layout }
+    local floors = HQLayout.floorsFor(level)
+    local parts = { stage, floors, if level >= 50 then 1 else 0, if level >= 40 then 1 else 0, hq.Layout }
     for _, key in HQCatalog.StyleOrder do
         table.insert(parts, hq.Style[key] or 1)
     end
@@ -430,11 +596,11 @@ local function render()
         buildShell(stage, hq.Layout, hq.Style, level)
         place(shell)
     end
-    syncItems(hq)
+    syncItems(hq, company and company.Name or "")
     -- The outside grows with the level and the building upgrades.
     local tiers = tiersIn or {}
-    local floors = floorsFor(level)
-    local exteriorParts = { level, stage, floors, company and company.Name or "" }
+    local accent = accentOf(hq)
+    local exteriorParts = { level, stage, floors, company and company.Name or "", accent:ToHex() }
     for _, id in HQExterior.UpgradeIds do
         table.insert(exteriorParts, tiers[id] or 0)
     end
@@ -448,17 +614,18 @@ local function render()
             Width = size.Width,
             Depth = size.Depth,
             Floors = floors,
-            RoofY = HEIGHT + 0.8 + (floors - 1) * (STOREY + 0.8),
+            RoofY = HQCatalog.floorY(floors) + (if floors == 1 then HEIGHT else STOREY) + SLAB,
             Level = level,
             Tiers = tiers,
             Name = company and company.Name or "",
+            Brand = accent,
         })
         if not ok then
             warn("[HQRenderer] exterior: " .. tostring(err))
         end
         place(exteriorGround)
         place(exteriorRoof)
-        self.setRoofVisible(roofVisible)
+        self.setViewFloor(viewFloor)
     end
     if signLabel and company then
         signLabel.Text = string.upper(company.Name)
@@ -468,20 +635,60 @@ local function render()
     end
 end
 
--- Build mode looks in from above.
-function self.setRoofVisible(visible)
-    roofVisible = visible
-    for _, folder in { roof, exteriorRoof } do
-        for _, part in folder:GetDescendants() do
-            if part:IsA("BasePart") then
-                part.Transparency = if visible then (part:GetAttribute("BaseTransparency") or 0) else 1
-                part.CanCollide = visible and part.Name ~= "Lamp" and part.Name ~= "RoofSign"
-                part.CanQuery = visible
-            elseif part:IsA("SurfaceGui") then
-                part.Enabled = visible
-            end
+local function showPart(part, visible)
+    if part:IsA("BasePart") then
+        part.Transparency = if visible then (part:GetAttribute("BaseTransparency") or 0) else 1
+        if part:GetAttribute("BaseCollide") == nil then
+            part:SetAttribute("BaseCollide", part.CanCollide)
+        end
+        part.CanCollide = visible and part:GetAttribute("BaseCollide") and part.Name ~= "Lamp" and part.Name ~= "RoofSign"
+        part.CanQuery = visible and part.Name ~= "LiftPrompt"
+    elseif part:IsA("SurfaceGui") or part:IsA("ProximityPrompt") or part:IsA("Light") or part:IsA("ParticleEmitter") then
+        part.Enabled = visible
+    end
+end
+
+local function showModel(model, visible)
+    for _, part in model:GetDescendants() do
+        showPart(part, visible)
+    end
+end
+
+-- Build mode looks at one storey: nil shows everything. With `onlyModel` just that item.
+function self.setViewFloor(floor, onlyModel)
+    viewFloor = floor
+    local function itemVisible(model)
+        local itemFloor = model:GetAttribute("Floor") or 1
+        return floor == nil or itemFloor <= floor
+    end
+    if onlyModel then
+        showModel(onlyModel, itemVisible(onlyModel))
+        return
+    end
+    if roof then
+        for _, part in roof:GetDescendants() do
+            local holder = if part:IsA("BasePart") then part else part:FindFirstAncestorWhichIsA("BasePart")
+            local storey = holder and holder:GetAttribute("Storey") or 1
+            showPart(part, floor == nil or storey <= floor)
         end
     end
+    if exteriorRoof then
+        for _, part in exteriorRoof:GetDescendants() do
+            showPart(part, floor == nil or currentFloors + 0.5 <= floor)
+        end
+    end
+    for _, entry in items do
+        showModel(entry.Model, itemVisible(entry.Model))
+    end
+end
+
+-- Old call: build mode used to hide the whole roof.
+function self.setRoofVisible(visible)
+    self.setViewFloor(if visible then nil else 1)
+end
+
+function self.floors()
+    return currentFloors
 end
 
 function self.getModel(id)

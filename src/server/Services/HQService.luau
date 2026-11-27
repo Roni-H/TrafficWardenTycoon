@@ -6,8 +6,9 @@
     The building's size follows the level (HQLayout.stageFor). Items are bought by placing
     them; machines and workplaces count only while placed (StatService provider below).
 
-    HQAction(action, args) -> { ok, reason?, id? }: place { item, x, z, r }, move { id, x, z, r },
-    sell { id }, setLayout { layout }, setStyle { key, value }
+    HQAction(action, args) -> { ok, reason?, id? }: place { item, x, z, r, f }, autoPlace
+    { item, f? }, move { id, x, z, r, f? }, sell { id }, setLayout { layout }, setStyle { key, value }
+    f = the floor (1..3 inside, 0 = the front yard; see Shared/HQLayout).
 ]]
 
 local Players = game:GetService("Players")
@@ -52,6 +53,18 @@ local function readSpot(args)
     return args.x, args.z, args.r
 end
 
+-- The floor from the client: nil (= the item's usual place) or 0..#HQCatalog.Floors.
+local function readFloor(args, itemId)
+    local floor = args.f
+    if floor == nil then
+        return HQCatalog.defaultFloor(itemId)
+    end
+    if type(floor) ~= "number" or floor % 1 ~= 0 or floor < 0 or floor > #HQCatalog.Floors then
+        return nil
+    end
+    return floor
+end
+
 local function findItem(hq, id)
     for index, item in hq.Items do
         if item.Id == id then
@@ -61,10 +74,56 @@ local function findItem(hq, id)
     return nil
 end
 
+-- The building got smaller (it grows up now), a lift and a side door: once per save, move
+-- every item that no longer fits to a free spot (any floor), or refund it in full.
+local LAYOUT_VERSION = 3
+local function fixIndoorItems(player, hq, level)
+    if hq.LayoutV == LAYOUT_VERSION then
+        return false
+    end
+    hq.LayoutV = LAYOUT_VERSION
+    local moved = false
+    local index = 1
+    while index <= #hq.Items do
+        local item = hq.Items[index]
+        local definition = HQCatalog.Items[item.Item]
+        if not definition then
+            table.remove(hq.Items, index)
+            moved = true
+            continue
+        end
+        if definition.Outdoor then
+            index += 1
+            continue
+        end
+        local floor = HQLayout.floorOf(item)
+        if HQLayout.canPlace(hq, level, item.Item, item.X, item.Z, item.R, item.Id, floor) then
+            item.F = floor
+            index += 1
+            continue
+        end
+        -- look for a new place without the item itself in the way
+        table.remove(hq.Items, index)
+        local x, z, r, f = HQLayout.autoSpot(hq, level, item.Item, floor)
+        moved = true
+        if x then
+            item.X, item.Z, item.R, item.F = x, z, r, f
+            table.insert(hq.Items, index, item)
+            index += 1
+        else
+            CompanyService.refundPurchase(player, HQLayout.cost(item.Item, 0), K("tx.sold", { name = K("hq.item." .. item.Item) }))
+        end
+    end
+    return moved
+end
+
 -- Garage bays used to be built inside the office. Move any that are not in an outdoor slot
 -- to a free one (or sell them back if every slot is taken), so old saves keep working.
-local function fixOutdoorItems(player, hq)
+local function fixOutdoorItems(player, hq, level)
     local moved = false
+    if level and fixIndoorItems(player, hq, level) then
+        moved = true
+    end
     -- The facade list changed (Basic removed, Glass first): old 1 Basic / 2 Windows / 3 Glass.
     -- FacadeV is not in the default data on purpose, so only old saves are remapped.
     if hq.FacadeV == nil then
@@ -99,7 +158,8 @@ function ACTIONS.place(player, data, args)
     local hq = data.HQ
     local item = type(args.item) == "string" and HQCatalog.Items[args.item]
     local x, z, r = readSpot(args)
-    if not item or not x then
+    local floor = item and readFloor(args, args.item)
+    if not item or not x or not floor then
         return { ok = false, reason = K("reason.invalid") }
     end
     if data.Level < item.UnlockLevel then
@@ -109,7 +169,7 @@ function ACTIONS.place(player, data, args)
     if owned >= HQLayout.maxCount(args.item, data.Level) or #hq.Items >= HQCatalog.MaxItems then
         return { ok = false, reason = K("hq.reason.max") }
     end
-    local fits, reason = HQLayout.canPlace(hq, data.Level, args.item, x, z, r)
+    local fits, reason = HQLayout.canPlace(hq, data.Level, args.item, x, z, r, nil, floor)
     if not fits then
         return { ok = false, reason = reason }
     end
@@ -119,22 +179,24 @@ function ACTIONS.place(player, data, args)
     end
     local id = hq.NextId
     hq.NextId += 1
-    table.insert(hq.Items, { Id = id, Item = args.item, X = x, Z = z, R = r })
+    table.insert(hq.Items, { Id = id, Item = args.item, X = x, Z = z, R = r, F = if item.Outdoor then nil else floor })
     changed(player)
     return { ok = true, id = id }
 end
 
 -- One tap / one step: the server picks the spot (HQLayout.autoSpot), then places as usual.
+-- f (optional) = the floor to try first.
 function ACTIONS.autoPlace(player, data, args)
     local itemId = type(args.item) == "string" and HQCatalog.Items[args.item] and args.item
     if not itemId then
         return { ok = false, reason = K("reason.invalid") }
     end
-    local x, z, r = HQLayout.autoSpot(data.HQ, data.Level, itemId)
+    local preferred = if type(args.f) == "number" and args.f % 1 == 0 then args.f else nil
+    local x, z, r, floor = HQLayout.autoSpot(data.HQ, data.Level, itemId, preferred)
     if not x then
         return { ok = false, reason = K("hq.reason.full") }
     end
-    return ACTIONS.place(player, data, { item = itemId, x = x, z = z, r = r })
+    return ACTIONS.place(player, data, { item = itemId, x = x, z = z, r = r, f = floor })
 end
 
 function ACTIONS.move(player, data, args)
@@ -143,11 +205,18 @@ function ACTIONS.move(player, data, args)
     if not item or not x then
         return { ok = false, reason = K("reason.invalid") }
     end
-    local fits, reason = HQLayout.canPlace(data.HQ, data.Level, item.Item, x, z, r, item.Id)
+    local floor = if args.f == nil then HQLayout.floorOf(item) else readFloor(args, item.Item)
+    if not floor then
+        return { ok = false, reason = K("reason.invalid") }
+    end
+    local fits, reason = HQLayout.canPlace(data.HQ, data.Level, item.Item, x, z, r, item.Id, floor)
     if not fits then
         return { ok = false, reason = reason }
     end
     item.X, item.Z, item.R = x, z, r
+    if not HQCatalog.Items[item.Item].Outdoor then
+        item.F = floor
+    end
     changed(player)
     return { ok = true }
 end
@@ -234,7 +303,7 @@ local function onAction(player, action, args)
     if not handler or not data or not data.Company then
         return { ok = false, reason = K("reason.invalid") }
     end
-    if fixOutdoorItems(target, data.HQ) then
+    if fixOutdoorItems(target, data.HQ, data.Level) then
         changed(target)
     end
     if not nearLot(player, target) then
@@ -245,8 +314,9 @@ end
 
 -- Sent to the client (StateService key "HQ").
 function HQService.getState(player)
-    local hq = DataService.get(player).HQ
-    if fixOutdoorItems(player, hq) then
+    local data = DataService.get(player)
+    local hq = data.HQ
+    if fixOutdoorItems(player, hq, data.Level) then
         task.defer(changed, player)
     end
     return { Layout = hq.Layout, Style = hq.Style, Items = hq.Items }

@@ -88,7 +88,7 @@ local function onPlot(cframe)
 end
 
 local function deskCFrame(item)
-    return onPlot(HQLayout.worldCFrame(item.Item, item.X, item.Z, item.R) + Vector3.new(0, 0.12, 0))
+    return onPlot(HQLayout.worldCFrame(item.Item, item.X, item.Z, item.R, HQLayout.floorOf(item)) + Vector3.new(0, 0.12, 0))
 end
 
 -- The first place a new desk fits, back of the office first.
@@ -631,9 +631,9 @@ local function sync()
 
     -- desk pad
     if #deskList < maxDesks then
-        local x, z, r = HQLayout.autoSpot(hq, level, "Workstation")
+        local x, z, r, f = HQLayout.autoSpot(hq, level, "Workstation")
         if x then
-            local cf = onPlot(HQLayout.worldCFrame("Workstation", x, z, r))
+            local cf = onPlot(HQLayout.worldCFrame("Workstation", x, z, r, f))
             local cost = HQLayout.cost("Workstation", #deskList)
             local pad = makePad("Desk", cf.Position + Vector3.new(0, 0.2, 0), Color3.fromRGB(70, 220, 120), "\u{1F5A5}\u{FE0F}", L("office.pad_desk"), cost)
             pad.Action = function()
@@ -651,7 +651,7 @@ local function sync()
     -- pad by the front door hires a field warden for the streets.
     if officeOpen then
         local cf = deskCFrame(deskList[#staff + 1]) * CFrame.new(0, 0, -4.6)
-        local position = Vector3.new(cf.Position.X, HQCatalog.Origin.Y + 0.2, cf.Position.Z)
+        local position = Vector3.new(cf.Position.X, cf.Position.Y + 0.08, cf.Position.Z)
         local pad = makePad("Hire", position, Color3.fromRGB(80, 160, 255), "\u{1F9D1}\u{200D}\u{1F4BC}", L("office.pad_hire_office"), fee)
         pad.Choose = nil
         pad.Action = function()

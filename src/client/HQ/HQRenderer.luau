@@ -100,6 +100,17 @@ function HQRenderer.setRoofVisible(visible)
     end
 end
 
+-- Build mode: show the building up to this storey (nil = all of it).
+function HQRenderer.setViewFloor(floor)
+    if mine then
+        mine.setViewFloor(floor)
+    end
+end
+
+function HQRenderer.floors()
+    return if mine then mine.floors() else 1
+end
+
 function HQRenderer.start()
     local player = Players.LocalPlayer
     PlotLayout.waitOwnPlot()

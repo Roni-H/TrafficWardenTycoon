@@ -32,11 +32,34 @@ kuljettaja huutaa, viitta heiluu, sakkolappu paukahtaa tuulilasiin.
 
 | Tyyppi | Palkkio | Yleisyys |
 | --- | --- | --- |
-| Expired meter | $25 | yleinen |
-| No parking zone | $40 | melko yleinen |
-| Double parked | $60 | harvinaisempi |
-| Blocking a hydrant | $90 | harvinainen |
-| Disabled bay | $150 | erittäin harvinainen |
+| Expired meter | $40 | yleinen |
+| No parking zone | $60 | melko yleinen |
+| Double parked | $90 | harvinaisempi |
+| Blocking a hydrant | $135 | harvinainen |
+| Disabled bay | $225 | erittäin harvinainen |
+
+(Kaikki pohjapalkkiot nostettiin 1,5-kertaisiksi marraskuussa 2026; täysi lista Config.luau:ssa.)
+
+## Autojen harvinaisuus (Shared/Rarity.luau)
+
+Puolet autoista on parempia kuin Basic, jotta harvinaisia löytyy usein (dopamiini). "1 in N" =
+tämä tai harvinaisempi: Common 1/2, Rare 1/6, Ultra Rare 1/20, Legendary 1/75, Exotic 1/300,
+Impossible 1/1 200, Mythic 1/5 000 … Infinity 1/10M. Palkkiokertoimet kasvavat maltillisesti
+(Rare x2, Legendary x6, Impossible x25, Mythic x50), joten keskimäärin auto maksaa ~1,4x Basicin.
+Koko serverille ilmoitetaan vain Impossible ja harvinaisemmat. Rarity paljastetaan vain oikean
+päätöksen jälkeen.
+
+## Toimisto (HQ Park, 6 tonttia)
+
+- Rakennus on pieni ja kasvaa ylöspäin: enintään **3 kerrosta** (2. tasolla 12, 3. tasolla 25),
+  jokainen kerros sisustettava. Kerrosten välillä lasihissi (E ylös, Q alas).
+- Tontin etuosa on **piha** (HQCatalog.Yard), johon pelaaja rakentaa pihaesineitä (suihkulähde,
+  puut, penkit, nimikyltti …). Keskipolku ovelle pysyy vapaana.
+- **Sivuovi** +X-seinässä vie suoraan parkkipaikan 8 garage bay -ruutuun.
+- Tyylit: seinät, lattia, katto, julkisivu, pihan pohja ja brändiväri.
+- Rakennustila: välilehdet (Työ, Koneet, Huonekalut, Koristeet, Piha, Tyyli), 3D-esikatselut,
+  kerrosvalitsin, zoom ja WASD. Matot ja nurmet ovat "Flat": huonekalut voivat olla päällä.
+- Vanha HQ-kortteli (1260, -1450) on nyt **Food Truck Plaza**.
 
 Ideoita lisää: ylinopeus (tutkapistooli), rikkinäinen valo, VIP-auto (iso palkkio, kuljettaja
 kiihtyy pois jos et ehdi), "rush hour" -tapahtuma (kaksinkertaisesti autoja).
