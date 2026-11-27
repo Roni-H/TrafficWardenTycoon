@@ -14,6 +14,11 @@
     things). Coordinates: x along the street from the office's centre line, z from the back
     wall towards the street (like HQCatalog), y up from the office floor. Ground pieces avoid
     the parking lot on the +x side (garage bays) and the doorway.
+
+    Nothing may stand inside anything else: each piece is built where it wants to be and then
+    slides to the nearest free spot if the office or an earlier piece is already there (see
+    "Placement without overlaps"). Which spots are taken depends on the level, the stage and
+    the upgrades, so this is checked on every build instead of hand-tuning every position.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -169,6 +174,287 @@ local function front(side, along, band)
     local x = side * (8.5 + along * math.max(ctx.HalfW - 10, 1))
     local z = ctx.D + 1.2 + band * math.max(ctx.Front - 2.4, 0)
     return x, z
+end
+
+-- Placement without overlaps -----------------------------------------------------------
+--[[
+    After a feature is built its new parts are split into clusters: parts that touch (one
+    lamp, one flag, one bollard, a bench). A cluster that goes into something already standing
+    (the office shell, an earlier cluster) moves to the nearest free spot inside the plot, or is
+    left out when there is none. Pieces on a wall only slide along that wall. Flat pieces (mats,
+    carpets, a lawn) never block anything: they are lifted just above the flat piece under them,
+    so two of them never z-fight.
+]]
+
+local EPS = 0.12 -- deeper than this counts as overlapping (touching is fine)
+local TOUCH = 0.6 -- parts closer than this belong to the same cluster
+local FLAT = 0.25 -- thinner than this and lying on the ground = flat piece (mats yes, uplights no)
+local SEARCH = 12 -- how far (studs) a cluster may move to find a free spot
+
+local claims -- { { Min, Max, Flat } } in world space, before HQRenderer places the build
+local region -- { Min, Max } where ground pieces may stand
+
+-- every candidate move within SEARCH studs, nearest first (moves along x win ties)
+local MOVES = {}
+for dx = -SEARCH, SEARCH do
+    for dz = -SEARCH, SEARCH do
+        if dx * dx + dz * dz <= SEARCH * SEARCH and (dx ~= 0 or dz ~= 0) then
+            table.insert(MOVES, V(dx, 0, dz))
+        end
+    end
+end
+table.sort(MOVES, function(a, b)
+    local la, lb = a.Magnitude, b.Magnitude
+    if la ~= lb then
+        return la < lb
+    end
+    return math.abs(a.Z) < math.abs(b.Z)
+end)
+local WALL_MOVES_X, WALL_MOVES_Z = {}, {}
+for d = 0.5, SEARCH, 0.5 do
+    table.insert(WALL_MOVES_X, V(d, 0, 0))
+    table.insert(WALL_MOVES_X, V(-d, 0, 0))
+    table.insert(WALL_MOVES_Z, V(0, 0, d))
+    table.insert(WALL_MOVES_Z, V(0, 0, -d))
+end
+
+local function boxOf(p, cf)
+    cf = cf or p.CFrame
+    local half = p.Size / 2
+    if p:IsA("Part") and p.Shape == Enum.PartType.Ball then
+        half = Vector3.one * math.min(p.Size.X, p.Size.Y, p.Size.Z) / 2
+    end
+    local x, y, z = cf.XVector, cf.YVector, cf.ZVector
+    local extent = V(
+        math.abs(x.X) * half.X + math.abs(y.X) * half.Y + math.abs(z.X) * half.Z,
+        math.abs(x.Y) * half.X + math.abs(y.Y) * half.Y + math.abs(z.Y) * half.Z,
+        math.abs(x.Z) * half.X + math.abs(y.Z) * half.Y + math.abs(z.Z) * half.Z
+    )
+    return cf.Position - extent, cf.Position + extent
+end
+
+local function intersects(aMin, aMax, bMin, bMax, eps)
+    return aMin.X < bMax.X - eps and aMax.X > bMin.X + eps
+        and aMin.Y < bMax.Y - eps and aMax.Y > bMin.Y + eps
+        and aMin.Z < bMax.Z - eps and aMax.Z > bMin.Z + eps
+end
+
+local function visible(p)
+    return p.Transparency < 0.95
+end
+
+-- Splits parts into touching groups: { { Parts, Boxes = { {Min, Max} }, Min, Max } }
+local function clustersOf(parts)
+    local boxes = {}
+    for i, p in parts do
+        local mn, mx = boxOf(p)
+        boxes[i] = { mn, mx }
+    end
+    local parent = {}
+    for i = 1, #parts do
+        parent[i] = i
+    end
+    local function root(i)
+        while parent[i] ~= i do
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        end
+        return i
+    end
+    for i = 1, #parts do
+        for j = i + 1, #parts do
+            if intersects(boxes[i][1], boxes[i][2], boxes[j][1], boxes[j][2], -TOUCH) then
+                parent[root(i)] = root(j)
+            end
+        end
+    end
+    local byRoot, list = {}, {}
+    for i, p in parts do
+        local r = root(i)
+        local c = byRoot[r]
+        if not c then
+            c = { Parts = {}, Boxes = {}, Min = boxes[i][1], Max = boxes[i][2] }
+            byRoot[r] = c
+            table.insert(list, c)
+        end
+        table.insert(c.Parts, p)
+        if visible(p) then
+            table.insert(c.Boxes, boxes[i])
+        end
+        c.Min = c.Min:Min(boxes[i][1])
+        c.Max = c.Max:Max(boxes[i][2])
+    end
+    return list
+end
+
+local function floorY()
+    return world(0, 0, 0).Y
+end
+
+local function isFlat(c)
+    return c.Max.Y - c.Min.Y <= FLAT and c.Min.Y < floorY() + 0.3
+end
+
+local function addClaim(mn, mx, flat)
+    table.insert(claims, { Min = mn, Max = mx, Flat = flat })
+end
+
+local function blocked(c, move)
+    for _, b in c.Boxes do
+        local mn, mx = b[1] + move, b[2] + move
+        for _, claim in claims do
+            if not claim.Flat and intersects(mn, mx, claim.Min, claim.Max, EPS) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function inRegion(c, move)
+    local mn, mx = c.Min + move, c.Max + move
+    return mn.X >= region.Min.X - EPS and mx.X <= region.Max.X + EPS and mn.Z >= region.Min.Z - EPS and mx.Z <= region.Max.Z + EPS
+end
+
+local function shift(c, move)
+    if move == Vector3.zero then
+        return
+    end
+    for _, p in c.Parts do
+        p.CFrame = p.CFrame + move
+    end
+    for _, b in c.Boxes do
+        b[1] += move
+        b[2] += move
+    end
+    c.Min += move
+    c.Max += move
+end
+
+-- Pieces fixed to the office's front or side wall slide along it, never away from it.
+local function wallMoves(c)
+    if c.Min.Y < floorY() + 1.5 then
+        return nil
+    end
+    local front = world(0, 0, ctx.D).Z
+    if math.abs(c.Max.Z - front) < 2.5 or math.abs(c.Min.Z - front) < 2.5 then
+        return WALL_MOVES_X
+    end
+    local left, right = world(-ctx.HalfW, 0, 0).X, world(ctx.HalfW, 0, 0).X
+    if math.abs(c.Max.X - left) < 2.5 or math.abs(c.Min.X - right) < 2.5 then
+        return WALL_MOVES_Z
+    end
+    return nil
+end
+
+-- Lifts a flat cluster above every flat piece it lies on (several passes: lifting can reach
+-- the next one).
+local function liftOntoFlats(c)
+    for _ = 1, 6 do
+        local lift = 0
+        for _, claim in claims do
+            if claim.Flat and c.Min.Y < claim.Max.Y - 0.005 and c.Max.Y > claim.Min.Y
+                and c.Min.X < claim.Max.X - EPS and c.Max.X > claim.Min.X + EPS
+                and c.Min.Z < claim.Max.Z - EPS and c.Max.Z > claim.Min.Z + EPS then
+                lift = math.max(lift, claim.Max.Y + 0.02 - c.Min.Y)
+            end
+        end
+        if lift <= 0 then
+            return
+        end
+        shift(c, V(0, lift, 0))
+    end
+end
+
+local function settleFlat(c)
+    local home = c.Min
+    liftOntoFlats(c)
+    -- lifted onto a mat it may reach into something solid (a low trim): find a spot where it
+    -- lies flat without touching anything solid
+    if blocked(c, Vector3.zero) then
+        local placed = false
+        for _, candidate in MOVES do
+            shift(c, home + candidate - c.Min)
+            liftOntoFlats(c)
+            if inRegion(c, Vector3.zero) and not blocked(c, Vector3.zero) then
+                placed = true
+                break
+            end
+        end
+        if not placed then
+            for _, p in c.Parts do
+                p:Destroy()
+            end
+            return
+        end
+    end
+    addClaim(c.Min, c.Max, true)
+end
+
+local function settle(parts)
+    for _, c in clustersOf(parts) do
+        if #c.Boxes == 0 then
+            continue -- invisible helpers (light sources) stay where they are
+        end
+        if isFlat(c) then
+            settleFlat(c)
+            continue
+        end
+        local move = if blocked(c, Vector3.zero) then nil else Vector3.zero
+        if not move then
+            for _, candidate in wallMoves(c) or MOVES do
+                if inRegion(c, candidate) and not blocked(c, candidate) then
+                    move = candidate
+                    break
+                end
+            end
+        end
+        if move then
+            shift(c, move)
+            for _, b in c.Boxes do
+                addClaim(b[1], b[2], false)
+            end
+        else
+            for _, p in c.Parts do
+                p:Destroy()
+            end
+        end
+    end
+end
+
+-- Runs one feature builder and settles the parts it made.
+local function buildSettled(fn, ...)
+    local before = {}
+    for _, folder in { ctx.Ground, ctx.Roof } do
+        for _, child in folder:GetChildren() do
+            before[child] = true
+        end
+    end
+    local ok, err = pcall(fn, ...)
+    local made = {}
+    for _, folder in { ctx.Ground, ctx.Roof } do
+        for _, child in folder:GetChildren() do
+            if not before[child] and child:IsA("BasePart") then
+                table.insert(made, child)
+            end
+        end
+    end
+    settle(made)
+    return ok, err
+end
+
+-- The office shell (walls, canopy, roof units) is there first; nothing may go into it.
+local function claimObstacles(folders, transform)
+    local back = if transform then transform:Inverse() else CFrame.identity
+    for _, folder in folders or {} do
+        for _, p in folder:GetDescendants() do
+            if p:IsA("BasePart") and visible(p) then
+                local mn, mx = boxOf(p, back * p.CFrame)
+                local flat = mx.Y - mn.Y <= FLAT and mn.Y < floorY() + 0.3
+                addClaim(mn, mx, flat)
+            end
+        end
+    end
 end
 
 -- Level features -----------------------------------------------------------------------
@@ -750,6 +1036,12 @@ end
 
 HQExterior.UpgradeIds = { "Signage", "StaffParking", "Garden", "SolarRoof", "Security", "Fountain", "Billboard", "Statue" }
 
+-- Features that only pick the trim / awning / screen / logo (built before everything else).
+local FLAG_ONLY = {
+    Awning = true, RoofNeon = true, NeonCyan = true, NeonPurple = true, NeonRainbow = true,
+    GoldCanopy = true, LedScreen = true, GoldLogo = true,
+}
+
 -- Pieces that depend on the newest trim / canopy / screen / logo -------------------------
 
 local function buildTrim(trim)
@@ -826,7 +1118,9 @@ end
 
 --[[
     info = { Ground = Folder, Roof = Folder, Width, Depth, Floors, RoofY (top of the building,
-             studs above the floor), Level, Tiers = { [upgradeId] = tier }, Name, Brand }
+             studs above the floor), Level, Tiers = { [upgradeId] = tier }, Name, Brand,
+             Obstacles = { Folder } (already placed parts nothing may go into, e.g. the shell),
+             Transform (how those were placed: their CFrame = Transform * build-space CFrame) }
 ]]
 function HQExterior.build(info)
     info.Ground:ClearAllChildren()
@@ -846,9 +1140,34 @@ function HQExterior.build(info)
         Brand = info.Brand,
         Offset = info.Offset or Vector3.zero, -- which plot (HQ Park) this office stands on
     }
+    claims = {}
+    -- the plot: from the far edge of the left yard to the right wall, back wall to the street
+    local corner1, corner2 = world(-LOT_LEFT, 0, ctx.D + ctx.Front), world(ctx.HalfW + 1, 0, -1)
+    region = { Min = corner1:Min(corner2), Max = corner1:Max(corner2) }
+    claimObstacles(info.Obstacles, info.Transform)
+    -- The pieces fixed to the building (trim, awning, screen, logo) go up first, so everything
+    -- else makes room for them. Their features only set flags (newest wins).
     for _, feature in HQExterior.Features do
-        if feature.Level <= info.Level then
-            local ok, err = pcall(BUILD[feature.Id])
+        if feature.Level <= info.Level and FLAG_ONLY[feature.Id] then
+            BUILD[feature.Id]()
+        end
+    end
+    if ctx.Trim then
+        buildSettled(buildTrim, ctx.Trim)
+    end
+    if ctx.AwningColor or ctx.GoldCanopy then
+        local color = if ctx.GoldCanopy then GOLD else ctx.AwningColor
+        buildSettled(part, "Awning", V(14.4, 0.6, 0.3), 0, 10.25, ctx.D + 6.05, color, if ctx.GoldCanopy then M.Metal else M.Fabric)
+    end
+    if ctx.Screen then
+        buildSettled(buildScreen)
+    end
+    if ctx.GoldLogo then
+        buildSettled(buildLogo)
+    end
+    for _, feature in HQExterior.Features do
+        if feature.Level <= info.Level and not FLAG_ONLY[feature.Id] then
+            local ok, err = buildSettled(BUILD[feature.Id])
             if not ok then
                 warn("[HQExterior] " .. feature.Id .. ": " .. tostring(err))
             end
@@ -857,26 +1176,13 @@ function HQExterior.build(info)
     for _, id in HQExterior.UpgradeIds do
         local tier = info.Tiers and info.Tiers[id] or 0
         if tier > 0 then
-            local ok, err = pcall(UPGRADES[id], tier)
+            local ok, err = buildSettled(UPGRADES[id], tier)
             if not ok then
                 warn("[HQExterior] upgrade " .. id .. ": " .. tostring(err))
             end
         end
     end
-    if ctx.Trim then
-        buildTrim(ctx.Trim)
-    end
-    if ctx.AwningColor or ctx.GoldCanopy then
-        local color = if ctx.GoldCanopy then GOLD else ctx.AwningColor
-        part("Awning", V(14.4, 0.6, 0.3), 0, 10.25, ctx.D + 6.05, color, if ctx.GoldCanopy then M.Metal else M.Fabric)
-    end
-    if ctx.Screen then
-        buildScreen()
-    end
-    if ctx.GoldLogo then
-        buildLogo()
-    end
-    ctx = nil
+    ctx, claims, region = nil, nil, nil
     -- remember the few pieces that move, so animate() never walks the whole building
     animated = {}
     for _, folder in { info.Ground, info.Roof } do

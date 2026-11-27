@@ -660,6 +660,8 @@ local function render()
             Tiers = tiers,
             Name = company and company.Name or "",
             Brand = accent,
+            Obstacles = { shell },
+            Transform = TRANSFORM,
         })
         if not ok then
             warn("[HQRenderer] exterior: " .. tostring(err))
