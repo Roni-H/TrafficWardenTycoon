@@ -64,6 +64,11 @@ local function defaultData()
         Daily = { Streak = 0, LastDay = 0 }, -- see DailyService
         Boosts = { MoneyMultiplier = 1, MoneySeconds = 0 }, -- timed money boost (play time)
         StarterPack = { Granted = false }, -- see StarterPackService
+        -- Robux store (MonetizationService)
+        Passes = {}, -- [passId] = true
+        StoreBoosts = {}, -- [kind] = { Seconds, Multiplier } (Staff, Walk, Luck, Xp)
+        LegendaryCars = 0, -- bought Legendary cars still to come
+        FreeCashAt = 0, -- os.time() when the free cash can be claimed again
     }
 end
 

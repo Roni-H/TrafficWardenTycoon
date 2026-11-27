@@ -564,8 +564,11 @@ function HudController.start()
                 table.insert(list, quest)
             end
         end
-        -- three rows fit above the minimap: pins first, quick tasks fill the rest
-        while #list > 3 do
+        -- three rows fit above the minimap: pins first, quick tasks fill the rest. The
+        -- Chief's Office pass has a 4th quick task: shown where the screen is tall enough.
+        local camera = Workspace.CurrentCamera
+        local rows = if player:GetAttribute("Pass_ChiefOffice") and camera and camera.ViewportSize.Y >= 900 then 4 else 3
+        while #list > rows do
             table.remove(list)
         end
         renderQuests(list)

@@ -46,6 +46,8 @@ function Section.build(page, ctx)
                 ctx.action("equipGear", { id = item.Id })
             elseif item.Pass then
                 UiBus.call("OpenStore", "Passes") -- comes with a game pass
+            elseif item.Exclusive == "UltraPack" then
+                UiBus.call("OpenStore", "Featured") -- comes with the Ultra Pack
             else
                 ctx.action("buyGear", { id = item.Id })
             end
@@ -159,6 +161,9 @@ function Section.build(page, ctx)
             elseif item.Pass then
                 card.Button.Text = "\u{1F6D2} " .. L("store." .. item.Pass .. ".name")
                 background, color = Color3.fromRGB(70, 52, 10), Color3.fromRGB(255, 205, 60)
+            elseif item.Exclusive then
+                -- not sold for money: say where it comes from
+                card.Button.Text = "\u{1F512} " .. L("gear.exclusive_" .. string.lower(item.Exclusive))
             else
                 card.Button.Text = L("shop.buy") .. "  \u{b7}  " .. Format.money(item.Cost)
                 if s.Balance >= item.Cost then

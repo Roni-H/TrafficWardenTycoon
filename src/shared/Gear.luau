@@ -25,6 +25,9 @@ Gear.Cars = {
     -- is the 7th-day reward of the daily login streak.
     { Id = "StarterRacer", Icon = "\u{1F3CE}\u{FE0F}", Level = 1, Cost = 0, MaxSpeed = 88, Torque = 12000, Kit = 4, Exclusive = "StarterPack" },
     { Id = "GoldPatrol", Icon = "\u{1F451}", Level = 1, Cost = 0, MaxSpeed = 100, Torque = 13500, Kit = 5, Exclusive = "Daily" },
+    -- Store cars (Shared/Monetization): VipViper comes with the VIP pass, UltraGT with the Ultra Pack.
+    { Id = "VipViper", Icon = "\u{1F451}", Level = 1, Cost = 0, MaxSpeed = 105, Torque = 14000, Kit = 5, Super = "Super_Lime", Pass = "VIP" },
+    { Id = "UltraGT", Icon = "\u{1F48E}", Level = 1, Cost = 0, MaxSpeed = 120, Torque = 16000, Kit = 5, Super = "Super_Orange", Exclusive = "UltraPack" },
 }
 
 -- VIP work clothes are sold for Robux through a game pass. Put the pass id here once it
@@ -214,10 +217,10 @@ for _, cosmetic in Gear.Cosmetics do
     end
 end
 
--- Owns it, or it is free for everyone.
+-- Owns it, or it is free for everyone (pass and exclusive items cost 0 but must be given).
 function Gear.isOwned(owned, id)
     local item = Gear.byId[id]
-    return item ~= nil and ((owned and owned[id] ~= nil) or (item.Cost == 0 and not item.Pass))
+    return item ~= nil and ((owned and owned[id] ~= nil) or (item.Cost == 0 and not item.Pass and not item.Exclusive))
 end
 
 -- What is in use in a slot (with the slot's free default).

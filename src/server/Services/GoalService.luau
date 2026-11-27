@@ -2,9 +2,9 @@
 --[[
     GoalService - what the HUD shows the player to aim for (phase 8, "always a next thing"):
 
-      Quests   three small tasks at a time (write tickets, earn money, spot legal cars,
+      Quests   three small tasks at a time, four with the ChiefOffice pass (write tickets, earn money, spot legal cars,
                a streak of correct calls). Done -> money + XP, a new one replaces it.
-               QuestSkip(id) swaps one (once a minute).
+               QuestSkip(id) swaps one (once a minute, every 30 s with the pass).
       NextGoal the next big purchase: a desk, the first employee, a patrol car, the next
                area... with its price, so the HUD can show "$147 / $1,100".
       Income   money per real minute from the staff (estimate for "+$X/min").
@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
+local Monetization = require(Shared.Monetization)
 local Gear = require(Shared.Gear)
 local HQCatalog = require(Shared.HQCatalog)
 local HQLayout = require(Shared.HQLayout)
@@ -35,7 +36,8 @@ local GoalService = {}
 local random = Random.new()
 local lastMoney = {} -- [player] = number
 local skipAt = {} -- [player] = os.clock()
-local SKIP_COOLDOWN = 60
+-- Quick task count and skip cooldown: Monetization.Quests, or the ChiefOffice game pass.
+local CHIEF = Monetization.byId.ChiefOffice
 
 local KINDS = {
     { Kind = "Tickets", Goals = { 3, 5, 8 }, Reward = 60, Xp = 25 },
@@ -92,9 +94,21 @@ local function newQuest(data, avoidKind)
     }
 end
 
+local function hasChief(data)
+    return data.Passes ~= nil and data.Passes.ChiefOffice == true
+end
+
+local function questCount(data)
+    return if hasChief(data) then CHIEF.Quests else Monetization.Quests.Count
+end
+
+local function skipCooldown(data)
+    return if hasChief(data) then CHIEF.SkipSeconds else Monetization.Quests.SkipSeconds
+end
+
 local function ensureQuests(data)
     data.Quests = data.Quests or {}
-    while #data.Quests < 3 do
+    while #data.Quests < questCount(data) do
         table.insert(data.Quests, newQuest(data))
     end
 end
@@ -304,8 +318,9 @@ function GoalService.start()
             return { ok = false, reason = K("reason.invalid") }
         end
         local now = os.clock()
-        if skipAt[player] and now - skipAt[player] < SKIP_COOLDOWN then
-            return { ok = false, reason = K("quest.skip_wait", { s = math.ceil(SKIP_COOLDOWN - (now - skipAt[player])) }) }
+        local cooldown = skipCooldown(data)
+        if skipAt[player] and now - skipAt[player] < cooldown then
+            return { ok = false, reason = K("quest.skip_wait", { s = math.ceil(cooldown - (now - skipAt[player])) }) }
         end
         for index, quest in data.Quests or {} do
             if quest.Id == id and not quest.Done then

@@ -50,10 +50,23 @@ kiihtyy pois jos et ehdi), "rush hour" -tapahtuma (kaksinkertaisesti autoja).
 
 Lisää: sakkoblokki (nopeampi sakotus), laajempi kantama, polkupyörä/skootteri, sarvi, apulaiset.
 
-## Monetisointi (myöhemmin, vasta kun peli on hauska)
+## Monetisointi (Kauppa-ikkuna, `Shared/Monetization.luau`)
 
-- Game passit: 2x Cash, Auto-ticket, VIP-asu
-- Developer productit: rahapaketit, nopeutukset
+Yksi pitkä vieritys, välilehdet hyppäävät osioon. Kaikki hinnat ja id:t ovat `Monetization.luau`:ssa;
+kun id on 0, Studio antaa tuotteen ilmaiseksi testiin.
+
+- **Suositut paketit**: Pro Pack (2 h tuloja + 1 h 2x raha), Ultra Pack (6 h tuloja + 3 h 2x raha +
+  eksklusiivinen Ultra GT), Promotion Pack (1 h tuloja + 2 h 2x raha + 2 tasoa)
+- **Game passit**: 2x Money Forever (myös henkilöstön sakot ja offline-tulot), VIP (VIP Viper GT,
+  +20 % tulot, +25 % onni, kultainen VIP-chattitagi), 2x Walk Speed, Lucky Warden (harvinaiset autot
+  ~2x useammin), Chief's Office (4 pikatehtävää, ohitus 30 s välein), Night Shift Crew (offline 100 %
+  8 h), Style Studio Pro (kosmetiikka)
+- **Boostit** (peliajassa): 2x raha 5 min – 1 päivä, 2x juoksu, 2x henkilöstö, 2x XP, Patrol- ja
+  Tycoon-boostipaketit
+- **Koko serverille**: Payday (2x raha kaikille), Money Rain (tuloja kaikille)
+- **Oikotiet**: legendaarinen auto, +1 / +4 tasoa
+- **Rahapaketit**: 30 min – 12 h tuloja (summa kasvaa tason ja henkilöstön mukana) + ilmainen 30 s
+  tuloja 15 min välein
 - Ei pay-to-win -fiilistä: ostettava asia nopeuttaa, ei estä pelaamasta ilmaiseksi
 
 ## Tekninen suunta

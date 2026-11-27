@@ -43,6 +43,25 @@ function ProgressionService.addXp(player, baseAmount: number)
     end
 end
 
+-- Store level skips (MonetizationService): `count` levels at once, XP towards the next one
+-- is kept. Returns how many levels were gained.
+function ProgressionService.addLevels(player, count: number): number
+    local data = DataService.get(player)
+    if not data or data.Level >= Progression.MaxLevel or count < 1 then
+        return 0
+    end
+    local before = data.Level
+    data.Level = math.min(data.Level + math.floor(count), Progression.MaxLevel)
+    local needed = Progression.xpForNext(data.Level)
+    data.XP = if needed then math.min(data.XP, needed - 1) else 0
+    GameEvents.fire("ProgressChanged", player)
+    for level = before + 1, data.Level do
+        GameEvents.fire("LevelUp", player, level)
+    end
+    Remotes.get("LevelUp"):FireClient(player, data.Level)
+    return data.Level - before
+end
+
 -- Admin command. One banner for the top level instead of one for every level on the way.
 function ProgressionService.setMaxLevel(player): boolean
     local data = DataService.get(player)

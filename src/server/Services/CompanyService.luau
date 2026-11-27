@@ -560,6 +560,8 @@ local function tick(player)
     end
 
     if income > 0 then
+        -- 2x Money pass, VIP and money boosts double the staff's tickets too ("every dollar")
+        income *= EconomyService.moneyMultiplier(player)
         earn(player, company, income, K("tx.employee_tickets", { n = written }))
         GameEvents.fire("EmployeeTickets", player, written)
     end
