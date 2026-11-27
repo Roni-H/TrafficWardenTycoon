@@ -1,11 +1,11 @@
 --!nonstrict
 --[[
-    HQRendererCore - draws one office (shell, storeys, lift, yard, items, exterior).
+    HQRendererCore - draws one office (shell, storeys, stairs, yard, items, exterior).
     Everything is local: every client draws every office from the data it has.
     The shell is rebuilt when size, storeys, floor plan or style changes; items are diffed.
 
     Storeys: the building has 1..3 furnishable storeys (Shared/HQLayout.floorsFor) joined by
-    a glass lift by the back wall (hold E / Q in it to ride up / down). The +X wall has a
+    a U-shaped staircase by the back wall (walk up and down it). The +X wall has a
     side door with a path to the garage bays on the parking lot. The front of the lot is a
     yard (style Yard) the player decorates with yard items (floor 0).
 
@@ -14,7 +14,6 @@
     s + 0.5). setViewFloor(nil) shows everything.
 ]]
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -240,6 +239,120 @@ local function ceilingLamps(size, y, storey)
     end
 end
 
+-- The staircase (HQCatalog.StairZone, studs from the centre line / back wall):
+--   outer wall | flight B (left, from the landing up to the next floor) | centre wall |
+--   flight A (right, from the front up to the landing); the landing runs along the back.
+-- Every floor above the ground has a hole over flight B, where the stair comes up.
+local STAIR = {
+    X0 = HQCatalog.StairZone.X * CELL, -- -14
+    X1 = (HQCatalog.StairZone.X + HQCatalog.StairZone.W) * CELL, -- -4
+    Back = HQCatalog.StairZone.Z * CELL, -- 2
+    Landing = HQCatalog.StairZone.Z * CELL + 3, -- 5: the landing is Back..Landing
+    Front = (HQCatalog.StairZone.Z + HQCatalog.StairZone.D) * CELL - 1, -- 17: the flights end here
+    Wall = 0.6, -- outer wall thickness
+    Centre = 0.8, -- centre wall thickness
+}
+STAIR.BX0 = STAIR.X0 + STAIR.Wall -- flight B
+STAIR.BX1 = STAIR.X0 + STAIR.Wall + 4
+STAIR.AX0 = STAIR.BX1 + STAIR.Centre -- flight A
+STAIR.AX1 = STAIR.X1
+
+-- A horizontal slab x0..x1, z0..z1 (studs, z from the back wall); with `holed` the stair
+-- opening is left out (up to four pieces around it).
+local function slab(parent, name, x0, x1, z0, z1, y, thickness, color, material, storey, holed)
+    local pieces = { { x0, x1, z0, z1 } }
+    if holed then
+        local hx0, hx1, hz0, hz1 = STAIR.X0, STAIR.BX1, STAIR.Landing, STAIR.Front
+        pieces = {
+            { hx1, x1, z0, z1 }, -- right of the hole, full depth
+            { x0, hx0, z0, z1 }, -- left of the hole, full depth
+            { hx0, hx1, z0, hz0 }, -- behind it
+            { hx0, hx1, hz1, z1 }, -- in front of it
+        }
+    end
+    local parts = {}
+    for _, piece in pieces do
+        local px0, px1, pz0, pz1 = piece[1], piece[2], piece[3], piece[4]
+        if px1 - px0 > 0.05 and pz1 - pz0 > 0.05 then
+            table.insert(parts, block(parent, name, Vector3.new(px1 - px0, thickness, pz1 - pz0),
+                ORIGIN + Vector3.new((px0 + px1) / 2, y, -(pz0 + pz1) / 2), color, material, nil, storey))
+        end
+    end
+    return parts
+end
+
+-- A sloped walkway from (x, y0, z0) to (x, y1, z1): an invisible ramp to walk on, the visible
+-- steps on it and a soffit underneath. Heights from the ground floor, z from the back wall.
+local function flight(parent, x0, x1, za, ya, zb, yb, look, accent, storey, railSide)
+    local width = x1 - x0
+    local midX = (x0 + x1) / 2
+    local from = ORIGIN + Vector3.new(midX, ya, -za)
+    local to = ORIGIN + Vector3.new(midX, yb, -zb)
+    local length = (to - from).Magnitude
+    local along = CFrame.lookAt((from + to) / 2, to)
+    local ramp = block(parent, "StairRamp", Vector3.new(width, 0.4, length), Vector3.zero, look.Color, nil, 1, storey)
+    ramp.CFrame = along * CFrame.new(0, -0.2, 0)
+    ramp:SetAttribute("BaseTransparency", 1)
+    local soffit = block(parent, "StairSoffit", Vector3.new(width, 0.5, length), Vector3.zero, look.Color, look.Material, nil, storey)
+    soffit.CFrame = along * CFrame.new(0, -1.1, 0)
+    soffit.CanCollide = false
+    local steps = math.max(math.round(math.abs(yb - ya) / 0.8), 4)
+    local rise, run = (yb - ya) / steps, (zb - za) / steps
+    for i = 0, steps - 1 do
+        local top = ya + rise * (i + 1)
+        local zc = za + run * (i + 0.5)
+        local step = block(parent, "Step", Vector3.new(width, math.abs(rise) + 0.9, math.abs(run) + 0.02),
+            ORIGIN + Vector3.new(midX, top - (math.abs(rise) + 0.9) / 2, -zc), Color3.fromRGB(196, 190, 180), Enum.Material.Concrete, nil, storey)
+        step.CanCollide = false
+        local nose = block(parent, "StepNose", Vector3.new(width, 0.08, 0.3),
+            ORIGIN + Vector3.new(midX, top + 0.03, -(za + run * i + run * 0.1)), accent, Enum.Material.SmoothPlastic, nil, storey)
+        nose.CanCollide = false
+    end
+    -- handrail on the open side (railSide = which local X side, 1 or -1)
+    if railSide then
+        local rail = block(parent, "StairRail", Vector3.new(0.25, 0.25, length), Vector3.zero, accent, Enum.Material.Metal, nil, storey)
+        rail.CFrame = along * CFrame.new(railSide * (width / 2 - 0.15), 3, 0)
+        rail.CanCollide = false
+    end
+end
+
+-- The staircase: for every storey below the top a flight up to the landing and one on to
+-- the next floor, with the walls around them; the top floor gets rails around its opening.
+local function buildStairs(floors, walls, accent)
+    if floors < 2 then
+        return
+    end
+    local frame = Color3.fromRGB(60, 64, 74)
+    for storey = 1, floors do
+        local y0 = HQCatalog.floorY(storey)
+        local top = storey == floors
+        local height = if top then 3.4 else HQCatalog.floorY(storey + 1) - y0
+        -- outer wall (x0) and centre wall, rails on the top floor
+        block(roof, "StairWall", Vector3.new(STAIR.Wall, height, STAIR.Front - STAIR.Back),
+            ORIGIN + Vector3.new(STAIR.X0 + STAIR.Wall / 2, y0 + height / 2, -(STAIR.Back + STAIR.Front) / 2),
+            if top then frame else walls.Color, if top then Enum.Material.Metal else walls.Material, nil, storey)
+        block(roof, "StairWall", Vector3.new(STAIR.Centre, height, STAIR.Front - STAIR.Landing),
+            ORIGIN + Vector3.new(STAIR.BX1 + STAIR.Centre / 2, y0 + height / 2, -(STAIR.Landing + STAIR.Front) / 2),
+            if top then frame else walls.Color, if top then Enum.Material.Metal else walls.Material, nil, storey)
+        if storey >= 2 then
+            -- the opening of the stair coming up from below: a rail along its back edge
+            block(roof, "StairRail", Vector3.new(STAIR.BX1 - STAIR.BX0, 3.4, 0.3),
+                ORIGIN + Vector3.new((STAIR.BX0 + STAIR.BX1) / 2, y0 + 1.7, -(STAIR.Landing - 0.15)), frame, Enum.Material.Metal, nil, storey)
+        end
+        if not top then
+            local y1 = HQCatalog.floorY(storey + 1)
+            local mid = (y0 + y1) / 2
+            -- flight A: from the front of the zone up to the landing
+            flight(roof, STAIR.AX0, STAIR.AX1, STAIR.Front, y0, STAIR.Landing, mid, walls, accent, storey, -1)
+            -- the landing along the back wall
+            block(roof, "StairLanding", Vector3.new(STAIR.AX1 - STAIR.BX0, 0.6, STAIR.Landing - STAIR.Back),
+                ORIGIN + Vector3.new((STAIR.BX0 + STAIR.AX1) / 2, mid - 0.3, -(STAIR.Back + STAIR.Landing) / 2), Color3.fromRGB(196, 190, 180), Enum.Material.Concrete, nil, storey)
+            -- flight B: from the landing up to the next floor (it comes out at the front)
+            flight(roof, STAIR.BX0, STAIR.BX1, STAIR.Landing, mid, STAIR.Front, y1, walls, accent, storey)
+        end
+    end
+end
+
 local roofSignLabel
 
 -- Storeys 2..floors on top of the ground floor, then the roof with its details.
@@ -254,9 +367,10 @@ local function buildUpperFloors(size, floors, level, walls, floorLook, roofLook,
         storeyFace(roof, x0, z0, x0, z1, y, walls, facade, storey)
         storeyFace(roof, x1, z0, x1, z1, y, walls, facade, storey)
         -- the floor of this storey (on the slab below it) and the slab above it
-        local carpet = block(roof, "UpperFloor", Vector3.new(size.Width - 1.2, 0.08, depth - 1.2), ORIGIN + Vector3.new(0, y + 0.04, -depth / 2), floorLook.Color, floorLook.Material, nil, storey - 0.5)
-        carpet.CanCollide = false
-        block(roof, "Slab", Vector3.new(size.Width + 0.6, SLAB, depth + 0.6), ORIGIN + Vector3.new(0, y + STOREY + SLAB / 2, -depth / 2), roofLook.Color, roofLook.Material, nil, storey + 0.5)
+        for _, carpet in slab(roof, "UpperFloor", -halfWidth + 0.6, halfWidth - 0.6, 0.6, depth - 0.6, y + 0.04, 0.08, floorLook.Color, floorLook.Material, storey - 0.5, true) do
+            carpet.CanCollide = false
+        end
+        slab(roof, "Slab", -halfWidth - 0.3, halfWidth + 0.3, -0.3, depth + 0.3, y + STOREY + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, storey + 0.5, storey < floors)
         ceilingLamps(size, y + STOREY - 0.15, storey + 0.5)
     end
 
@@ -411,79 +525,6 @@ local function buildYard(depth, yardLook)
     end
 end
 
--- The glass lift by the back wall. Each storey has its own piece of shaft; hold E to go up
--- and Q to go down (local teleport of this player's character).
-local function buildElevator(floors, accent)
-    local zone = HQCatalog.ElevatorZone
-    local x0, x1 = zone.X * CELL, (zone.X + zone.W) * CELL
-    local z0, z1 = zone.Z * CELL, (zone.Z + zone.D) * CELL
-    local midX, midZ = (x0 + x1) / 2, -(z0 + z1) / 2
-    local frame = Color3.fromRGB(46, 50, 60)
-    for storey = 1, floors do
-        local y = HQCatalog.floorY(storey)
-        local height = if storey == 1 then HEIGHT else STOREY
-        local parent = if storey == 1 then shell else roof
-        local tag = if storey == 1 then nil else storey
-        -- glass on three sides, posts at the corners, the front is open
-        block(parent, "LiftGlass", Vector3.new(0.3, height, z1 - z0), ORIGIN + Vector3.new(x0, y + height / 2, midZ), GLASS, Enum.Material.Glass, 0.45, tag)
-        block(parent, "LiftGlass", Vector3.new(0.3, height, z1 - z0), ORIGIN + Vector3.new(x1, y + height / 2, midZ), GLASS, Enum.Material.Glass, 0.45, tag)
-        for _, x in { x0, x1 } do
-            block(parent, "LiftPost", Vector3.new(0.6, height, 0.6), ORIGIN + Vector3.new(x, y + height / 2, -z1), frame, Enum.Material.Metal, nil, tag)
-        end
-        block(parent, "LiftLintel", Vector3.new(x1 - x0 + 0.6, 1, 0.6), ORIGIN + Vector3.new(midX, y + DOOR_HEIGHT - 0.5, -z1), frame, Enum.Material.Metal, nil, tag)
-        local plate = block(parent, "LiftFloor", Vector3.new(x1 - x0 - 0.4, 0.12, z1 - z0 - 0.4), ORIGIN + Vector3.new(midX, y + 0.1, midZ), accent, Enum.Material.DiamondPlate, nil, tag)
-        plate.CanCollide = false
-        local number = block(parent, "LiftNumber", Vector3.new(2.2, 1, 0.2), ORIGIN + Vector3.new(midX, y + DOOR_HEIGHT + 0.6, -z1 - 0.1), Color3.fromRGB(18, 20, 28), nil, nil, tag)
-        number.CanCollide = false
-        local gui = Instance.new("SurfaceGui")
-        gui.Face = Enum.NormalId.Front
-        gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-        gui.PixelsPerStud = 40
-        gui.LightInfluence = 0
-        gui.Parent = number
-        local label = Instance.new("TextLabel")
-        label.BackgroundTransparency = 1
-        label.Size = UDim2.fromScale(1, 1)
-        label.Font = Enum.Font.GothamBlack
-        label.TextScaled = true
-        label.TextColor3 = Color3.fromRGB(120, 230, 255)
-        label.Text = "\u{21C5} " .. tostring(storey)
-        label.Parent = gui
-
-        -- the prompts sit on an invisible part in the middle of the cabin
-        local anchor = block(parent, "LiftPrompt", Vector3.new(1, 1, 1), ORIGIN + Vector3.new(midX, y + 3, midZ), Color3.new(1, 1, 1), nil, 1, tag)
-        anchor.CanCollide = false
-        anchor.CanQuery = false
-        anchor:SetAttribute("BaseTransparency", 1)
-        local function prompt(target, key, gamepadKey, textKey)
-            local p = Instance.new("ProximityPrompt")
-            p.KeyboardKeyCode = key
-            p.GamepadKeyCode = gamepadKey
-            p.HoldDuration = 0.25
-            p.MaxActivationDistance = 7
-            p.RequiresLineOfSight = false
-            p.Style = Enum.ProximityPromptStyle.Default
-            Locale.bind(p, "ActionText", K(textKey, { n = target }))
-            Locale.bind(p, "ObjectText", K("hq.elevator"))
-            p.Triggered:Connect(function()
-                local character = Players.LocalPlayer.Character
-                if not character then
-                    return
-                end
-                local spot = ORIGIN + Vector3.new(midX, HQCatalog.floorY(target) + 3.2, midZ + 0.5)
-                character:PivotTo(TRANSFORM * CFrame.lookAt(spot, spot + Vector3.new(0, 0, -1)))
-            end)
-            p.Parent = anchor
-        end
-        if storey < floors then
-            prompt(storey + 1, Enum.KeyCode.E, Enum.KeyCode.ButtonY, "hq.elevator.up")
-        end
-        if storey > 1 then
-            prompt(storey - 1, Enum.KeyCode.Q, Enum.KeyCode.ButtonX, "hq.elevator.down")
-        end
-    end
-end
-
 local function pick(style, key)
     local options = HQCatalog.Styles[key]
     return options[style[key] or 1] or options[1]
@@ -526,10 +567,10 @@ local function buildShell(stage, layoutId, style, level)
     roof = Instance.new("Folder")
     roof.Name = "Roof"
     roof.Parent = shell
-    block(roof, "Roof", Vector3.new(size.Width + 1.5, SLAB, depth + 1.5), middle + Vector3.new(0, HEIGHT + SLAB / 2, 0), roofLook.Color, roofLook.Material, nil, 1.5)
+    slab(roof, "Roof", -halfWidth - 0.75, halfWidth + 0.75, -0.75, depth + 0.75, HEIGHT + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, 1.5, floors >= 2)
     ceilingLamps(size, HEIGHT - 0.15, 1.5)
     buildUpperFloors(size, floors, level, walls, floor, roofLook, facade, accent)
-    buildElevator(floors, accent)
+    buildStairs(floors, walls, accent)
     self.setViewFloor(viewFloor)
 end
 
@@ -642,7 +683,7 @@ local function showPart(part, visible)
             part:SetAttribute("BaseCollide", part.CanCollide)
         end
         part.CanCollide = visible and part:GetAttribute("BaseCollide") and part.Name ~= "Lamp" and part.Name ~= "RoofSign"
-        part.CanQuery = visible and part.Name ~= "LiftPrompt"
+        part.CanQuery = visible and part.Name ~= "StairRamp"
     elseif part:IsA("SurfaceGui") or part:IsA("ProximityPrompt") or part:IsA("Light") or part:IsA("ParticleEmitter") then
         part.Enabled = visible
     end

@@ -123,6 +123,10 @@ end
 -- Partition lines are fixed in grid space, so growing only ever adds cells outside the old
 -- walls - never on top of something already placed. Gaps are doorways. Ground floor only.
 function HQLayout.isPartition(layoutId: number, x: number, z: number): boolean
+    local stairs = HQCatalog.StairZone
+    if x >= stairs.X and x < stairs.X + stairs.W and z >= stairs.Z and z < stairs.Z + stairs.D then
+        return false -- the staircase keeps its own walls
+    end
     local layout = HQCatalog.Layouts[layoutId]
     if layout.Back and z == 7 then
         return (x + 1) % 10 > 1
@@ -162,9 +166,9 @@ local function blockedBy(hq, level: number, floor: number, x: number, z: number,
         end
         return nil
     end
-    local lift = HQCatalog.ElevatorZone
-    if overlaps(x, z, w, d, lift.X, lift.Z, lift.W, lift.D) then
-        return Locale.token("hq.reason.elevator")
+    local stairs = HQCatalog.StairZone
+    if overlaps(x, z, w, d, stairs.X, stairs.Z, stairs.W, stairs.D) then
+        return Locale.token("hq.reason.stairs")
     end
     if floor == 1 then
         local zone = HQCatalog.ComputerZone

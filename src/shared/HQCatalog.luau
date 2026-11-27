@@ -67,8 +67,10 @@ end
 
 -- The desk with the company computer (Workspace.CompanyOffice) keeps its place.
 HQCatalog.ComputerZone = { X = -4, Z = 9, W = 8, D = 7 }
--- The lift between the storeys stands by the back wall on every floor (cells).
-HQCatalog.ElevatorZone = { X = -7, Z = 1, W = 3, D = 3 }
+-- The staircase between the storeys (a U-shaped stair: up the right flight from the front,
+-- a landing at the back, on up the left flight) stands by the back wall on every floor.
+-- Cells; nothing is built here. Studs: x -14..-4, z 2..18 from the back wall.
+HQCatalog.StairZone = { X = -7, Z = 1, W = 5, D = 8 }
 -- The side door in the +X wall (the garage side): cells Z .. Z + D - 1 next to that wall.
 HQCatalog.SideDoor = { Z = 4, D = 4 }
 -- The front yard between the building and the street (cells, inclusive). It is the yard of

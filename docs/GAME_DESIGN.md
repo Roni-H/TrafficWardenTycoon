@@ -52,7 +52,7 @@ päätöksen jälkeen.
 ## Toimisto (HQ Park, 6 tonttia)
 
 - Rakennus on pieni ja kasvaa ylöspäin: enintään **3 kerrosta** (2. tasolla 12, 3. tasolla 25),
-  jokainen kerros sisustettava. Kerrosten välillä lasihissi (E ylös, Q alas).
+  jokainen kerros sisustettava. Kerrosten välillä U-portaat takaseinällä (kävellään).
 - Tontin etuosa on **piha** (HQCatalog.Yard), johon pelaaja rakentaa pihaesineitä (suihkulähde,
   puut, penkit, nimikyltti …). Keskipolku ovelle pysyy vapaana.
 - **Sivuovi** +X-seinässä vie suoraan parkkipaikan 8 garage bay -ruutuun.
