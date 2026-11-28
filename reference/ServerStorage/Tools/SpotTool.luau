@@ -385,6 +385,12 @@ function SpotTool.build(seed)
     table.sort(summary)
     local report = "[SpotTool] " .. table.concat(summary, ", ") .. " | sign parts " .. parts
     print(report)
+    -- signs and hydrants were placed without looking at what already stands there: slide the
+    -- ones that went into a lamp, a tree or the curb to the nearest free spot
+    local overlapTool = script.Parent:FindFirstChild("OverlapTool")
+    if overlapTool then
+        print(require(overlapTool).fixProps())
+    end
     return report
 end
 
