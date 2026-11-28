@@ -68,7 +68,9 @@ local occupied = {} -- [spot] = case
 local cases = {} -- [plate] = case
 local ticketCounter = 0
 local callWindows = {} -- [player] = { [remoteName] = { Start = os.clock(), Count = n } }
-local hazardParts = {} -- [part] = true, blinking indicator lights
+-- Blinking indicator lights get this tag; client HazardLightController blinks them so
+-- the server does not replicate a Transparency change to everyone twice a second.
+local HAZARD_TAG = "HazardLight"
 
 local violationsById = {}
 for _, violation in V.Types do
@@ -626,10 +628,7 @@ local function addHazards(car, groundCF, params, size)
                 Enum.Material.Neon
             )
             light.Transparency = 0.6
-            hazardParts[light] = true
-            light.Destroying:Once(function()
-                hazardParts[light] = nil
-            end)
+            CollectionService:AddTag(light, HAZARD_TAG)
         end
     end
 end
@@ -1031,7 +1030,8 @@ local function maxCars()
     for _, player in Players:GetPlayers() do
         multiplier = math.max(multiplier, EventService.carMultiplier(player))
     end
-    return math.floor((V.BaseCount + V.PerPlayer * #Players:GetPlayers()) * multiplier)
+    local wanted = math.floor((V.BaseCount + V.PerPlayer * #Players:GetPlayers()) * multiplier)
+    return math.min(wanted, V.MaxCount or wanted)
 end
 
 local function countFor(player)
@@ -1166,10 +1166,7 @@ local function buildTowTruck(cframe)
         end
     end
     local beacon = decorPart(truck, "Beacon", Vector3.new(3, 0.5, 0.8), cframe * CFrame.new(0, 6.25, -7), Color3.fromRGB(255, 160, 20), Enum.Material.Neon)
-    hazardParts[beacon] = true
-    beacon.Destroying:Once(function()
-        hazardParts[beacon] = nil
-    end)
+    CollectionService:AddTag(beacon, HAZARD_TAG)
     for _, face in { Enum.NormalId.Left, Enum.NormalId.Right } do
         local gui = surfaceGui(cab, face, 40)
         local text = label(gui, { Size = UDim2.fromScale(0.9, 0.4), Position = UDim2.fromScale(0.05, 0.3), TextColor3 = Color3.fromRGB(30, 30, 34) })
@@ -1753,18 +1750,7 @@ function ViolationService.start()
             pcall(cleanupTick)
         end
     end)
-
-    -- Hazard lights blink together.
-    task.spawn(function()
-        local on = false
-        while true do
-            task.wait(0.45)
-            on = not on
-            for light in hazardParts do
-                light.Transparency = if on then 0 else 0.7
-            end
-        end
-    end)
+    -- Hazard lights blink on the clients (HazardLightController, tag HAZARD_TAG).
 end
 
 return ViolationService

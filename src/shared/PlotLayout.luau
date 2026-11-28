@@ -29,6 +29,7 @@ PlotLayout.BlockSize = Vector2.new(146, 126)
 -- WRITE_SECONDS) + one save on leave. Roblox's write budget grows per player too (check the
 -- current limits in the DataStore docs), so this scales, but recheck the numbers whenever
 -- either interval is shortened or a new per-player write is added.
+-- It also raises the parked-car count: Config.Violations.MaxCount caps it (sized for 6).
 PlotLayout.Count = 6
 
 -- Block centres, 3 side by side in two rows, in line with the city's last three block

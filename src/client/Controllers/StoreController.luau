@@ -142,7 +142,9 @@ function StoreController.start()
     -- seconds left of a boost kind (Money is EconomyService's, sent as player attributes)
     local function boostLeft(kind)
         if kind == "Money" then
-            return player:GetAttribute("MoneyBoostSeconds") or 0, player:GetAttribute("MoneyBoost") or 1
+            local ends = player:GetAttribute("MoneyBoostEnds") -- server clock, see EconomyService
+            local left = if type(ends) == "number" then math.max(ends - workspace:GetServerTimeNow(), 0) else 0
+            return left, player:GetAttribute("MoneyBoost") or 1
         end
         local boost = store.Boosts and store.Boosts[kind]
         if type(boost) == "table" then

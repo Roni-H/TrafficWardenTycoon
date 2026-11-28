@@ -1,6 +1,7 @@
 -- Client-side pedestrians walking around the city blocks. Only people near the camera are
 -- shown and animated, so the cost stays small.
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 local D = require(script.Parent:WaitForChild("CityData"))
 local NUM = 90
 local SHOW_R = 230
@@ -48,9 +49,25 @@ local function posOn(p)
   t -= h if t < w then return Vector3.new(x2 - t, Y, z2), Vector3.new(-1, 0, 0) end
   t -= w return Vector3.new(x1, Y, z2 - t), Vector3.new(0, 0, -1)
 end
+-- Names the per-frame loop in the MicroProfiler. Uses the game's FrameBudget (Client.Util in
+-- PlayerScripts) so its FB_ measurements include this loop; falls back to a plain label.
+local function frameBudget(label, fn)
+  local ps = Players.LocalPlayer and Players.LocalPlayer:WaitForChild("PlayerScripts", 10)
+  local client = ps and ps:WaitForChild("Client", 10)
+  local util = client and client:WaitForChild("Util", 10)
+  local mod = util and util:WaitForChild("FrameBudget", 10)
+  local ok, FB = pcall(function() return mod and require(mod) end)
+  if ok and FB then return FB.wrap(label, fn) end
+  return function(...)
+    debug.profilebegin(label)
+    local okRun, err = pcall(fn, ...)
+    debug.profileend()
+    if not okRun then error(err, 0) end
+  end
+end
 local parts, cfs = {}, {}
 local acc = 0
-RunService.Heartbeat:Connect(function(dt)
+RunService.Heartbeat:Connect(frameBudget("Pedestrians", function(dt)
   dt = math.min(dt, 0.1)
   local cam = workspace.CurrentCamera
   local cp = cam and cam.CFrame.Position or Vector3.zero
@@ -88,4 +105,4 @@ RunService.Heartbeat:Connect(function(dt)
     end
   end
   if #parts > 0 then workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged) end
-end)
+end))

@@ -387,6 +387,8 @@ local function lightBar(car, body, roofY, z, width, led)
         local lamp = kitPart(car, body, "Beacon", Vector3.new(half, 0.34, 0.74), CFrame.new(side * half / 2, roofY + 0.39, z), colors[index], Enum.Material.Neon)
         lamp.Transparency = 0.15
         lamp:SetAttribute("Blink", index)
+        -- HazardLightController flashes it on each client while someone drives the car
+        CollectionService:AddTag(lamp, "PatrolBeacon")
         local light = Instance.new("PointLight")
         light.Color = colors[index]
         light.Range = 10
@@ -801,29 +803,8 @@ function GearService.start()
         lastCall[player] = nil
     end)
 
-    -- Beacons flash while someone drives the car.
-    task.spawn(function()
-        local phase = false
-        while true do
-            task.wait(0.35)
-            phase = not phase
-            for _, car in cars do
-                local seat = car:FindFirstChild("DriveSeat")
-                local active = seat and seat.Occupant ~= nil
-                for _, lamp in car:GetChildren() do
-                    local blink = lamp:GetAttribute("Blink")
-                    if blink then
-                        local on = active and ((blink == 1) == phase)
-                        lamp.Transparency = if on then 0 elseif active then 0.75 else 0.15
-                        local light = lamp:FindFirstChildOfClass("PointLight")
-                        if light then
-                            light.Enabled = on
-                        end
-                    end
-                end
-            end
-        end
-    end)
+    -- Beacons (tag PatrolBeacon) flash on the clients while someone drives the car, so their
+    -- Transparency and PointLight changes are not replicated to every player.
 end
 
 return GearService

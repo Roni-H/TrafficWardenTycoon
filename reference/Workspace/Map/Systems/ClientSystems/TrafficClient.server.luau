@@ -11,6 +11,23 @@ local W = D.W
 local Y = D.ROADY
 local folder = Instance.new("Folder") folder.Name = "AmbientTraffic" folder.Parent = workspace
 
+-- Names the per-frame loop in the MicroProfiler. Uses the game's FrameBudget (Client.Util in
+-- PlayerScripts) so its FB_ measurements include this loop; falls back to a plain label.
+local function frameBudget(label, fn)
+  local ps = Players.LocalPlayer and Players.LocalPlayer:WaitForChild("PlayerScripts", 10)
+  local client = ps and ps:WaitForChild("Client", 10)
+  local util = client and client:WaitForChild("Util", 10)
+  local mod = util and util:WaitForChild("FrameBudget", 10)
+  local ok, FB = pcall(function() return mod and require(mod) end)
+  if ok and FB then return FB.wrap(label, fn) end
+  return function(...)
+    debug.profilebegin(label)
+    local okRun, err = pcall(fn, ...)
+    debug.profileend()
+    if not okRun then error(err, 0) end
+  end
+end
+
 local function nodePos(i, j) return Vector3.new(D.XL[i], Y, D.ZL[j]) end
 local adj = {}
 local function key(i, j) return i..","..j end
@@ -114,7 +131,7 @@ do
   if rb then table.insert(list, rb) end
   groundParams.FilterDescendantsInstances = list
 end
-RunService.Heartbeat:Connect(function(dt)
+RunService.Heartbeat:Connect(frameBudget("AmbientTraffic", function(dt)
   dt = math.min(dt, 0.1)
   local obstacles = {}
   for _,pl in ipairs(Players:GetPlayers()) do
@@ -179,4 +196,4 @@ RunService.Heartbeat:Connect(function(dt)
     table.insert(cfs, CFrame.lookAt(car.pos + Vector3.new(0, h, 0), car.pos + Vector3.new(car.dir.X, h, car.dir.Z)) * car.turn)
   end
   workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
-end)
+end))

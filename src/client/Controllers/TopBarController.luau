@@ -146,10 +146,12 @@ function TopBarController.start()
         UiBus.set("TopBarBottom", math.ceil(bottom))
     end
     local function renderBoost()
-        local seconds = player:GetAttribute("MoneyBoostSeconds")
+        -- EconomyService sends only the end time (server clock); count down to it here
+        local ends = player:GetAttribute("MoneyBoostEnds")
+        local seconds = if type(ends) == "number" then math.max(math.ceil(ends - Workspace:GetServerTimeNow()), 0) else 0
         local multiplier = player:GetAttribute("MoneyBoost")
         local wasVisible = boost.Visible
-        if seconds and multiplier and seconds > 0 then
+        if multiplier and seconds > 0 then
             boost.Visible = true
             boost.Text = string.format("\u{1F4B0} %sx  %d:%02d", tostring(multiplier), math.floor(seconds / 60), seconds % 60)
         else
@@ -159,8 +161,17 @@ function TopBarController.start()
             publishBottom()
         end
     end
-    player:GetAttributeChangedSignal("MoneyBoostSeconds"):Connect(renderBoost)
+    player:GetAttributeChangedSignal("MoneyBoostEnds"):Connect(renderBoost)
+    player:GetAttributeChangedSignal("MoneyBoost"):Connect(renderBoost)
     renderBoost()
+    task.spawn(function()
+        while true do
+            task.wait(1)
+            if boost.Visible or player:GetAttribute("MoneyBoostEnds") then
+                renderBoost()
+            end
+        end
+    end)
 
     local function fit()
         local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)

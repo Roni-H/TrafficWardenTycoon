@@ -4,10 +4,29 @@
     Mirrors values into `leaderstats` so the default leaderboard and the HUD can show them.
 ]]
 
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local EconomyService = {}
+
+local BOOST_DRIFT = 2 -- seconds the client's end time may be off before it is sent again
+
+-- The money boost is shown as attributes MoneyBoost (multiplier) and MoneyBoostEnds (server
+-- clock, Workspace:GetServerTimeNow()). The client counts down to MoneyBoostEnds itself, so
+-- the attributes replicate only when a boost starts, grows, drifts or ends - not every second.
+local function publishBoost(player, boost)
+    local seconds = boost and boost.MoneySeconds or 0
+    if seconds > 0 then
+        player:SetAttribute("MoneyBoost", boost.MoneyMultiplier)
+        player:SetAttribute("MoneyBoostEnds", Workspace:GetServerTimeNow() + seconds)
+    else
+        player:SetAttribute("MoneyBoost", nil)
+        player:SetAttribute("MoneyBoostEnds", nil)
+    end
+end
 
 local function setStat(player, statName, value)
     local leaderstats = player:FindFirstChild("leaderstats")
@@ -107,8 +126,7 @@ function EconomyService.addBoost(player, multiplier: number, minutes: number)
     else
         boost.MoneySeconds += minutes * 60
     end
-    player:SetAttribute("MoneyBoost", boost.MoneyMultiplier)
-    player:SetAttribute("MoneyBoostSeconds", boost.MoneySeconds)
+    publishBoost(player, boost)
 end
 
 function EconomyService.recordTicket(player, reward: number)
@@ -137,15 +155,28 @@ end
 function EconomyService.start()
     -- the money boost counts down only while the player is in the game
     task.spawn(function()
+        local last = os.clock()
         while true do
             task.wait(1)
-            for _, player in game:GetService("Players"):GetPlayers() do
+            -- count the real time waited: task.wait(1) is never exactly one second
+            local now = os.clock()
+            local elapsed = now - last
+            last = now
+            local serverNow = Workspace:GetServerTimeNow()
+            for _, player in Players:GetPlayers() do
                 local data = DataService.get(player)
                 local boost = data and data.Boosts
                 if boost and (boost.MoneySeconds or 0) > 0 then
-                    boost.MoneySeconds = math.max(boost.MoneySeconds - 1, 0)
-                    player:SetAttribute("MoneyBoost", if boost.MoneySeconds > 0 then boost.MoneyMultiplier else nil)
-                    player:SetAttribute("MoneyBoostSeconds", if boost.MoneySeconds > 0 then boost.MoneySeconds else nil)
+                    boost.MoneySeconds = math.max(boost.MoneySeconds - elapsed, 0)
+                    local ends = player:GetAttribute("MoneyBoostEnds")
+                    -- just joined (no attribute yet), ended, or drifted: send it again
+                    if
+                        boost.MoneySeconds <= 0
+                        or type(ends) ~= "number"
+                        or math.abs(ends - (serverNow + boost.MoneySeconds)) > BOOST_DRIFT
+                    then
+                        publishBoost(player, boost)
+                    end
                 end
             end
         end

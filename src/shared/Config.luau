@@ -152,6 +152,10 @@ local Config = {
         -- only in areas their company has opened, MinDistance..SpawnRadius studs from them.
         BaseCount = 20,
         PerPlayer = 10,
+        -- Hard ceiling, also during Rush/Concert events (CarMultiplier). Today's worst case is
+        -- (20 + 10 x 6 plots) x 1.6 = 128; raise this with care if PlotLayout.Count grows,
+        -- every car is server parts plus replication to every player.
+        MaxCount = 130,
         SpawnIntervalSeconds = 1,
         MinDistance = 14,
         -- Big enough to reach the whole City Center from the HQ park, so the cars cover the
