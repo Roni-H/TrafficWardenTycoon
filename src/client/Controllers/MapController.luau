@@ -35,6 +35,7 @@ local Settings = require(Util:WaitForChild("Settings"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local Waypoint = require(Util:WaitForChild("Waypoint"))
 local UiBus = require(Util:WaitForChild("UiBus"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L, K = Locale.get, Locale.token
 local TOGGLE_KEY = Enum.KeyCode.M
@@ -555,7 +556,7 @@ function MapController.start()
 
     -- Frame loop --------------------------------------------------------------------------
     local lastInfo = 0
-    RunService.RenderStepped:Connect(function()
+    RunService.RenderStepped:Connect(FrameBudget.wrap("Map", function()
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local waypoint = Waypoint.get()
 
@@ -591,7 +592,7 @@ function MapController.start()
                 miniInfo.Text = "M  \u{b7}  " .. L("app.Map.name")
             end
         end
-    end)
+    end))
 
     Settings.Changed:Connect(function(key)
         if key == "Minimap" then

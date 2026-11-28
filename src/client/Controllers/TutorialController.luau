@@ -27,6 +27,7 @@ local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local PlotLayout = require(Shared:WaitForChild("PlotLayout"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L, K = Locale.get, Locale.token
 
@@ -416,7 +417,7 @@ function TutorialController.start()
 
     -- Arrow follows the target every frame.
     local bob = 0
-    RunService.RenderStepped:Connect(function(dt)
+    RunService.RenderStepped:Connect(FrameBudget.wrap("Tutorial", function(dt)
         local character = player.Character
         local root = character and character:FindFirstChild("HumanoidRootPart")
         local target = currentStep and root and targetFor(currentStep, root)
@@ -437,7 +438,7 @@ function TutorialController.start()
             beamFrom.Position = Vector3.new(0, -2.2, 0)
         end
         beam.Enabled = distance > 14
-    end)
+    end))
 
     -- Card sits under the HUD's NEXT GOAL bar, centred; on screens too narrow for it between
     -- the left HUD stack and the right side buttons it shrinks and sits in that gap (fit).
@@ -615,7 +616,7 @@ function TutorialController.start()
 
     local GuiService = game:GetService("GuiService")
     local spotT = 0
-    RunService.RenderStepped:Connect(function(dt)
+    RunService.RenderStepped:Connect(FrameBudget.wrap("TutorialSpot", function(dt)
         local target, token = spotTarget()
         if not target then
             spotGui.Enabled = false
@@ -650,7 +651,7 @@ function TutorialController.start()
             pointerText.Text = ""
         end
         spotGui.Enabled = true
-    end)
+    end))
 
     -- The level-up banner uses the same spot: step aside while it shows.
     task.spawn(function()

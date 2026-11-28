@@ -28,6 +28,7 @@ local Util = Client:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Nametag = require(Util:WaitForChild("Nametag"))
 local Sfx = require(Util:WaitForChild("Sfx"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local CosmeticsController = {}
 
@@ -321,14 +322,14 @@ function CosmeticsController.start()
     end)
 
     local last = 0
-    RunService.RenderStepped:Connect(function()
+    RunService.RenderStepped:Connect(FrameBudget.wrap("Cosmetics", function()
         local now = os.clock()
         if now - last < 1 / 30 then
             return
         end
         last = now
         animateRarity(now)
-    end)
+    end))
 end
 
 return CosmeticsController

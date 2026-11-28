@@ -11,6 +11,7 @@
 ]]
 
 local RunService = game:GetService("RunService")
+local FrameBudget = require(script.Parent:WaitForChild("FrameBudget"))
 
 local Nametag = {}
 
@@ -106,7 +107,7 @@ function Nametag.chip(parent, item, height)
     return chip
 end
 
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(FrameBudget.wrap("Nametag", function()
     local now = os.clock()
     for chip, entry in live do
         if not chip.Parent then
@@ -137,6 +138,6 @@ RunService.RenderStepped:Connect(function()
             entry.Stroke.Transparency = twinkle * 0.4
         end
     end
-end)
+end))
 
 return Nametag

@@ -34,6 +34,7 @@ local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L, K = Locale.get, Locale.token
 local HEIGHT = 46
@@ -336,7 +337,7 @@ function AreaGateController.start()
     local player = Players.LocalPlayer
     local t = 0
     local sinceUpdate = 0
-    RunService.Heartbeat:Connect(function(dt)
+    RunService.Heartbeat:Connect(FrameBudget.wrap("AreaGate", function(dt)
         t += dt
         sinceUpdate += dt
         -- 12 updates a second is smooth enough for a fade and keeps the frame free
@@ -373,7 +374,7 @@ function AreaGateController.start()
                 sign.Enabled = alpha > 0.2
             end
         end
-    end)
+    end))
 end
 
 return AreaGateController

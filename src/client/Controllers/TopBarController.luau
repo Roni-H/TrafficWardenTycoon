@@ -22,6 +22,7 @@ local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local UiBus = require(Util:WaitForChild("UiBus"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L, K = Locale.get, Locale.token
 
@@ -174,13 +175,13 @@ function TopBarController.start()
 
     -- gentle bob on the starter star
     local t = 0
-    RunService.RenderStepped:Connect(function(dt)
+    RunService.RenderStepped:Connect(FrameBudget.wrap("TopBar", function(dt)
         t += dt
         if starter.Button.Visible then
             starter.Icon.Rotation = math.sin(t * 3) * 12
             starter.Stroke.Transparency = (math.sin(t * 4) + 1) * 0.25
         end
-    end)
+    end))
 end
 
 return TopBarController

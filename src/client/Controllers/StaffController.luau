@@ -26,6 +26,7 @@ local Format = require(Shared:WaitForChild("Format"))
 
 local Util = script.Parent.Parent:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local MAX_WARDENS = 12 -- field wardens drawn at once (office staff sit at their desks)
 local SHOW_RADIUS = 320
@@ -425,7 +426,7 @@ function StaffController.start()
         end)
     end)
 
-    RunService.Heartbeat:Connect(function(dt)
+    RunService.Heartbeat:Connect(FrameBudget.wrap("Staff", function(dt)
         local camera = Workspace.CurrentCamera
         if not camera then
             return
@@ -486,7 +487,7 @@ function StaffController.start()
                 dropTracks(warden)
             end
         end
-    end)
+    end))
 end
 
 return StaffController

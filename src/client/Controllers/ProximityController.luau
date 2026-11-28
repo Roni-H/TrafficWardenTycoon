@@ -15,6 +15,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local TAG = "NearBillboard"
 local UPDATE_SECONDS = 0.15
@@ -46,7 +47,7 @@ end
 function ProximityController.start()
     local player = Players.LocalPlayer
     local since = 0
-    RunService.Heartbeat:Connect(function(dt)
+    RunService.Heartbeat:Connect(FrameBudget.wrap("Proximity", function(dt)
         since += dt
         if since < UPDATE_SECONDS then
             return
@@ -67,7 +68,7 @@ function ProximityController.start()
                 end
             end
         end
-    end)
+    end))
 end
 
 return ProximityController

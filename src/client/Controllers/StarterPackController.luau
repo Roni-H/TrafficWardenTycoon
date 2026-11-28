@@ -26,6 +26,7 @@ local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L, K = Locale.get, Locale.token
 local GOLD = Color3.fromRGB(255, 200, 40)
@@ -145,7 +146,7 @@ function StarterPackController.start()
     ClientState.observe("StarterPack", render)
 
     local t = 0
-    RunService.RenderStepped:Connect(function(dt)
+    RunService.RenderStepped:Connect(FrameBudget.wrap("StarterPack", function(dt)
         if not gui.Enabled then
             return
         end
@@ -157,7 +158,7 @@ function StarterPackController.start()
         for index, tile in tileLabels do
             tile.Icon.Rotation = math.sin(t * 2.4 + index) * 8
         end
-    end)
+    end))
 
     local busy = false
     function StarterPackController.buy()

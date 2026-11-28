@@ -46,6 +46,7 @@ local inRange = false
 
 -- Centre of the lot, the same point HQService measures from.
 local PlotLayout = require(Shared:WaitForChild("PlotLayout"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local function lotCentre()
     local stages = HQCatalog.Stages
@@ -425,14 +426,14 @@ function TabletController.start()
     end
 
     local elapsed = 0
-    RunService.Heartbeat:Connect(function(dt)
+    RunService.Heartbeat:Connect(FrameBudget.wrap("Tablet", function(dt)
         elapsed += dt
         if elapsed < CHECK_SECONDS then
             return
         end
         elapsed = 0
         setRange(playerInRange(player))
-    end)
+    end))
 
     -- Gentle pulse on the launcher so it is noticed the first times.
     task.spawn(function()
