@@ -1664,6 +1664,9 @@ local function inspectView(player, plateArg)
 end
 
 local function quickDecide(player, plateArg, choice)
+    if throttled(player, "Decide") then
+        return { ok = false, reason = K("reason.wait") }
+    end
     local case = getCase(plateArg)
     if not case then
         return { ok = false, reason = K("reason.no_vehicle") }
@@ -1677,7 +1680,13 @@ local function quickDecide(player, plateArg, choice)
     end
     -- the photos are taken for the warden
     case.Photos[player.UserId] = StatService.get(player, "RequiredPhotos")
-    callWindows[player] = nil
+    -- QuickDecide has its own limit above; only free the two windows it calls through,
+    -- so spamming it cannot reset the limits of the other phone remotes.
+    local windows = callWindows[player]
+    if windows then
+        windows.Clear = nil
+        windows.Ticket = nil
+    end
     local result
     if choice == "Legal" then
         result = onClear(player, plateArg)
