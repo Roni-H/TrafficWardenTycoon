@@ -32,6 +32,7 @@ local Ui = require(script.Parent.Parent:WaitForChild("Phone"):WaitForChild("Ui")
 local Util = script.Parent.Parent:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L = Locale.get
 
@@ -466,23 +467,33 @@ local function buildWorker(name)
 end
 
 -- Seated pose at a desk; t animates typing.
-local function poseWorker(p, seat, t)
+-- Collects the pose into parts/cframes; the caller moves every worker with one BulkMoveTo
+-- (one engine call per frame instead of 12 property writes per worker).
+local function poseWorker(p, seat, t, parts, cframes)
     -- seat: CFrame on the chair seat, facing the desk
+    local function put(part, cframe)
+        if part then
+            table.insert(parts, part)
+            table.insert(cframes, cframe)
+        end
+    end
     local hip = seat * CFrame.new(0, 0.5, 0)
     local breathe = math.sin(t * 1.6) * 0.03
-    p.Torso.CFrame = hip * CFrame.new(0, 1 + breathe, 0.1)
-    p.Vest.CFrame = hip * CFrame.new(0, 1.1 + breathe, 0.1)
-    p.Head.CFrame = hip * CFrame.new(0, 2.6 + breathe, 0.1) * CFrame.Angles(math.rad(-8 + math.sin(t * 0.7) * 4), math.rad(math.sin(t * 0.4) * 10), 0)
-    p.Cap.CFrame = p.Head.CFrame * CFrame.new(0, 0.62, 0)
-    p.LThigh.CFrame = hip * CFrame.new(-0.5, 0, -0.9)
-    p.RThigh.CFrame = hip * CFrame.new(0.5, 0, -0.9)
-    p.LShin.CFrame = hip * CFrame.new(-0.5, -0.8, -1.7)
-    p.RShin.CFrame = hip * CFrame.new(0.5, -0.8, -1.7)
+    local head = hip * CFrame.new(0, 2.6 + breathe, 0.1) * CFrame.Angles(math.rad(-8 + math.sin(t * 0.7) * 4), math.rad(math.sin(t * 0.4) * 10), 0)
+    put(p.Torso, hip * CFrame.new(0, 1 + breathe, 0.1))
+    put(p.Vest, hip * CFrame.new(0, 1.1 + breathe, 0.1))
+    put(p.Head, head)
+    put(p.Cap, head * CFrame.new(0, 0.62, 0))
+    put(p.LThigh, hip * CFrame.new(-0.5, 0, -0.9))
+    put(p.RThigh, hip * CFrame.new(0.5, 0, -0.9))
+    put(p.LShin, hip * CFrame.new(-0.5, -0.8, -1.7))
+    put(p.RShin, hip * CFrame.new(0.5, -0.8, -1.7))
     local tapL = math.sin(t * 14) * 0.12
     local tapR = math.sin(t * 14 + 1.7) * 0.12
-    p.LArm.CFrame = hip * CFrame.new(-1.3, 1.6, -0.6) * CFrame.Angles(math.rad(-75), math.rad(12), 0) * CFrame.new(0, -0.7 + tapL, 0)
-    p.RArm.CFrame = hip * CFrame.new(1.3, 1.6, -0.6) * CFrame.Angles(math.rad(-75), math.rad(-12), 0) * CFrame.new(0, -0.7 + tapR, 0)
+    put(p.LArm, hip * CFrame.new(-1.3, 1.6, -0.6) * CFrame.Angles(math.rad(-75), math.rad(12), 0) * CFrame.new(0, -0.7 + tapL, 0))
+    put(p.RArm, hip * CFrame.new(1.3, 1.6, -0.6) * CFrame.Angles(math.rad(-75), math.rad(-12), 0) * CFrame.new(0, -0.7 + tapR, 0))
 end
+local poseParts, poseFrames = {}, {}
 
 local function popMoney(worker, amount)
     local gui = Instance.new("BillboardGui")
@@ -736,7 +747,7 @@ function OfficePadController.start()
     end)
 
     local t = 0
-    RunService.Heartbeat:Connect(function(dt)
+    RunService.Heartbeat:Connect(FrameBudget.wrap("OfficePad", function(dt)
         t += dt
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         for _, pad in pads do
@@ -774,17 +785,23 @@ function OfficePadController.start()
         for _ in workers do
             count += 1
         end
+        table.clear(poseParts)
+        table.clear(poseFrames)
+        local camera = Workspace.CurrentCamera
+        local eye = camera and camera.CFrame.Position
         for _, worker in workers do
-            local camera = Workspace.CurrentCamera
-            if camera and (camera.CFrame.Position - worker.Seat.Position).Magnitude < 160 then
-                poseWorker(worker.Parts, worker.Seat, t + worker.Phase)
+            if eye and (eye - worker.Seat.Position).Magnitude < 160 then
+                poseWorker(worker.Parts, worker.Seat, t + worker.Phase, poseParts, poseFrames)
                 if os.clock() >= worker.NextPop and income > 0 and count > 0 then
                     worker.NextPop = os.clock() + 6
                     popMoney(worker, math.max(math.floor(income / count / 10 + 0.5), 1))
                 end
             end
         end
-    end)
+        if #poseParts > 0 then
+            Workspace:BulkMoveTo(poseParts, poseFrames, Enum.BulkMoveMode.FireCFrameChanged)
+        end
+    end))
 end
 
 return OfficePadController
