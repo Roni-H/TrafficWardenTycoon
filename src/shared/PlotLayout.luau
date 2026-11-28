@@ -24,6 +24,11 @@ local PlotLayout = {}
 
 PlotLayout.CanonicalCentre = Vector3.new(1260, 284.3, -1450) -- centre of the original HQ block
 PlotLayout.BlockSize = Vector2.new(146, 126)
+-- Raising this (and the server's max players) also raises DataStore writes: per player about
+-- 1/min autosave (Config.Data.AutosaveSeconds) + 0.5/min leaderboard (LeaderboardService
+-- WRITE_SECONDS) + one save on leave. Roblox's write budget grows per player too (check the
+-- current limits in the DataStore docs), so this scales, but recheck the numbers whenever
+-- either interval is shortened or a new per-player write is added.
 PlotLayout.Count = 6
 
 -- Block centres, 3 side by side in two rows, in line with the city's last three block
