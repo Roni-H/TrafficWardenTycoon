@@ -1,7 +1,8 @@
 --!nonstrict
 --[[
     LeaderboardController - the 🏆 window: the richest player (big, with avatar) and the
-    top 10 by money (ClientState "Leaderboard"). The same lists stand in the HQ Park.
+    top 10 by money (ClientState "Leaderboard"), each with their rank (rebirths) and level.
+    The same lists stand in the HQ Park.
 ]]
 
 local Players = game:GetService("Players")
@@ -12,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Format = require(Shared:WaitForChild("Format"))
 local Locale = require(Shared:WaitForChild("Locale"))
+local Rebirth = require(Shared:WaitForChild("Rebirth"))
 
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Computer"):WaitForChild("ComputerUi"))
@@ -68,7 +70,16 @@ function LeaderboardController.start()
     Ui.text(hero, "\u{1F451}", 30, { Position = UDim2.fromOffset(78, -6), Size = UDim2.fromOffset(40, 40), TextWrapped = false, ZIndex = 3 })
     Ui.text(hero, L("board.richest"), 14, { Position = UDim2.fromOffset(130, 18), Size = UDim2.new(1, -146, 0, 18), Font = Enum.Font.GothamBlack, TextColor3 = GOLD, TextWrapped = false })
     local heroName = Ui.text(hero, "", 26, { Position = UDim2.fromOffset(130, 40), Size = UDim2.new(1, -146, 0, 32), Font = Enum.Font.GothamBlack, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
-    local heroMoney = Ui.text(hero, "", 22, { Position = UDim2.fromOffset(130, 76), Size = UDim2.new(1, -146, 0, 28), Font = Enum.Font.GothamBlack, TextColor3 = T.Green, TextWrapped = false })
+    local heroMoney = Ui.text(hero, "", 22, { Position = UDim2.fromOffset(130, 76), Size = UDim2.new(0.45, -70, 0, 28), Font = Enum.Font.GothamBlack, TextColor3 = T.Green, TextWrapped = false })
+    local heroInfo = Ui.fit(Ui.text(hero, "", 16, {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -16, 0, 80),
+        Size = UDim2.new(0.55, -70, 0, 22),
+        Font = Enum.Font.GothamBold,
+        TextColor3 = GOLD,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        TextWrapped = false,
+    }))
 
     local list = Ui.new("Frame", { Position = UDim2.fromOffset(26, 226), Size = UDim2.new(1, -52, 1, -250), BackgroundTransparency = 1, Parent = window })
     Ui.list(list, 6)
@@ -80,9 +91,10 @@ function LeaderboardController.start()
         _ = rank
         local pic = Ui.new("ImageLabel", { Position = UDim2.fromOffset(54, 4), Size = UDim2.fromOffset(32, 32), BackgroundColor3 = T.Tile, Parent = row })
         Ui.corner(pic, 16)
-        local name = Ui.text(row, "", 16, { Position = UDim2.fromOffset(96, 0), Size = UDim2.new(1, -260, 1, 0), Font = Enum.Font.GothamBold, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+        local name = Ui.text(row, "", 16, { Position = UDim2.fromOffset(96, 0), Size = UDim2.new(1, -356, 1, 0), Font = Enum.Font.GothamBold, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+        local level = Ui.fit(Ui.text(row, "", 14, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -170, 0, 0), Size = UDim2.fromOffset(86, 40), Font = Enum.Font.GothamBold, TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false }))
         local money = Ui.text(row, "", 16, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.fromOffset(150, 40), Font = Enum.Font.GothamBlack, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false })
-        rows[index] = { Row = row, Pic = pic, Name = name, Money = money }
+        rows[index] = { Row = row, Pic = pic, Name = name, Level = level, Money = money }
     end
 
     local function render()
@@ -92,6 +104,9 @@ function LeaderboardController.start()
         local first = top[1]
         heroName.Text = if first then first.Name else "-"
         heroMoney.Text = if first then Format.money(first.Money) else ""
+        heroInfo.Text = if first
+            then string.format("%s %s  \u{b7}  %s", Rebirth.rank(first.Rebirths).Icon, L("rank." .. Rebirth.rank(first.Rebirths).Id), L("level.n", { level = first.Level or 1 }))
+            else ""
         if first then
             thumb(heroPic, first.UserId)
         end
@@ -99,7 +114,9 @@ function LeaderboardController.start()
             local entry = top[index]
             row.Row.Visible = entry ~= nil
             if entry then
-                row.Name.Text = entry.Name
+                local rank = Rebirth.rank(entry.Rebirths)
+                row.Name.Text = rank.Icon .. " " .. entry.Name
+                row.Level.Text = L("level.n", { level = entry.Level or 1 })
                 row.Money.Text = Format.money(entry.Money)
                 row.Row.BackgroundColor3 = if entry.UserId == player.UserId then T.GreenBg else T.Card
                 thumb(row.Pic, entry.UserId)

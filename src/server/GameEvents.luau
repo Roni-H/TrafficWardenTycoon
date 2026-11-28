@@ -13,6 +13,7 @@
       MoneyChanged(player), TicketsChanged(player), UpgradesChanged(player)
       StatsChanged(player), CompanyChanged(player), ShiftChanged(player), HQChanged(player)
       ParkourFinished(player, seconds), CodeRedeemed(player, code)
+      Rebirth(player, count)   promotion done, count = new data.Rebirths (RebirthService)
 ]]
 
 local GameEvents = {}

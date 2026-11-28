@@ -1,11 +1,16 @@
 --!nonstrict
 --[[
     EconomyService - the ONLY place that changes a player's money / ticket count.
-    Mirrors values into `leaderstats` so the default leaderboard and the HUD can show them.
+    Mirrors values into `leaderstats` so the default leaderboard and the HUD can show them
+    (also the rank and level, which other services own).
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
@@ -36,21 +41,39 @@ local function setStat(player, statName, value)
     end
 end
 
--- Call once after the player's data has loaded.
+local function rankText(count): string
+    local rank = Rebirth.rank(count)
+    return rank.Icon .. " " .. rank.Id -- the player list is the same for everyone: English name
+end
+
+-- Priority sets the column order (higher = further left); IsPrimary = the stat the list sorts by.
+local function stat(parent, className, name, value, priority, primary)
+    local object = Instance.new(className)
+    object.Name = name
+    object.Value = value
+    local order = Instance.new("NumberValue")
+    order.Name = "Priority"
+    order.Value = priority
+    order.Parent = object
+    if primary then
+        local isPrimary = Instance.new("BoolValue")
+        isPrimary.Name = "IsPrimary"
+        isPrimary.Value = true
+        isPrimary.Parent = object
+    end
+    object.Parent = parent
+    return object
+end
+
+-- Call once after the player's data has loaded. Player list columns: Rank, Level, Money
+-- (sorted by money), Tickets.
 function EconomyService.setup(player, data)
     local leaderstats = Instance.new("Folder")
     leaderstats.Name = "leaderstats"
-
-    local money = Instance.new("NumberValue") -- IntValue would overflow at 2^31
-    money.Name = "Money"
-    money.Value = data.Money
-    money.Parent = leaderstats
-
-    local tickets = Instance.new("IntValue")
-    tickets.Name = "Tickets"
-    tickets.Value = data.TotalTickets
-    tickets.Parent = leaderstats
-
+    stat(leaderstats, "StringValue", "Rank", rankText(data.Rebirths), 4)
+    stat(leaderstats, "IntValue", "Level", data.Level or 1, 3)
+    stat(leaderstats, "NumberValue", "Money", data.Money, 2, true) -- IntValue would overflow at 2^31
+    stat(leaderstats, "IntValue", "Tickets", data.TotalTickets, 1)
     leaderstats.Parent = player
 end
 
@@ -105,11 +128,24 @@ function EconomyService.moneyMultiplier(player): number
     local passes = player:GetAttribute("PassMoney")
     local pass = if type(passes) == "number" and passes > 0 then passes else 1
     local data = DataService.get(player)
+    -- the rank from promotions (rebirth) is permanent and multiplies on top of the rest
+    local rank = Rebirth.multiplier(data and data.Rebirths or 0)
     local boost = data and data.Boosts
     if boost and (boost.MoneySeconds or 0) > 0 then
-        return math.max(boost.MoneyMultiplier or 1, 1) * pass
+        return math.max(boost.MoneyMultiplier or 1, 1) * pass * rank
     end
-    return pass
+    return pass * rank
+end
+
+-- Promotion (RebirthService): money starts over. The rank's Cost is part of what is lost.
+function EconomyService.resetForRebirth(player)
+    local data = DataService.get(player)
+    if not data then
+        return
+    end
+    data.Money = Config.Economy.StartingMoney
+    setStat(player, "Money", data.Money)
+    GameEvents.fire("MoneyChanged", player)
 end
 
 -- Adds play time to the money boost; a stronger boost replaces a weaker one.
@@ -183,6 +219,16 @@ function EconomyService.start()
     end)
     GameEvents.on("TicketIssued", function(event)
         EconomyService.recordTicket(event.Player, event.Reward)
+    end)
+    -- the player list's Level and Rank columns follow ProgressionService / RebirthService
+    GameEvents.on("ProgressChanged", function(player)
+        local data = DataService.get(player)
+        if data then
+            setStat(player, "Level", data.Level or 1)
+        end
+    end)
+    GameEvents.on("Rebirth", function(player, count)
+        setStat(player, "Rank", rankText(count))
     end)
 end
 

@@ -72,6 +72,7 @@ local function defaultData()
         -- Sky Runner parkour (ParkourService): climbs, best time in seconds, last repeat reward
         Parkour = { Runs = 0, Best = 0, RewardAt = 0 },
         RedeemedCodes = {}, -- [CODE] = os.time() (CodeService)
+        Rebirths = 0, -- promotions done, 0 = Rookie (RebirthService, Shared/Rebirth)
     }
 end
 

@@ -71,6 +71,22 @@ local Config = {
         MaxHours = 8760, -- one year
     },
 
+    -- Promotion / rebirth (RebirthService, Shared/Rebirth). Needs the top level
+    -- (Progression.MaxLevel) and the next rank's Cost. Starts over: money, level, XP, gear
+    -- upgrades and the company (districts, employees, vehicles, candidates). Kept: the office,
+    -- cosmetics and patrol cars, Robux purchases, achievements, parkour, codes.
+    -- Multiplier = permanent x on ticket and employee money, on top of passes and boosts.
+    Rebirth = {
+        Ranks = {
+            { Id = "Rookie", Icon = "\u{1F530}", Multiplier = 1 },
+            { Id = "Officer", Icon = "\u{1F46E}", Multiplier = 1.5, Cost = 250000 },
+            { Id = "Sergeant", Icon = "\u{1F396}\u{FE0F}", Multiplier = 2, Cost = 750000 },
+            { Id = "Chief", Icon = "\u{2B50}", Multiplier = 3, Cost = 2000000 },
+        },
+        ShowLevel = 40, -- the top bar button shows from this level (always after a first rebirth)
+        CooldownSeconds = 3,
+    },
+
     HQ = {
         ActionRange = 130, -- how far from the lot's centre building actions work
         SpawnPosition = Vector3.new(1440, 284.4, -1850), -- HQ Park street (PlotService then moves each player to their own plot)

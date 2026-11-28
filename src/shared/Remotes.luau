@@ -62,6 +62,7 @@ local FUNCTION_NAMES = {
     "RedeemCode", -- (code: string) -> { ok, reason? } see CodeService
     "AdminCodes", -- (action: string, args: table) -> { ok, reason?, codes? } admins only (CodeService)
     "ParkourAction", -- (action: "checkpoint" | "leave") -> { ok, reason? } see ParkourService
+    "Rebirth", -- () -> { ok, reason?, rank? } promotion, see RebirthService
 }
 
 local Remotes = {}

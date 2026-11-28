@@ -43,6 +43,7 @@ local PetController = require(Controllers.PetController)
 local ParkourController = require(Controllers.ParkourController)
 local AdminCodesController = require(Controllers.AdminCodesController)
 local HazardLightController = require(Controllers.HazardLightController)
+local RebirthController = require(Controllers.RebirthController)
 
 -- The intro covers the screen first; it runs in its own thread while the rest starts.
 IntroController.start()
@@ -78,3 +79,4 @@ PetController.start()
 ParkourController.start()
 AdminCodesController.start()
 HazardLightController.start()
+RebirthController.start()

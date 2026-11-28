@@ -76,6 +76,17 @@ function ProgressionService.setMaxLevel(player): boolean
     return true
 end
 
+-- Promotion (RebirthService): back to level 1. No LevelUp banners.
+function ProgressionService.resetForRebirth(player)
+    local data = DataService.get(player)
+    if not data then
+        return
+    end
+    data.Level = 1
+    data.XP = 0
+    GameEvents.fire("ProgressChanged", player)
+end
+
 function ProgressionService.start()
     GameEvents.on("TicketIssued", function(event)
         ProgressionService.addXp(event.Player, event.Violation.Xp * (event.XpMultiplier or 1))

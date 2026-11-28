@@ -1,8 +1,8 @@
 --!nonstrict
 --[[
     TopBarController - round buttons at the top right for the extras: Daily reward (🎁),
-    Team (👥), Leaderboard (🏆) and the Starter Pack (⭐, only until it is owned), plus a
-    money boost timer when a boost is running.
+    Team (👥), Leaderboard (🏆), the Starter Pack (⭐, only until it is owned) and Promotion
+    (🎖️, from Config.Rebirth.ShowLevel), plus a money boost timer when a boost is running.
 
     UiBus state "TopBarBottom" = the pixel y where the bar (and the boost timer, when shown)
     ends, so the HUD's side buttons start below it instead of under it.
@@ -14,7 +14,9 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Locale = require(Shared:WaitForChild("Locale"))
+local Rebirth = require(Shared:WaitForChild("Rebirth"))
 
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Computer"):WaitForChild("ComputerUi"))
@@ -32,6 +34,7 @@ local BUTTONS = {
     { Id = "Daily", Icon = "\u{1F381}", Color = Color3.fromRGB(255, 110, 170), Action = "ToggleDaily", OpenState = "DailyOpen" },
     { Id = "Team", Icon = "\u{1F465}", Color = Color3.fromRGB(190, 140, 255), Action = "ToggleParty", OpenState = "PartyOpen" },
     { Id = "Top", Icon = "\u{1F3C6}", Color = Color3.fromRGB(255, 214, 60), Action = "ToggleLeaderboard", OpenState = "LeaderboardOpen" },
+    { Id = "Rebirth", Icon = "\u{1F396}\u{FE0F}", Color = Color3.fromRGB(255, 170, 40), Action = "ToggleRebirth", OpenState = "RebirthOpen" },
 }
 
 local TopBarController = {}
@@ -114,6 +117,18 @@ function TopBarController.start()
     ClientState.observe("Daily", function(daily)
         entries.Daily.Badge.Visible = daily ~= nil and daily.CanClaim == true
     end)
+    -- Promotion: shown near the top level or once promoted, "!" when it can be done now
+    local rebirthEntry = entries.Rebirth
+    local function renderRebirth()
+        local count = player:GetAttribute("Rebirths") or 0
+        local level = ClientState.get("Level") or 1
+        rebirthEntry.Button.Visible = count > 0 or level >= Config.Rebirth.ShowLevel
+        rebirthEntry.Badge.Visible = Rebirth.blocker(level, ClientState.get("Money") or 0, count) == nil
+    end
+    ClientState.observe("Level", renderRebirth)
+    ClientState.observe("Money", renderRebirth)
+    player:GetAttributeChangedSignal("Rebirths"):Connect(renderRebirth)
+    renderRebirth()
     -- Team: number of pending invites
     ClientState.observe("Party", function(party)
         local count = party and #party.Invites or 0

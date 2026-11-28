@@ -1,12 +1,16 @@
 --!nonstrict
 --[[
-    LeaderboardService - richest players.
+    LeaderboardService - richest players, shown with their rank (rebirths) and level.
 
       * Global top 10 by money from an OrderedDataStore (every player's money is written
         every 2 minutes and when they leave); refreshed every 60 s. In Studio without API
         access, or before the first read, the players on this server are used.
       * In the HQ Park: a big Top 10 board and a gold podium with the #1 player's avatar.
-      * StateService key "Leaderboard" = { Top = { { UserId, Name, Money } }, Source }.
+      * StateService key "Leaderboard" = { Top = { { UserId, Name, Money, Level, Rebirths } }, Source }.
+
+    An OrderedDataStore keeps one number per player, so the rank (rebirths) and level ride
+    along in it: score = money * 1000 + rebirths * 100 + level (see encode). It still sorts by
+    money first; money is capped at MONEY_CAP so the score stays an exact integer.
 ]]
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -19,6 +23,7 @@ local CollectionService = game:GetService("CollectionService")
 local Shared = ReplicatedStorage.Shared
 local Format = require(Shared.Format)
 local Locale = require(Shared.Locale)
+local Rebirth = require(Shared.Rebirth)
 
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
@@ -26,12 +31,14 @@ local GameEvents = require(script.Parent.Parent.GameEvents)
 local LeaderboardService = {}
 
 -- Studio gets its own store (like DataService), so test money never reaches the real board.
-local STORE_NAME = "RichestPlayers_v1" .. (if RunService:IsStudio() then "_Studio" else "")
+-- v2: the score also carries rank and level (v1 held money only, so it is not read any more).
+local STORE_NAME = "RichestPlayers_v2" .. (if RunService:IsStudio() then "_Studio" else "")
 local WRITE_SECONDS = 120
 local READ_SECONDS = 60
+local MONEY_CAP = 9e12 -- 9e12 * 1000 + 999 < 2^53: the score is still an exact integer
 
 local store = nil
-local top = {} -- { { UserId, Name, Money } }
+local top = {} -- { { UserId, Name, Money, Level, Rebirths } }
 local source = "Server"
 local names = {}
 local lastWrite = {}
@@ -50,12 +57,37 @@ local function nameOf(userId)
     return names[userId]
 end
 
+local function moneyOf(data): number
+    return math.clamp(math.floor(data.Money or 0), 0, MONEY_CAP)
+end
+
+local function encode(data): number
+    local rebirths = math.clamp(math.floor(data.Rebirths or 0), 0, 9)
+    local level = math.clamp(math.floor(data.Level or 1), 0, 99)
+    return moneyOf(data) * 1000 + rebirths * 100 + level
+end
+
+local function decode(score)
+    score = math.max(math.floor(tonumber(score) or 0), 0)
+    return score // 1000, (score % 1000) // 100, score % 100 -- money, rebirths, level
+end
+
+local function entryFor(player, data)
+    return {
+        UserId = player.UserId,
+        Name = player.DisplayName,
+        Money = moneyOf(data),
+        Level = data.Level or 1,
+        Rebirths = data.Rebirths or 0,
+    }
+end
+
 local function serverTop()
     local list = {}
     for _, player in Players:GetPlayers() do
         local data = DataService.get(player)
         if data then
-            table.insert(list, { UserId = player.UserId, Name = player.DisplayName, Money = math.max(math.floor(data.Money or 0), 0) })
+            table.insert(list, entryFor(player, data))
         end
     end
     table.sort(list, function(a, b)
@@ -88,7 +120,7 @@ local function writeMoney(player)
     end
     lastWrite[player] = os.clock()
     local ok, err = pcall(function()
-        store:SetAsync(tostring(player.UserId), math.max(math.floor(data.Money or 0), 0))
+        store:SetAsync(tostring(player.UserId), encode(data))
     end)
     if not ok then
         checkError(err)
@@ -113,15 +145,16 @@ local function readTop()
     for _, entry in pages:GetCurrentPage() do
         local userId = tonumber(entry.key)
         if userId then
-            table.insert(list, { UserId = userId, Name = nameOf(userId), Money = entry.value })
+            local money, rebirths, level = decode(entry.value)
+            table.insert(list, { UserId = userId, Name = nameOf(userId), Money = money, Level = level, Rebirths = rebirths })
         end
     end
-    -- players online are shown with their money right now
-    for _, item in list do
+    -- players online are shown as they are right now (a promotion resets money and level)
+    for index, item in list do
         local player = Players:GetPlayerByUserId(item.UserId)
         local data = player and DataService.get(player)
         if data then
-            item.Money = math.max(math.floor(data.Money or 0), item.Money)
+            list[index] = entryFor(player, data)
         end
     end
     table.sort(list, function(a, b)
@@ -283,7 +316,7 @@ local function placeStatue(entry)
         podiumLabel.Text = ""
         return
     end
-    podiumLabel.Text = string.format("%s  \u{b7}  %s", entry.Name, Format.money(entry.Money))
+    podiumLabel.Text = string.format("%s %s  \u{b7}  %s", Rebirth.rank(entry.Rebirths).Icon, entry.Name, Format.money(entry.Money))
     if statueUserId == entry.UserId and statue then
         return
     end
@@ -346,7 +379,17 @@ local function refreshWorld()
     for index, row in boardRows do
         local entry = top[index]
         local medal = if index == 1 then "\u{1F947}" elseif index == 2 then "\u{1F948}" elseif index == 3 then "\u{1F949}" else tostring(index) .. "."
-        row.Text = if entry then string.format("  %s  %s   %s", medal, entry.Name, Format.money(entry.Money)) else ""
+        -- world text is the same for everyone, so only symbols and numbers: rank icon, "Lv"
+        row.Text = if entry
+            then string.format(
+                "  %s  %s %s   Lv %d   %s",
+                medal,
+                Rebirth.rank(entry.Rebirths).Icon,
+                entry.Name,
+                entry.Level or 1,
+                Format.money(entry.Money)
+            )
+            else ""
         row.BackgroundTransparency = if entry and index % 2 == 1 then 0.9 else 1
     end
     placeStatue(top[1])
@@ -385,11 +428,14 @@ function LeaderboardService.start()
         end
     end)
     -- the server list follows money quickly while there is no global data
-    GameEvents.on("MoneyChanged", function()
+    local function followServer()
         if source == "Server" then
             top = serverTop()
         end
-    end)
+    end
+    GameEvents.on("MoneyChanged", followServer)
+    GameEvents.on("ProgressChanged", followServer)
+    GameEvents.on("Rebirth", followServer)
     task.spawn(function()
         while true do
             task.wait(10)

@@ -1230,6 +1230,28 @@ function CompanyService.setup(player)
     changed(player)
 end
 
+-- Promotion (RebirthService): the company starts over (only City Center open, no staff,
+-- vehicles or history) but keeps its name, logo and settings.
+function CompanyService.resetForRebirth(player)
+    local data = DataService.get(player)
+    if not data or type(data.Company) ~= "table" then
+        return
+    end
+    local old = data.Company
+    local company = defaultCompany()
+    company.Name = old.Name or company.Name
+    company.LogoIcon = old.LogoIcon or company.LogoIcon
+    company.LogoColor = old.LogoColor or company.LogoColor
+    if type(old.Settings) == "table" then
+        company.Settings = old.Settings
+        reconcile(company.Settings, defaultCompany().Settings)
+    end
+    company.Today.Day = clock().Day
+    refreshCandidates(company)
+    data.Company = company
+    changed(player)
+end
+
 -- For HQService: buying and selling office items goes through the company's books.
 function CompanyService.purchase(player, amount, text): boolean
     local company = getCompany(player)

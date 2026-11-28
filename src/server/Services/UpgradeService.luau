@@ -59,6 +59,18 @@ function UpgradeService.grant(player, upgradeId: string)
     StatService.refresh(player)
 end
 
+-- Promotion (RebirthService): every gear upgrade back to tier 0. StatsChanged re-applies
+-- the walk speed to the character.
+function UpgradeService.resetForRebirth(player)
+    local data = DataService.get(player)
+    if not data then
+        return
+    end
+    data.Upgrades = {}
+    GameEvents.fire("UpgradesChanged", player)
+    StatService.refresh(player)
+end
+
 function UpgradeService.init()
     StatService.addProvider(function(player)
         local effects = {}
