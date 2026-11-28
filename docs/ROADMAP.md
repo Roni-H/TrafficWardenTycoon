@@ -42,8 +42,12 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
   - [x] Ajotuntuman ensimmäinen säätö: ohjauskulma huippunopeudessa 9° → 16° (kaarre oli liian
         leveä kortteleihin), istuimet alemmas ja katto ylemmäs (kuljettajan lakki tuli katosta
         läpi)
-  - [ ] Playtest oikeassa pelissä Rojon kanssa: auton kutsu, varustetasot, maalit, matkustajat
-        toisella pelaajalla
+  - [x] Playtest oikeassa pelissä Rojon kanssa (29.11.2026): auton kutsu (`GearCall`) ja
+        StarterRacer Kit 4 -varusteet (valopalkki, majakat, kattokyltti, puskuri, raidat), F
+        sisään, nopeusmittari, kiihdytys 0→83 km/h (huippu 88), jarru/peruutus, F ulos oven
+        viereen, parkkiankkurointi – kaikki toimivat, ei skriptivirheitä Outputissa
+  - [ ] Testaamatta: matkustajat (G) toisella pelaajalla, maalit/vanteet/hehkut, Sport-kori
+        (superautot), majakoiden vilkkuminen ajossa
   - [ ] Superautojen omat 3D-mallit myöhemmin (kori + 4 pyörää + ratti samaan rigiin)
 - [ ] Vaihe 6: viimeistely ja tasapaino – jatkuva (ekonomiabalansseja tehty 11/2026), julkaisun
       viimeistely ks. "Vaihe 4 – Viimeistely & julkaisu" alla
@@ -80,12 +84,15 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
       `*_locale_rebirth`). Rookie → Officer ($250k, x1,5) → Sergeant ($750k, x2) → Chief ($2M, x3);
       vaatii tason 50 + rahan. Nollaa rahan, tason/XP:n, gear-päivitykset ja yrityksen (alueet,
       työntekijät, ajoneuvot); toimisto, kosmetiikka, Robux-ostot, saavutukset jäävät. Kerroin
-      `EconomyService.moneyMultiplier`issa. Nappi 🎖️ TopBarissa tasolta 40. Logiikka ja syntaksi
-      tarkistettu Studiossa, **playtestaamatta** (Rojo ei yhteydessä): testaa `/money` (500k) +
-      `/maxlevel` → TopBar 🎖️ → ylennä kahdesti painamalla. Huom: Richest-leaderboard laskee
+      `EconomyService.moneyMultiplier`issa. Nappi 🎖️ TopBarissa tasolta 40. **Playtestattu
+      29.11.2026**: `/maxlevel` + `/money` → 🎖️-nappi "!"-merkillä → ikkuna → kaksoispainallus →
+      Officer, taso 1, $0, boosti säilyi, hahmo syntyi tontille, ikkuna näyttää seuraavan arvon
+      vaatimukset. Rahakertoimen vaikutusta sakkoon ei mitattu. Huom: Richest-leaderboard laskee
       nykyistä rahaa, joten ylentynyt pelaaja putoaa sieltä (päätetty 28.11.2026: järjestys
       pysyy rahan mukaan)
-- [x] **Leaderboardit näyttävät prestigen, tason ja rahan** (28.11.2026, playtestaamatta):
+- [x] **Leaderboardit näyttävät prestigen, tason ja rahan** (28.11.2026; playtestattu 29.11.:
+      pelaajalista Rank/Level/Money/Tickets oikeassa järjestyksessä, 🏆-ikkuna "👮 Officer ·
+      Level 1"; HQ Parkin taulua ja globaalia DataStorea ei Studiossa nähty):
       Roblox-pelaajalista = Rank, Level, Money (lajittelu), Tickets (`Priority`/`IsPrimary`);
       🏆-ikkuna, HQ Parkin Top 10 -taulu ja podium näyttävät arvon kuvakkeen/nimen ja tason.
       Globaali OrderedDataStore on nyt `RichestPlayers_v2`: pisteet = raha × 1000 + prestige ×
@@ -167,8 +174,8 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
         `MoneyBoostEnds` (palvelimen kello) vain kun boosti alkaa, kasvaa, loppuu tai heittää
         yli 2 s; `TopBarController` ja `StoreController` laskevat alas itse. Palvelin laskee
         nyt todellisen kuluneen ajan (`task.wait(1)` ei ole tasan sekunti). Vanha
-        `MoneyBoostSeconds`-attribuutti poistui. `rojo build` ok, playtestaamatta (Rojo ei
-        yhteydessä)
+        `MoneyBoostSeconds`-attribuutti poistui. Playtestattu 29.11.2026: Starter Packin 4x-boosti
+        laskee TopBarissa sekunti kerrallaan (59:43 → 51:29) ja säilyi rebirthin yli
 - [x] **Studio-only skriptit gittiin** (28.11.2026): `Workspace.Map.Systems.ClientSystems` →
       `TrafficClient`, `PedestriansClient`, `NightLightsClient`, `CityData` ovat
       `reference/Workspace/Map/Systems/ClientSystems/`-kansiossa ja tarkistettu tavulleen samoiksi
