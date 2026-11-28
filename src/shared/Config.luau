@@ -37,9 +37,38 @@ local Config = {
     -- Test commands (AdminService). The place owner is always an admin.
     Admin = {
         UserIds = {}, -- other admins, e.g. { 123456 }
-        Commands = { Money = "/money", MaxLevel = "/maxlevel" },
+        Commands = { Money = "/money", MaxLevel = "/maxlevel", Codes = "/codes" }, -- /codes opens the code tool
         MoneyAmount = 500000,
         CooldownSeconds = 0.5,
+    },
+
+    -- Sky Runner parkour on the Midtown towers (ParkourService). The course is in Studio:
+    -- Workspace.Map.Landmarks.SkyRunner, parts tagged ParkourStart / ParkourCheckpoint
+    -- (attribute Index) / ParkourFinish.
+    Parkour = {
+        Checkpoints = 7, -- the finish counts only after the last one
+        MinSeconds = 45, -- faster than this is not a real climb
+        BadgeId = 0, -- a Roblox badge for the first climb (0 = none yet)
+        -- the first climb: income minutes + exclusive items (an achievement in TaskService too)
+        FirstReward = { Cash = 15, Items = { "PetEagle", "TagSkyRunner", "TrailSky", "AuraSky" } },
+        RepeatCash = 3, -- income minutes for climbing it again...
+        RepeatCooldownMinutes = 30, -- ...at most this often
+        TeleportCooldown = 1.5,
+    },
+
+    -- Redeem codes (CodeService). Admins make them in the /codes tool.
+    Codes = {
+        StoreName = "RedeemCodes_v1",
+        MinLength = 3,
+        MaxLength = 24,
+        RedeemCooldown = 2, -- seconds between tries
+        MaxFailsPerMinute = 8,
+        -- what one code may give at most (the admin tool is checked on the server too)
+        MaxMoney = 100000000,
+        MaxMinutes = 1440, -- income minutes / boost minutes
+        MaxLegendary = 20,
+        MaxUses = 1000000,
+        MaxHours = 8760, -- one year
     },
 
     HQ = {

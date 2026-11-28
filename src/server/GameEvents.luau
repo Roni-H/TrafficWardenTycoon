@@ -12,6 +12,7 @@
       EmployeeTickets(player, count), LevelUp(player, level), ProgressChanged(player)
       MoneyChanged(player), TicketsChanged(player), UpgradesChanged(player)
       StatsChanged(player), CompanyChanged(player), ShiftChanged(player), HQChanged(player)
+      ParkourFinished(player, seconds), CodeRedeemed(player, code)
 ]]
 
 local GameEvents = {}

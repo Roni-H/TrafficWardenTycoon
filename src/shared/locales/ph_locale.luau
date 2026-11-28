@@ -241,6 +241,7 @@ return {
 
     -- Messages from the server
     ["kick.locked"] = "Bukas pa ang data mo sa ibang server. Maghintay sandali at sumali ulit.",
+    ["kick.serverFull"] = "Puno na ang server na ito. Sumali ulit para makahanap ng server na may bakante.",
     ["admin.money"] = "Nadagdag na pera: {amount}",
     ["admin.max_level"] = "Naabot ang pinakamataas na level",
     ["prompt.inspect"] = "Suriin",

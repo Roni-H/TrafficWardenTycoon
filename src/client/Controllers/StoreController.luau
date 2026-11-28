@@ -4,10 +4,12 @@
     Shared/Monetization.Sections; the tabs at the top jump to a section and light up while
     you scroll through it.
 
-      Featured   big pack cards (cash + money boost + car / levels)
+      Featured   big pack cards (cash + money boost + car / levels / pets)
+      Pets       Robux pets (a turning 3D preview, tier and bonus) and auras
       Passes     2x Money (gold hero card), VIP (card with its car), 2x Walk Speed (wide
                  card) and list rows with a FOREVER tag
       Boosts / Server / Extras / Cash   list rows with the price, tags and live countdowns
+      Codes      the redeem code box (RedeemCode, CodeService)
 
     Buying asks the server (StoreBuy), which opens Roblox's purchase prompt; in Studio, items
     without a real id are granted for free to test. Also gives VIP owners their gold chat tag.
@@ -32,6 +34,7 @@ local Locale = require(Shared:WaitForChild("Locale"))
 local Monetization = require(Shared:WaitForChild("Monetization"))
 local Rarity = require(Shared:WaitForChild("Rarity"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Config = require(Shared:WaitForChild("Config"))
 
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Computer"):WaitForChild("ComputerUi"))
@@ -40,6 +43,8 @@ local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local UiBus = require(Util:WaitForChild("UiBus"))
 local Window = require(Util:WaitForChild("Window"))
+local PetPreview = require(Util:WaitForChild("PetPreview"))
+local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L, K = Locale.get, Locale.token
 local RGB = Color3.fromRGB
@@ -58,6 +63,7 @@ local PACK_THEMES = {
     Blue = { Top = RGB(34, 74, 156), Bottom = RGB(10, 22, 58), Stroke = RGB(96, 156, 255), Circle = RGB(70, 120, 210), Dark = RGB(10, 24, 60) },
     Red = { Top = RGB(150, 28, 40), Bottom = RGB(58, 8, 14), Stroke = RGB(255, 96, 106), Circle = RGB(200, 50, 60), Dark = RGB(60, 8, 14) },
     Gold = { Top = RGB(150, 106, 22), Bottom = RGB(58, 38, 6), Stroke = RGB(255, 205, 80), Circle = RGB(200, 150, 50), Dark = RGB(50, 34, 6) },
+    Purple = { Top = RGB(110, 50, 170), Bottom = RGB(36, 14, 66), Stroke = RGB(220, 150, 255), Circle = RGB(160, 90, 220), Dark = RGB(40, 14, 70) },
 }
 
 local BUTTON_STYLES = {
@@ -273,7 +279,8 @@ function StoreController.start()
             buy(item.Id)
         end)
         live(function()
-            local owned = item.IsPass and store.Passes and store.Passes[item.Id] == true
+            local owned = (item.IsPass and store.Passes and store.Passes[item.Id] == true)
+                or Monetization.itemsOwned(item, ClientState.get("Owned"))
             local text
             if owned then
                 text = "\u{2713}  " .. L("store.owned_short")
@@ -330,6 +337,12 @@ function StoreController.start()
                 return U(L("store.levels_name", { n = item.Levels }))
             end })
         end
+        for _, id in item.Items or {} do
+            local gear = Gear.byId[id]
+            table.insert(perks, { Icon = gear and gear.Icon or "?", Text = function()
+                return U(L("gear." .. id))
+            end })
+        end
         return perks
     end
 
@@ -345,7 +358,9 @@ function StoreController.start()
 
     local function packCard(item)
         local theme = PACK_THEMES[item.Theme] or PACK_THEMES.Blue
-        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 290), BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = nextOrder(), Parent = scroll })
+        local packPerks = perksOf(item)
+        local extra = math.max(#packPerks - 3, 0) * 58 -- more than three perks: a taller card
+        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 290 + extra), BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = nextOrder(), Parent = scroll })
         gradient(frame, theme.Top, theme.Bottom)
         Ui.corner(frame, 24)
         Ui.stroke(frame, theme.Stroke, 3)
@@ -353,9 +368,9 @@ function StoreController.start()
         outline(label(frame, function()
             return U(L(itemName(item)))
         end, 44, { FontFace = TITLE_FONT, Position = UDim2.fromOffset(28, 22), Size = UDim2.new(0.62, 0, 0, 54), TextWrapped = false }), RGB(10, 12, 24), 3)
-        local perks = Ui.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(28, 92), Size = UDim2.new(0.56, 0, 0, 180), Parent = frame })
+        local perks = Ui.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(28, 92), Size = UDim2.new(0.56, 0, 0, 180 + extra), Parent = frame })
         Ui.list(perks, 8)
-        for index, perk in perksOf(item) do
+        for index, perk in packPerks do
             perkRow(perks, perk.Icon, perk.Text, theme, index)
         end
         if item.Tag then
@@ -541,6 +556,140 @@ function StoreController.start()
         return L("store.DoubleLuck.desc", { a = percent(1), b = percent(1 + Monetization.byId.DoubleLuck.Luck) })
     end
 
+    -- pets and auras: a turning 3D pet (or the aura icon), tier, bonus, price
+    local function petCard(item)
+        local gear = Gear.byId[item.Items[1]]
+        if not gear then
+            return
+        end
+        local isPet = gear.Slot == "Pet"
+        local tierColor = if isPet then Gear.PetTiers[gear.Tier] or SECTION_COLOR else gear.Colors[1]
+        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 150), BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = nextOrder(), Parent = scroll })
+        gradient(frame, tierColor:Lerp(RGB(12, 14, 22), 0.62), RGB(14, 16, 26), 0)
+        Ui.corner(frame, 22)
+        Ui.stroke(frame, tierColor, 2)
+        local stage = Ui.new("Frame", { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(122, 122), BackgroundColor3 = tierColor:Lerp(RGB(0, 0, 0), 0.55), BorderSizePixel = 0, Parent = frame })
+        Ui.corner(stage, 18)
+        Ui.stroke(stage, tierColor:Lerp(WHITE, 0.2), 2)
+        if isPet then
+            PetPreview.new(stage, gear.Id)
+        else
+            label(stage, gear.Icon, 64, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+        end
+        outline(label(frame, function()
+            return U(L("gear." .. gear.Id))
+        end, 26, { FontFace = TITLE_FONT, Position = UDim2.fromOffset(154, 20), Size = UDim2.new(1, -400, 0, 32), TextWrapped = false }), RGB(8, 10, 20), 2)
+        pill(frame, function()
+            return if isPet then L("pet.tier." .. gear.Tier) else L("pet.aura")
+        end, tierColor:Lerp(RGB(0, 0, 0), 0.4), WHITE, tierColor, { Position = UDim2.fromOffset(154, 58), TextSize = 12 })
+        label(frame, function()
+            if isPet and gear.Bonus then
+                return L("pet.bonus", { n = math.floor(gear.Bonus.Value * 100 + 0.5), stat = K("pet.stat." .. gear.Bonus.Stat) })
+                    .. "  \u{b7}  " .. L(if gear.Flying then "pet.flies" else "pet.walks")
+            end
+            return L("pet.aura_desc")
+        end, 15, { FontFace = HEAVY_FONT, TextColor3 = T.Green, Position = UDim2.fromOffset(154, 92), Size = UDim2.new(1, -400, 0, 22), TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+        label(frame, function()
+            return L("store." .. item.Id .. ".desc")
+        end, 13, { TextColor3 = T.SubText, Position = UDim2.fromOffset(154, 116), Size = UDim2.new(1, -400, 0, 22), TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+        local button = buyButton(frame, item, "row", false, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Size = UDim2.fromOffset(190, 58) })
+        if item.Tag then
+            pill(button, "store.tag." .. item.Tag, RGB(255, 84, 104), WHITE, nil, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(0, 22), TextSize = 11 })
+        end
+    end
+
+    -- the redeem code box
+    local redeemRemote = Remotes.getFunction("RedeemCode")
+    local function codesCard()
+        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 176), BorderSizePixel = 0, LayoutOrder = nextOrder(), Parent = scroll })
+        gradient(frame, RGB(20, 92, 84), RGB(10, 30, 40))
+        Ui.corner(frame, 22)
+        Ui.stroke(frame, RGB(90, 240, 200), 2)
+        local chip = Ui.chip(frame, "\u{1F39F}\u{FE0F}", 70, RGB(40, 200, 160), { Position = UDim2.fromOffset(22, 22) })
+        chip.BackgroundColor3 = RGB(40, 200, 160)
+        outline(label(frame, function()
+            return U(L("code.title"))
+        end, 26, { FontFace = TITLE_FONT, Position = UDim2.fromOffset(110, 24), Size = UDim2.new(1, -130, 0, 32), TextWrapped = false }), RGB(4, 20, 20), 2)
+        label(frame, function()
+            return L("code.desc")
+        end, 14, { TextColor3 = RGB(200, 236, 228), Position = UDim2.fromOffset(110, 58), Size = UDim2.new(1, -130, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
+        local box = Ui.new("TextBox", {
+            Position = UDim2.fromOffset(22, 106),
+            Size = UDim2.new(1, -250, 0, 52),
+            BackgroundColor3 = RGB(8, 22, 26),
+            BorderSizePixel = 0,
+            ClearTextOnFocus = false,
+            Text = "",
+            PlaceholderColor3 = RGB(110, 150, 150),
+            TextColor3 = WHITE,
+            TextSize = 20,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Parent = frame,
+        })
+        box.FontFace = HEAVY_FONT
+        Ui.corner(box, 14)
+        Ui.stroke(box, RGB(60, 160, 140), 1.5)
+        Ui.padding(box, 0, 16)
+        live(function()
+            box.PlaceholderText = L("code.placeholder")
+        end)
+        box:GetPropertyChangedSignal("Text"):Connect(function()
+            -- codes are A-Z, 0-9, - and _: tidy what is typed or pasted
+            local clean = string.sub(string.upper((string.gsub(box.Text, "[^%w_%-]", ""))), 1, Config.Codes.MaxLength)
+            if clean ~= box.Text then
+                box.Text = clean
+            end
+        end)
+        local button = Ui.new("TextButton", {
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, -22, 0, 106),
+            Size = UDim2.fromOffset(206, 52),
+            BackgroundColor3 = RGB(40, 210, 160),
+            AutoButtonColor = true,
+            Text = "",
+            TextSize = 20,
+            TextColor3 = RGB(4, 30, 24),
+            Parent = frame,
+        })
+        button.FontFace = HEAVY_FONT
+        Ui.corner(button, 14)
+        Ui.stroke(button, RGB(150, 255, 220), 2)
+        live(function()
+            button.Text = U(L("code.redeem"))
+        end)
+        local redeeming = false
+        local function redeem()
+            local code = box.Text
+            if redeeming then
+                return
+            end
+            if #code < Config.Codes.MinLength then
+                window.toast(K("code.not_found"), "bad")
+                return
+            end
+            redeeming = true
+            Anim.pop(button)
+            task.spawn(function()
+                local ok, result = pcall(redeemRemote.InvokeServer, redeemRemote, code)
+                redeeming = false
+                if not ok or type(result) ~= "table" then
+                    window.toast(K("reason.connection"), "bad")
+                    return
+                end
+                window.toast(result.reason or K("code.done", { code = code }), if result.ok then "good" else "bad")
+                if result.ok then
+                    box.Text = ""
+                end
+            end)
+        end
+        button.Activated:Connect(redeem)
+        box.FocusLost:Connect(function(enterPressed)
+            if enterPressed then
+                redeem()
+            end
+        end)
+    end
+
     -- build ---------------------------------------------------------------------------------
     local testBanner = Ui.alert(scroll, K("store.test_mode"), "warn", { LayoutOrder = nextOrder(), Visible = false })
 
@@ -556,6 +705,12 @@ function StoreController.start()
             for _, item in productsIn.Featured do
                 packCard(item)
             end
+        elseif section == "Pets" then
+            for _, item in productsIn.Pets or {} do
+                petCard(item)
+            end
+        elseif section == "Codes" then
+            codesCard()
         elseif section == "Passes" then
             for _, pass in Monetization.Passes do
                 if pass.Style == "Hero" then
@@ -635,7 +790,7 @@ function StoreController.start()
 
     -- tabs ----------------------------------------------------------------------------------
     local tabButtons = {}
-    local TAB_OF = { Featured = "Featured", Passes = "Passes", Boosts = "Boosts", Server = "Boosts", Extras = "Boosts", Cash = "Cash" }
+    local TAB_OF = { Featured = "Featured", Pets = "Pets", Passes = "Passes", Boosts = "Boosts", Server = "Boosts", Extras = "Boosts", Cash = "Cash", Codes = "Codes" }
     local activeTab = nil
     local function lightTab(id)
         if activeTab == id then
@@ -668,7 +823,7 @@ function StoreController.start()
         local button = Ui.new("TextButton", {
             BackgroundColor3 = RGB(22, 28, 42),
             AutoButtonColor = true,
-            Size = UDim2.fromOffset(150, 44),
+            Size = UDim2.fromOffset(128, 44),
             Text = "",
             TextSize = 14,
             TextColor3 = T.SubText,
@@ -694,6 +849,9 @@ function StoreController.start()
                 current = id
             end
         end
+        if scroll.CanvasPosition.Y >= scroll.AbsoluteCanvasSize.Y - scroll.AbsoluteSize.Y - 4 then
+            current = Monetization.Sections[#Monetization.Sections]
+        end
         lightTab(TAB_OF[current])
     end)
 
@@ -710,6 +868,7 @@ function StoreController.start()
         render()
     end)
     ClientState.observe("Level", render)
+    ClientState.observe("Owned", render) -- bought pets / auras show "Owned"
     Locale.Changed:Connect(render)
     window.Opened:Connect(render)
     task.spawn(function()
@@ -720,13 +879,13 @@ function StoreController.start()
             end
         end
     end)
-    RunService.RenderStepped:Connect(function(dt)
+    RunService.RenderStepped:Connect(FrameBudget.wrap("Store", function(dt)
         if #spinners > 0 and window.isOpen() then
             for _, spin in spinners do
                 spin(dt)
             end
         end
-    end)
+    end))
     lightTab("Featured")
     render()
 

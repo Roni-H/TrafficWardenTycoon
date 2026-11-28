@@ -27,6 +27,8 @@ local REMOTE_NAMES = {
     "PartyInvite", -- server -> client: ({ UserId, Name, CompanyName, Role, Seconds }) someone invites you
     "DailyRewardOpen", -- server -> client: (state) show the daily reward window
     "StarterPackOpen", -- server -> client: () show the starter pack offer
+    "Parkour", -- server -> client: (kind: "start" | "checkpoint" | "finish" | "leave", info) see ParkourService
+    "AdminCodesOpen", -- server -> client: () an admin typed /codes (see AdminService)
 }
 
 -- Work phone (see ViolationService). Every call returns plain tables; a `reason` is always
@@ -57,6 +59,9 @@ local FUNCTION_NAMES = {
     "DailyClaim", -- () -> { ok, reason?, day?, reward? } see DailyService
     "LeaderboardGet", -- () -> { Richest, Top } see LeaderboardService
     "StarterPackBuy", -- () -> { ok, reason? } see StarterPackService
+    "RedeemCode", -- (code: string) -> { ok, reason? } see CodeService
+    "AdminCodes", -- (action: string, args: table) -> { ok, reason?, codes? } admins only (CodeService)
+    "ParkourAction", -- (action: "checkpoint" | "leave") -> { ok, reason? } see ParkourService
 }
 
 local Remotes = {}

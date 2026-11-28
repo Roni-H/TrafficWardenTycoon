@@ -14,7 +14,9 @@
                     other kinds count down here in play time), Car, Levels, Legendary cars
                     (data.LegendaryCars, used one by one through the ForceRarity attribute
                     that ViolationService reads), Server (a money boost for everyone) and
-                    Rain (minutes of income for everyone).
+                    Rain (minutes of income for everyone), Items (pets / auras: Gear ids,
+                    put on at once when that slot is empty).
+      grantRewards  the same contents for redeem codes and the parkour (no purchase).
       Free cash     FreeCash: 30 s of income every Monetization.FreeCooldownMinutes.
       Offline       on join, the staff's income for the time away (2 h at 25 %, or 8 h at
                     100 % with the pass), from data.LastSeen.
@@ -182,13 +184,36 @@ local function payIncome(player, minutes)
     return amount
 end
 
--- Gives a product's contents. Returns true when granted.
-local function grantProduct(player, item)
+-- Gives a product's contents (also redeem codes and the parkour reward, see grantRewards).
+-- Money = a flat amount; Items = Gear ids. Returns true when granted.
+local function grantProduct(player, item, thanksKey)
     local data = DataService.get(player)
     if not data then
         return false
     end
     local parts = {}
+    if item.Money and item.Money > 0 then
+        EconomyService.addMoney(player, item.Money)
+        table.insert(parts, Format.money(item.Money))
+    end
+    if item.Items then
+        local GearService = require(script.Parent.GearService)
+        for _, id in item.Items do
+            if Gear.byId[id] then
+                if not data.Owned[id] then
+                    data.Owned[id] = 1
+                    -- put it on straight away when nothing of that kind is in use yet
+                    local slot = Gear.byId[id].Slot
+                    local current = Gear.equippedIn(data.Equipped, slot)
+                    if not current or current.None or current.Stock then
+                        GearService.equip(player, id)
+                    end
+                end
+                table.insert(parts, K("gear." .. id))
+            end
+        end
+        GameEvents.fire("GearChanged", player)
+    end
     if item.Cash then
         table.insert(parts, Format.money(payIncome(player, item.Cash)))
     end
@@ -237,10 +262,16 @@ local function grantProduct(player, item)
         for index = 2, #parts do
             list = Locale.format("{a}, {b}", { a = list, b = parts[index] })
         end
-        notify(player, K(if item.Free then "store.free_thanks" else "store.thanks", { list = list }))
+        notify(player, K(thanksKey or (if item.Free then "store.free_thanks" else "store.thanks"), { list = list }))
     end
     changed(player)
     return true
+end
+
+-- The same contents outside a purchase: { Money?, Cash? (income minutes), Boosts?, Items?,
+-- Car?, Levels?, Legendary? }. thanksKey: the notification ({list} = what was given).
+function MonetizationService.grantRewards(player, rewards, thanksKey)
+    return grantProduct(player, rewards, thanksKey)
 end
 
 local function processReceipt(receipt)
@@ -412,6 +443,9 @@ end
 local function buyReason(player, item)
     local data = DataService.get(player)
     if item.IsPass and MonetizationService.hasPass(player, item.Id) then
+        return K("store.owned")
+    end
+    if Monetization.itemsOwned(item, data.Owned) then
         return K("store.owned")
     end
     -- a level skip and nothing else is no use at the top level

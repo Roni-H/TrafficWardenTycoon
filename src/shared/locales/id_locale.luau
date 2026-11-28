@@ -241,6 +241,7 @@ return {
 
     -- Messages from the server
     ["kick.locked"] = "Datamu masih terbuka di server lain. Tunggu sebentar lalu masuk lagi.",
+    ["kick.serverFull"] = "Server ini penuh. Silakan masuk lagi untuk menemukan server dengan tempat kosong.",
     ["admin.money"] = "Uang ditambahkan: {amount}",
     ["admin.max_level"] = "Naik ke level maksimal",
     ["prompt.inspect"] = "Periksa",

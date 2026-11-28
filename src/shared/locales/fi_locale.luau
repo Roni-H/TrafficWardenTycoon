@@ -251,6 +251,7 @@ return {
 
     -- Messages from the server
     ["kick.locked"] = "Tietosi ovat vielä auki toisella palvelimella. Odota hetki ja liity uudelleen.",
+    ["kick.serverFull"] = "Tämä palvelin on täynnä. Liity uudelleen, jotta pääset palvelimelle jossa on tilaa.",
     ["admin.money"] = "Rahaa lisätty: {amount}",
     ["admin.max_level"] = "Nostettu korkeimmalle tasolle",
     ["prompt.inspect"] = "Tarkasta",

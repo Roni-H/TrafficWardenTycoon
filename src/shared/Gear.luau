@@ -190,6 +190,55 @@ for _, uniform in Gear.VipUniforms do
     uniform.Pass = "VIP"
 end
 
+--[[
+    Pets follow the warden around (Client/Controllers/PetController draws every player's pet
+    from the player attribute Pet, set by CosmeticService). Look = a builder in Shared/PetModels.
+    While the pet is out, Bonus.Value is added to the Bonus.Stat stat (CosmeticService).
+    Tier only colours the card. Flying pets hover at shoulder height.
+    Exclusive: "Store" = a Robux product (Shared/Monetization, Items), "Parkour" = the Sky
+    Runner reward (ParkourService), "Code" = only from redeem codes (CodeService).
+]]
+Gear.PetTiers = {
+    Common = RGB(170, 180, 196),
+    Rare = RGB(80, 170, 255),
+    Epic = RGB(185, 105, 255),
+    Legendary = RGB(255, 190, 40),
+    Mythic = RGB(255, 80, 150),
+}
+Gear.Pets = {
+    { Id = "PetNone", Icon = "\u{1F6AB}", Level = 1, Cost = 0, None = true },
+    { Id = "PetCone", Icon = "\u{1F6A7}", Level = 2, Cost = 600, Look = "Cone", Tier = "Common", Bonus = { Stat = "XpGain", Value = 0.03 } },
+    { Id = "PetPigeon", Icon = "\u{1F426}", Level = 6, Cost = 2500, Look = "Pigeon", Tier = "Common", Flying = true, Bonus = { Stat = "WalkSpeed", Value = 0.03 } },
+    { Id = "PetPup", Icon = "\u{1F436}", Level = 12, Cost = 9000, Look = "Pup", Tier = "Rare", Bonus = { Stat = "Luck", Value = 0.06 } },
+    { Id = "PetCat", Icon = "\u{1F431}", Level = 20, Cost = 30000, Look = "Cat", Tier = "Rare", Bonus = { Stat = "XpGain", Value = 0.08 } },
+    { Id = "PetBot", Icon = "\u{1F916}", Level = 30, Cost = 120000, Look = "Bot", Tier = "Epic", Flying = true, Bonus = { Stat = "TicketReward", Value = 0.05 } },
+    -- Robux pets: the store's Pets section
+    { Id = "PetDragon", Icon = "\u{1F409}", Level = 1, Cost = 0, Exclusive = "Store", Look = "Dragon", Tier = "Legendary", Flying = true, Bonus = { Stat = "TicketReward", Value = 0.10 } },
+    { Id = "PetUnicorn", Icon = "\u{1F984}", Level = 1, Cost = 0, Exclusive = "Store", Look = "Unicorn", Tier = "Legendary", Bonus = { Stat = "Luck", Value = 0.25 } },
+    { Id = "PetPhoenix", Icon = "\u{1F525}", Level = 1, Cost = 0, Exclusive = "Store", Look = "Phoenix", Tier = "Mythic", Flying = true, Bonus = { Stat = "TicketReward", Value = 0.15 } },
+    -- earned, never sold
+    { Id = "PetEagle", Icon = "\u{1F985}", Level = 1, Cost = 0, Exclusive = "Parkour", Look = "Eagle", Tier = "Epic", Flying = true, Bonus = { Stat = "WalkSpeed", Value = 0.08 } },
+    { Id = "PetGhost", Icon = "\u{1F47B}", Level = 1, Cost = 0, Exclusive = "Code", Look = "Ghost", Tier = "Epic", Flying = true, Bonus = { Stat = "XpGain", Value = 0.10 } },
+}
+
+-- Auras: particles around the warden (CosmeticService). Style picks the effect.
+Gear.Auras = {
+    { Id = "AuraNone", Icon = "\u{1F6AB}", Level = 1, Cost = 0, None = true },
+    { Id = "AuraSparkle", Icon = "\u{2728}", Level = 4, Cost = 1500, Style = "Sparkle", Colors = { RGB(255, 240, 150), RGB(255, 190, 60) } },
+    { Id = "AuraBubbles", Icon = "\u{1FAE7}", Level = 10, Cost = 6000, Style = "Bubbles", Colors = { RGB(150, 230, 255), RGB(90, 150, 255) } },
+    { Id = "AuraFire", Icon = "\u{1F525}", Level = 18, Cost = 20000, Style = "Fire", Colors = { RGB(255, 220, 80), RGB(255, 80, 20) } },
+    { Id = "AuraLightning", Icon = "\u{26A1}", Level = 28, Cost = 70000, Style = "Lightning", Colors = { RGB(200, 240, 255), RGB(80, 140, 255) } },
+    { Id = "AuraMoney", Icon = "\u{1F4B8}", Level = 1, Cost = 0, Exclusive = "Store", Style = "Money", Colors = { RGB(90, 255, 140), RGB(255, 215, 70) } },
+    { Id = "AuraGalaxy", Icon = "\u{1F30C}", Level = 1, Cost = 0, Exclusive = "Store", Style = "Galaxy", Colors = { RGB(255, 110, 230), RGB(120, 80, 255), RGB(60, 200, 255) } },
+    { Id = "AuraSky", Icon = "\u{2601}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Parkour", Style = "Sky", Colors = { RGB(255, 255, 255), RGB(170, 220, 255) } },
+}
+
+-- Sky Runner (parkour) and code rewards in the older slots
+table.insert(Gear.Nametags, { Id = "TagSkyRunner", Icon = "\u{1F3D9}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Parkour", Text = "\u{2601}\u{FE0F} SKY RUNNER", Colors = { RGB(255, 255, 255), RGB(110, 190, 255) }, Effect = "Wave", Glow = true })
+table.insert(Gear.Nametags, { Id = "TagInsider", Icon = "\u{1F39F}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Code", Text = "INSIDER", Colors = { RGB(120, 255, 200), RGB(30, 160, 120) }, Effect = "Shine", Glow = true })
+table.insert(Gear.Trails, { Id = "TrailSky", Icon = "\u{2601}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Parkour", Colors = { RGB(255, 255, 255), RGB(160, 215, 255), RGB(80, 150, 255) } })
+table.insert(Gear.Trails, { Id = "TrailCandy", Icon = "\u{1F36C}", Level = 1, Cost = 0, Exclusive = "Code", Colors = { RGB(255, 120, 180), RGB(255, 255, 255), RGB(120, 220, 255) } })
+
 -- slot -> list, and the free item each slot starts with (nil = nothing in use)
 Gear.Cosmetics = {
     { Slot = "Nametag", List = Gear.Nametags, Default = "TagWarden" },
@@ -198,6 +247,8 @@ Gear.Cosmetics = {
     { Slot = "Paint", List = Gear.Paints, Default = "PaintStock" },
     { Slot = "Glow", List = Gear.Glows, Default = "GlowNone" },
     { Slot = "Rims", List = Gear.Rims, Default = "RimsStock" },
+    { Slot = "Pet", List = Gear.Pets, Default = "PetNone" },
+    { Slot = "Aura", List = Gear.Auras, Default = "AuraNone" },
 }
 Gear.CarSlots = { Car = true, Paint = true, Glow = true, Rims = true } -- changing one rebuilds the car
 

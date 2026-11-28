@@ -251,6 +251,7 @@ return {
 
     -- Messages from the server
     ["kick.locked"] = "Your data is still open on another server. Wait a moment and join again.",
+    ["kick.serverFull"] = "This server is full. Please join again to find one with room.",
     ["admin.money"] = "Money added: {amount}",
     ["admin.max_level"] = "Raised to max level",
     ["prompt.inspect"] = "Inspect",

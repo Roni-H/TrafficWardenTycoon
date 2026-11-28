@@ -674,12 +674,23 @@ function HudController.start()
     ClientState.observe("NextGoal", renderGoal)
 
     -- Level-up banner: the new level and what it opened -----------------------------------
-    -- compact card in the top-right corner, under the round buttons (TopBarController)
-    local BANNER_POS = UDim2.new(1, -118, 0, 146)
+    -- compact card under the round top-right buttons (TopBarController) and left of the side
+    -- buttons, worked out when it shows: the side bar grows extra columns on short screens.
+    -- While the guide points at a side button its hand sits left of that button, so the card
+    -- moves past it.
+    local POINTER_ROOM = 190
+    local function bannerPosition()
+        local right = (UiBus.get("HudSideWidth") or 104) + 24 -- the key badges stick out a little
+        local spotlight = player.PlayerGui:FindFirstChild("TutorialSpotlight")
+        if spotlight and spotlight.Enabled then
+            right += POINTER_ROOM
+        end
+        return UDim2.new(1, -right, 0, (UiBus.get("TopBarBottom") or 100) + 16)
+    end
     local banner = Ui.new("Frame", {
         Name = "LevelUp",
         AnchorPoint = Vector2.new(1, 0),
-        Position = BANNER_POS,
+        Position = bannerPosition(),
         Size = UDim2.fromOffset(290, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = T.Card,
@@ -739,8 +750,9 @@ function HudController.start()
         list.Text = table.concat(shown, "\n")
         list.Visible = #unlocks > 0
         banner.Visible = true
-        banner.Position = BANNER_POS + UDim2.fromOffset(320, 0)
-        Anim.tween(banner, 0.35, { Position = BANNER_POS }, Enum.EasingStyle.Back)
+        local target = bannerPosition()
+        banner.Position = target + UDim2.fromOffset(320, 0)
+        Anim.tween(banner, 0.35, { Position = target }, Enum.EasingStyle.Back)
         Anim.pop(levelBadge)
         Sfx.play("Success")
         task.delay(BANNER_SECONDS, function()

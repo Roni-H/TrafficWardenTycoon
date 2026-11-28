@@ -241,6 +241,7 @@ return {
 
     -- Messages from the server
     ["kick.locked"] = "Seus dados ainda estão abertos em outro servidor. Espere um pouco e entre de novo.",
+    ["kick.serverFull"] = "Este servidor está cheio. Entre novamente para encontrar um com vaga.",
     ["admin.money"] = "Dinheiro adicionado: {amount}",
     ["admin.max_level"] = "Nível máximo alcançado",
     ["prompt.inspect"] = "Inspecionar",

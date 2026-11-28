@@ -5,9 +5,12 @@
       Warden    player upgrades (Config.Upgrades, Group "Player")
       Building  how the office grows level by level (Client/HQ/HQExterior) and the building
                 upgrades (Group "Building"), which also add to the office's look
-      Style     uniforms, VIP clothes and trails
+      Style     uniforms, VIP clothes, trails and auras
       UI        colour themes for the whole interface
       Nametags  the animated tag in front of your name
+      Pets      pets that follow you (a turning 3D preview) and give a small bonus
+    Items with Exclusive come from the Store ("Store"), the Sky Runner climb ("Parkour") or
+    redeem codes ("Code"); their button says where.
     Patrol cars and their looks are in the Cars section.
 ]]
 
@@ -25,12 +28,13 @@ local Client = script.Parent.Parent.Parent
 local ClientState = require(Client:WaitForChild("Util"):WaitForChild("ClientState"))
 local Nametag = require(Client:WaitForChild("Util"):WaitForChild("Nametag"))
 local HQExterior = require(Client:WaitForChild("HQ"):WaitForChild("HQExterior"))
+local PetPreview = require(Client:WaitForChild("Util"):WaitForChild("PetPreview"))
 
 local L, K = Locale.get, Locale.token
 
 local Section = { Id = "Shop", Name = K("section.Shop"), Icon = "\u{2B06}\u{FE0F}" }
 
-local TABS = { "Player", "Building", "Style", "Ui", "Nametag" }
+local TABS = { "Player", "Building", "Style", "Ui", "Nametag", "Pet" }
 
 function Section.build(page, ctx)
     local Ui, Format, Config = ctx.Ui, ctx.Format, ctx.Config
@@ -200,6 +204,10 @@ function Section.build(page, ctx)
                 elseif item.Pass then
                     -- comes with a game pass: the Robux store
                     require(Client:WaitForChild("Util"):WaitForChild("UiBus")).call("OpenStore", "Passes")
+                elseif item.Exclusive == "Store" then
+                    require(Client:WaitForChild("Util"):WaitForChild("UiBus")).call("OpenStore", "Pets")
+                elseif item.Exclusive == "Code" then
+                    require(Client:WaitForChild("Util"):WaitForChild("UiBus")).call("OpenStore", "Codes")
                 elseif item.Vip and Gear.VipGamePassId > 0 then
                     game:GetService("MarketplaceService"):PromptGamePassPurchase(game:GetService("Players").LocalPlayer, Gear.VipGamePassId)
                 else
@@ -250,6 +258,47 @@ function Section.build(page, ctx)
         end
         Ui.fit(Ui.text(frame, K("gear.trail_desc"), 12, { TextColor3 = T.SubText, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 3 }))
     end)
+
+    gearGroup(pages.Style, K("upgrades.auras"), 30, Gear.Auras, nil, function(frame, item)
+        local strip = Ui.new("Frame", { BackgroundColor3 = Color3.fromRGB(8, 9, 13), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 54), LayoutOrder = 2, Parent = frame })
+        Ui.corner(strip, 12)
+        if item.Colors then
+            Ui.new("UIGradient", { Color = ColorSequence.new(item.Colors[1]:Lerp(Color3.new(0, 0, 0), 0.5), item.Colors[#item.Colors]:Lerp(Color3.new(0, 0, 0), 0.7)), Parent = strip })
+        end
+        Ui.text(strip, if item.None then "\u{2014}" else string.rep(item.Icon .. " ", 3), 22, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+        Ui.fit(Ui.text(frame, K("gear.aura_desc"), 12, { TextColor3 = T.SubText, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 3 }))
+    end)
+
+    -- Pets tab: a turning 3D pet, its tier and bonus
+    Ui.text(pages.Pet, K("upgrades.pets_desc"), 13, { TextColor3 = T.SubText, LayoutOrder = 0 })
+    gearGroup(pages.Pet, K("upgrades.pets"), 1, Gear.Pets, nil, function(frame, item)
+        local tier = Gear.PetTiers[item.Tier or ""] or T.Muted
+        local stage = Ui.new("Frame", { BackgroundColor3 = tier:Lerp(Color3.new(0, 0, 0), 0.65), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 96), LayoutOrder = 2, Parent = frame })
+        Ui.corner(stage, 12)
+        Ui.stroke(stage, tier:Lerp(T.Card, 0.3), 1.5)
+        if item.None then
+            Ui.text(stage, "\u{2014}", 22, { Size = UDim2.fromScale(1, 1), TextColor3 = T.Muted, TextXAlignment = Enum.TextXAlignment.Center })
+        else
+            PetPreview.new(stage, item.Id)
+            local badge = Ui.text(stage, Locale.upper(L("pet.tier." .. item.Tier)), 11, {
+                Position = UDim2.fromOffset(8, 8),
+                Size = UDim2.fromOffset(0, 18),
+                AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundTransparency = 0,
+                BackgroundColor3 = tier:Lerp(Color3.new(0, 0, 0), 0.35),
+                Font = Enum.Font.GothamBlack,
+                TextColor3 = Color3.new(1, 1, 1),
+                TextWrapped = false,
+            })
+            Ui.corner(badge, 9)
+            Ui.padding(badge, 0, 8)
+        end
+        local text = if item.Bonus
+            then K("pet.bonus", { n = math.floor(item.Bonus.Value * 100 + 0.5), stat = K("pet.stat." .. item.Bonus.Stat) })
+            else K("pet.none_desc")
+        local bonus = Ui.text(frame, text, 13, { TextColor3 = if item.Bonus then T.Green else T.SubText, Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 3 })
+        Ui.fit(bonus)
+    end, 236)
 
     -- UI tab: colour swatches of each theme
     Ui.text(pages.Ui, K("upgrades.themes_desc"), 13, { TextColor3 = T.SubText, LayoutOrder = 0 })
@@ -350,6 +399,10 @@ function Section.build(page, ctx)
                 background, color = T.BlueBg, T.Blue
             elseif item.Pass then
                 card.Button.Text = "\u{1F6D2} " .. L("store." .. item.Pass .. ".name")
+                background, color = Color3.fromRGB(70, 52, 10), Color3.fromRGB(255, 205, 60)
+            elseif item.Exclusive then
+                -- pets / auras / rewards that are never sold for money: where to get them
+                card.Button.Text = L("shop.get_" .. string.lower(item.Exclusive))
                 background, color = Color3.fromRGB(70, 52, 10), Color3.fromRGB(255, 205, 60)
             elseif item.Vip and Gear.VipGamePassId > 0 then
                 card.Button.Text = "\u{2B50} " .. L("shop.vip_buy")

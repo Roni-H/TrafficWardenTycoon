@@ -69,6 +69,9 @@ local function defaultData()
         StoreBoosts = {}, -- [kind] = { Seconds, Multiplier } (Staff, Walk, Luck, Xp)
         LegendaryCars = 0, -- bought Legendary cars still to come
         FreeCashAt = 0, -- os.time() when the free cash can be claimed again
+        -- Sky Runner parkour (ParkourService): climbs, best time in seconds, last repeat reward
+        Parkour = { Runs = 0, Best = 0, RewardAt = 0 },
+        RedeemedCodes = {}, -- [CODE] = os.time() (CodeService)
     }
 end
 

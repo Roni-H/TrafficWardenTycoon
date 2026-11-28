@@ -79,6 +79,8 @@ local ACHIEVEMENTS = {
     { Id = "Staff1", Stat = "Staff", Goal = 1, Reward = 200, Icon = "\u{1F465}" },
     { Id = "Staff2", Stat = "Staff", Goal = 5, Reward = 3000, Icon = "\u{1F465}" },
     { Id = "Staff3", Stat = "Staff", Goal = 10, Reward = 15000, Icon = "\u{1F465}" },
+    -- climb the Sky Runner tower (ParkourService also gives its exclusive pet and looks)
+    { Id = "SkyRunner", Stat = "Parkour", Goal = 1, Reward = 5000, Icon = "\u{1F3D9}\u{FE0F}" },
 }
 local achievementsById = {}
 for _, achievement in ACHIEVEMENTS do
@@ -183,6 +185,8 @@ local function statValue(player, tasks, data, stat)
             return company().employeeCount(player)
         end)
         return if ok then count else 0
+    elseif stat == "Parkour" then
+        return type(data.Parkour) == "table" and data.Parkour.Runs or 0
     end
     return tasks.Records[stat] or 0
 end
@@ -330,6 +334,9 @@ function TaskService.start()
     end)
     GameEvents.on("QuestCompleted", function(player)
         progress(player, "Quests", 1, "Quests")
+    end)
+    GameEvents.on("ParkourFinished", function(player)
+        changed(player) -- the SkyRunner achievement
     end)
     GameEvents.on("MoneyChanged", function(player)
         if typeof(player) ~= "Instance" then

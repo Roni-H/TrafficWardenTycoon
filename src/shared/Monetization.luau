@@ -29,9 +29,11 @@ local K = Locale.token
 
 local Monetization = {}
 
-Monetization.Sections = { "Featured", "Passes", "Boosts", "Server", "Extras", "Cash" }
+-- Pets = Robux pets and auras (Gear items with Exclusive = "Store"); Codes = the redeem code
+-- box (CodeService), not a product.
+Monetization.Sections = { "Featured", "Pets", "Passes", "Boosts", "Server", "Extras", "Cash", "Codes" }
 -- tab -> the section it scrolls to
-Monetization.Tabs = { "Featured", "Passes", "Boosts", "Cash" }
+Monetization.Tabs = { "Featured", "Pets", "Passes", "Boosts", "Cash", "Codes" }
 
 -- Game passes. Style: how the card looks (Hero = big gold card, Vip = card with the car,
 -- Wide = big coloured row, Row = list row with a FOREVER tag).
@@ -64,6 +66,16 @@ Monetization.Products = {
         Cash = 360, Boosts = { { Kind = "Money", Multiplier = 2, Minutes = 180 } }, Car = "UltraGT" },
     { Id = "PromotionPack", Section = "Featured", ProductId = 0, Robux = 199, Tag = "new", Theme = "Gold", Art = "\u{1F4BC}",
         Cash = 60, Boosts = { { Kind = "Money", Multiplier = 2, Minutes = 120 } }, Levels = 2 },
+    { Id = "LegendPetPack", Section = "Featured", ProductId = 0, Robux = 399, Tag = "new", Theme = "Purple", Art = "\u{1F984}",
+        Cash = 120, Boosts = { { Kind = "Money", Multiplier = 2, Minutes = 60 } }, Items = { "PetUnicorn", "AuraGalaxy" } },
+
+    -- Pets and auras. Items = Gear ids given once; a product that is only Items can't be
+    -- bought again once they are all owned.
+    { Id = "PetDragon", Section = "Pets", ProductId = 0, Robux = 149, Tag = "bestseller", Items = { "PetDragon" } },
+    { Id = "PetUnicorn", Section = "Pets", ProductId = 0, Robux = 249, Items = { "PetUnicorn" } },
+    { Id = "PetPhoenix", Section = "Pets", ProductId = 0, Robux = 449, Tag = "exclusive", Items = { "PetPhoenix" } },
+    { Id = "AuraMoney", Section = "Pets", ProductId = 0, Robux = 99, Items = { "AuraMoney" } },
+    { Id = "AuraGalaxy", Section = "Pets", ProductId = 0, Robux = 149, Items = { "AuraGalaxy" } },
 
     -- Boosts
     { Id = "PatrolPack", Section = "Boosts", ProductId = 0, Robux = 49, Tag = "bestseller", Icon = "\u{26A1}", Color = RGB(255, 205, 60),
@@ -165,6 +177,19 @@ function Monetization.timeToken(minutes)
         return if minutes == 60 then K("store.time.hour") else K("store.time.hours", { n = math.floor(minutes / 60) })
     end
     return if minutes == 1440 then K("store.time.day") else K("store.time.days", { n = math.floor(minutes / 1440) })
+end
+
+-- A product that gives nothing but Items, and the player already has them all.
+function Monetization.itemsOwned(item, owned)
+    if not item.Items or item.Cash or item.Boosts or item.Levels or item.Legendary or item.Car then
+        return false
+    end
+    for _, id in item.Items do
+        if not (owned and owned[id]) then
+            return false
+        end
+    end
+    return true
 end
 
 -- How much cheaper per minute a cash pack is than the first one (0..1).

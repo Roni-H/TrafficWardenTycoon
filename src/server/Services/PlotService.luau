@@ -25,6 +25,10 @@ local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local PlotService = {}
 
+-- Same reasoning as DataService's lock-kick message: the player's language isn't known
+-- yet at this point in the join, so this falls back to the default language.
+local SERVER_FULL_MESSAGE = Locale.get("kick.serverFull")
+
 local owners = {} -- [plotIndex] = Player
 local dirty = {} -- [player] = true
 local desks = {} -- [plotIndex] = the computer desk model (only on plots someone owns)
@@ -176,7 +180,12 @@ local function assign(player)
             return
         end
     end
+    -- Should only happen if Max Players (Studio place setting) allows more players than
+    -- PlotLayout.Count * (1 + Config.Party.MaxMembers) onto one server. Kick instead of
+    -- leaving the player stuck with no office: rejoining sends them through matchmaking
+    -- again, which should land them on a server with room.
     warn("[PlotService] no free plot for " .. player.Name .. " (more players than plots)")
+    player:Kick(SERVER_FULL_MESSAGE)
 end
 
 local function onCharacter(player, character)
