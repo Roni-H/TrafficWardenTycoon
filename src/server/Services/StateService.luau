@@ -1,7 +1,9 @@
 --!nonstrict
 --[[
     StateService - sends each player their own state (Client/Util/ClientState). HUD, phone
-    and computer all read that one copy. Only changed keys are sent, batched.
+    and computer all read that one copy. Only changed keys are sent, batched, and a key whose
+    value is identical to what the client already has is dropped (many triggers, e.g. every
+    money change or a leaderboard refresh, leave most of their keys as they were).
 
     To add a key: add a getter to GETTERS and the event that changes it to TRIGGERS.
 ]]
@@ -120,6 +122,7 @@ local TRIGGERS = {
 local StateService = {}
 
 local dirty = {} -- [player] = { [key] = true }, present only once the player is set up
+local sent = {} -- [player] = { [key] = deep copy of the value the client has }
 
 -- Call once after every other service has set the player up.
 function StateService.setup(player)
@@ -127,6 +130,7 @@ function StateService.setup(player)
         return
     end
     dirty[player] = {}
+    sent[player] = {}
     for key in GETTERS do
         dirty[player][key] = true
     end
@@ -155,6 +159,55 @@ local function collect(player, keys)
     return patch
 end
 
+-- Getters may hand out live data tables (e.g. data.Upgrades), so the remembered value must
+-- be a copy, or the next comparison would compare the table with itself.
+local function deepCopy(value)
+    if type(value) ~= "table" then
+        return value
+    end
+    local copy = {}
+    for k, v in value do
+        copy[k] = deepCopy(v)
+    end
+    return copy
+end
+
+local function deepEqual(a, b)
+    if a == b then
+        return true
+    end
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return false
+    end
+    for k, v in a do
+        if not deepEqual(v, b[k]) then
+            return false
+        end
+    end
+    for k in b do
+        if a[k] == nil then
+            return false
+        end
+    end
+    return true
+end
+
+-- Drops keys the client already has and remembers the rest as sent.
+local function onlyChanged(player, patch)
+    local known = sent[player]
+    if not known then
+        return patch
+    end
+    for key, value in patch do
+        if deepEqual(known[key], value) then
+            patch[key] = nil
+        else
+            known[key] = deepCopy(value)
+        end
+    end
+    return patch
+end
+
 function StateService.start()
     local update = Remotes.get("StateUpdate")
 
@@ -173,11 +226,16 @@ function StateService.start()
         if not dirty[player] or not DataService.get(player) then
             return nil
         end
+        -- The client keeps an update that beat this reply over the reply's own value
+        -- (ClientState), so we no longer know exactly what it holds: forget the baseline and
+        -- let the next change of every key go through.
+        sent[player] = {}
         return collect(player, GETTERS)
     end
 
     Players.PlayerRemoving:Connect(function(player)
         dirty[player] = nil
+        sent[player] = nil
     end)
 
     task.spawn(function()
@@ -186,7 +244,10 @@ function StateService.start()
             for player, keys in dirty do
                 if next(keys) and DataService.get(player) then
                     dirty[player] = {}
-                    update:FireClient(player, collect(player, keys))
+                    local patch = onlyChanged(player, collect(player, keys))
+                    if next(patch) then
+                        update:FireClient(player, patch)
+                    end
                 end
             end
         end
