@@ -26,7 +26,12 @@ kuljettaja huutaa, viitta heiluu, sakkolappu paukahtaa tuulilasiin.
   sakkokone, kahvila (buffit), autojen hinausasema, valvomo
 - **Passiivinen tulo**: valvontakamerat ja palkatut apulaisvalvojat (NPC) sakottavat automaattisesti
 - **Kaupunginosat** avautuvat rahalla/tasolla: Downtown → Satama → Ostoskeskus → Stadion
-- **Ylennys (rebirth)**: Rookie → Officer → Sergeant → Chief; nollaa edistymisen, antaa pysyvän kertoimen
+- **Ylennys (rebirth)**: Rookie → Officer → Sergeant → Chief (`Config.Rebirth`, RebirthService).
+  Vaatii tason 50 ja rahaa: Officer $250 000, Sergeant $750 000, Chief $2 000 000 (summa menee
+  ylennyksessä). Nollaa rahan, tason/XP:n, gear-päivitykset ja yrityksen (vain City Center auki,
+  ei työntekijöitä/ajoneuvoja; nimi, logo ja asetukset jäävät). Toimisto, kosmetiikka ja partioautot,
+  Robux-ostot, saavutukset, parkour ja koodit jäävät. Pysyvä rahakerroin x1,5 / x2 / x3 kaikkeen
+  sakko- ja työntekijätuloon, passien ja boostien päälle. Chief on viimeinen arvo.
 
 ## Sakkotyypit (nyt Config.luau:ssa)
 
@@ -63,6 +68,19 @@ päätöksen jälkeen.
 
 Ideoita lisää: ylinopeus (tutkapistooli), rikkinäinen valo, VIP-auto (iso palkkio, kuljettaja
 kiihtyy pois jos et ehdi), "rush hour" -tapahtuma (kaksinkertaisesti autoja).
+
+## Partioauto (ajettava)
+
+- Oma auto kutsutaan puhelimesta/napista (GearService). Kori rakennetaan osista
+  (`Server/CarBuilder`): tavallinen partioauto (valkoinen, sininen raita, "PARKING WARDEN"),
+  superautot matalalla Sport-korilla. Varustetaso (Kit 1–5) tuo kattokyltin, majakat,
+  puskurin, raidat ja alavalot; maalit, vanteet ja hehkut ovat kosmetiikkaa.
+- 4 paikkaa: omistaja ajaa (F), muut nousevat kyytiin (G). Ulos F:llä tai hypyllä, oven viereen.
+- GTA-tyylinen arcade-ajo: hyvä pito, nopeuden mukaan kapeneva ohjaus, käsijarrulla
+  (välilyönti) saa perän luistamaan. Huippunopeus ja kiihtyvyys tulevat auton tasosta
+  (Gear.Cars MaxSpeed / Torque), muut säädöt `Config.Vehicle`issa.
+- Myöhemmin: superautoille omat 3D-mallit samaan rigiin (kori + 4 pyörää + ratti), omilla
+  nimillä (ei oikeita merkkejä eikä toisen pelin autolistaa).
 
 ## Päivitykset (nyt koodissa)
 

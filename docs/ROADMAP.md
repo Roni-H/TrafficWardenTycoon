@@ -27,6 +27,24 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
 - [x] Vaihe 3: tasot, XP, kauppa
 - [x] Vaihe 4: toimisto ja rakennustila (3 sisustettavaa kerrosta + piha + uusi rakennusvalikko, 11/2026)
 - [x] Vaihe 5: ajettava auto ja vaatteet (GearService: oma partioauto + univormu, ks. alla)
+- [ ] **Uusi ajettava partioauto** (koodi tehty 28.11.2026; ajo testattu Studiossa ilman Rojoa
+      erillisellä testikopiolla – kiihdytys 0→52 studia/s 1,75 s:ssa, jarru, peruutus, ohjaus,
+      käsijarrudrift, F sisään/ulos, parkkiankkurointi, pyörät/ratti; GearServicen kutsu ja
+      varustetasot vielä testaamatta oikeassa pelissä): `Server/CarBuilder` rakentaa auton osista (Sedan, superautoille matala
+      Sport): pyöräaukot, pyörivät ja kääntyvät pyörät vanteineen, ratti joka kääntyy,
+      sisustus, 4 istuinta. `VehicleService`: F = aja (vain omistaja), G = kyytiin (kuka
+      tahansa), F/hyppy = ulos oven viereen, parkissa ankkuroitu, ajossa kuljettajan client
+      omistaa fysiikan. `VehicleController`: raycast-jousitus, pito, kaasu/jarru/peruutus,
+      käsijarru (välilyönti, drift), nopeusmittari, kaatuneen auton nosto, jarruvalot,
+      moottoriääni; kosketus- ja ohjainnapit. Säädöt `Config.Vehicle`. Vanha
+      `ServerStorage.DrivableCarTemplate` ja sen palvelinpuolen Drive-looppi eivät ole enää
+      partioauton käytössä (kartan `DrivableCars`-autot käyttävät sitä yhä)
+  - [x] Ajotuntuman ensimmäinen säätö: ohjauskulma huippunopeudessa 9° → 16° (kaarre oli liian
+        leveä kortteleihin), istuimet alemmas ja katto ylemmäs (kuljettajan lakki tuli katosta
+        läpi)
+  - [ ] Playtest oikeassa pelissä Rojon kanssa: auton kutsu, varustetasot, maalit, matkustajat
+        toisella pelaajalla
+  - [ ] Superautojen omat 3D-mallit myöhemmin (kori + 4 pyörää + ratti samaan rigiin)
 - [ ] Vaihe 6: viimeistely ja tasapaino – jatkuva (ekonomiabalansseja tehty 11/2026), julkaisun
       viimeistely ks. "Vaihe 4 – Viimeistely & julkaisu" alla
 
@@ -57,10 +75,22 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
 ## Vaihe 3 – Eteneminen (valmis)
 
 - [x] Uudet kaupunginosat, lukittu tasolla/rahalla (`AreaGateService`)
-- [ ] **Ylennys (rebirth) -järjestelmä** – ei vielä tehty. Pelin isoin pelillinen aukko: kun
-      taso 50 (`Config.Progression.MaxLevel`) ja kaikki 5 aluetta (viimeinen tasolla 40) ovat auki,
-      pelaajalla ei ole pitkän aikavälin tavoitetta. Suunnitelma: Rookie → Officer → Sergeant →
-      Chief, nollaa edistymisen ja antaa pysyvän kertoimen (GAME_DESIGN)
+- [x] **Ylennys (rebirth) -järjestelmä** – koodi tehty 28.11.2026 (`RebirthService`,
+      `Shared/Rebirth`, `RebirthController`, `Config.Rebirth`, tekstit 8 kielellä
+      `*_locale_rebirth`). Rookie → Officer ($250k, x1,5) → Sergeant ($750k, x2) → Chief ($2M, x3);
+      vaatii tason 50 + rahan. Nollaa rahan, tason/XP:n, gear-päivitykset ja yrityksen (alueet,
+      työntekijät, ajoneuvot); toimisto, kosmetiikka, Robux-ostot, saavutukset jäävät. Kerroin
+      `EconomyService.moneyMultiplier`issa. Nappi 🎖️ TopBarissa tasolta 40. Logiikka ja syntaksi
+      tarkistettu Studiossa, **playtestaamatta** (Rojo ei yhteydessä): testaa `/money` (500k) +
+      `/maxlevel` → TopBar 🎖️ → ylennä kahdesti painamalla. Huom: Richest-leaderboard laskee
+      nykyistä rahaa, joten ylentynyt pelaaja putoaa sieltä (päätetty 28.11.2026: järjestys
+      pysyy rahan mukaan)
+- [x] **Leaderboardit näyttävät prestigen, tason ja rahan** (28.11.2026, playtestaamatta):
+      Roblox-pelaajalista = Rank, Level, Money (lajittelu), Tickets (`Priority`/`IsPrimary`);
+      🏆-ikkuna, HQ Parkin Top 10 -taulu ja podium näyttävät arvon kuvakkeen/nimen ja tason.
+      Globaali OrderedDataStore on nyt `RichestPlayers_v2`: pisteet = raha × 1000 + prestige ×
+      100 + taso (raha max $9T), joten järjestys on yhä rahan mukaan. Vanhaa v1-taulua ei lueta:
+      pelaaja palaa globaaliin listaan, kun hän pelaa seuraavan kerran (2 min välein kirjoitus)
 - [x] Uudet sakkotyypit, VIP-autot, rush hour -tapahtumat (`EventService` – kaupunkitapahtumat,
       enemmän autoja/isommat palkkiot, konsertti-VIP-autot)
 - [x] Saavutukset, päivittäinen bonus (`TaskService`: daily/weekly/achievements + `DailyService`:
@@ -85,9 +115,9 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
         joita konsolilla ei ole
   - [ ] Mobiili oikealla laitteella: HUD:ssa on paljon (raha, taso, tehtäväpaneeli, minikartta,
         4 pyöreää + 6 neliönappia), `CompactTouch`-tila on olemassa mutta testaamatta laitteella
-  - [ ] Puhelinkuvakkeen (P) teksti on "SETTINGS": `*_locale_upgrades`/`*_locale_more` ylikirjoittavat
-        `side.Phone`-avaimen. Jos nappi avaa asetukset, kuvake harhaanjohtaa; jos puhelimen, teksti
-        pitää korjata
+  - [x] Puhelinkuvakkeen (P) teksti on "SETTINGS" – **päätetty 28.11.2026: pidetään näin**
+        (teksti SETTINGS + 📱-kuvake). Nappi avaa puhelimen, jossa Map/History/Shift/Settings;
+        `*_locale_upgrades`/`*_locale_more` ylikirjoittavat `side.Phone`-avaimen tarkoituksella
 - [ ] **Valaistus/renderöinti matalatehoisilla laitteilla** (mobiili, konsoli): testaa
       `Lighting.Technology` (Future vs ShadowMap/Voxel), `GlobalShadows`, sumu/Atmosphere ja
       post-efektit oikealla puhelimella ennen julkaisua. Valaistustila on usein isompi
@@ -99,29 +129,54 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
 - [x] DataStore-kirjoitukset: ~1,5/min per pelaaja, skaalautuu pelaajamäärän mukana. Muistutus
       tarkistaa luvut lisätty `PlotLayout.Count`-kohtaan, jos tonttimäärää nostetaan
 - [ ] Suorituskyky (MicroProfiler), instanssimäärät. `FrameBudget` nimeää nyt 17 client-looppia
-      (mitattu Studiossa 11/2026: yhteensä ~0,28 ms/frame, eli skriptit eivät ole ongelma).
+      (mitattu Studiossa 11/2026: yhteensä ~0,28 ms/frame, eli skriptit eivät ole ongelma) + 2
+      kaupungin looppia (liikenne, jalankulkijat; 28.11.2026 kaikki yhteensä ~0,39 ms/frame).
       Puhelimella profiloimatta. Mitatut kohteet (28.11.2026):
   - [ ] **Kartta (Studio)**: 57 000 partia, joista 27 800 `CastShadow` päällä → varjot pois
-        pienistä osista, kylteistä ja koristeista (iso GPU-säästö)
+        pienistä osista, kylteistä ja koristeista (iso GPU-säästö). Laskettu 28.11.2026: 7 811
+        alle 6 studin osaa heittää varjon – **päätetty jättää toistaiseksi ennalleen**
   - [ ] **Kyltit**: 1 711 SurfaceGuita / 3 724 TextLabelia (Signs-kansio yksin 1 004) → kyltit
         kuviksi (Decal) tai yhdistetyiksi, tekstiä vain lähellä
   - [ ] 551 valoa (536 SpotLightia, varjot jo pois) – karsi, NightLightsClient sytyttää vain
         160 studin säteellä mutta valo-objektit ovat silti olemassa
-  - [ ] Siivous: 4 Sky-objektia Lightingissa (vain yksi näkyy), 2 Baseplatea (toinen 2048×2048
-        korkeudella y=149) ja vanha SpawnLocation origossa
-  - [ ] Mobiilin laatuasetus: SunRays, Bloom, ColorCorrection ja Atmosphere ovat kaikki päällä
-  - [ ] `StreamingIntegrityMode = PauseOutsideLoadedArea` voi pysäyttää pelaajan hitaalla
-        yhteydellä – harkitse `MinimumRadiusPause`
-  - [ ] **Palvelin**: `ViolationService` vilkuttaa hätävilkkuja palvelimella 0,45 s välein →
-        jokainen `Transparency`-muutos replikoituu kaikille. Vilkutus clientille
-  - [ ] **Palvelin**: autojen määrä `BaseCount + PerPlayer × pelaajat` ilman ylärajaa – lisää
-        katto (`Config.Violations`), jos pelaajamäärä tai tonttimäärä kasvaa
-  - [ ] **Palvelin**: `EconomyService` päivittää `MoneyBoostSeconds`-attribuuttia joka sekunti
-        (turhaa replikointia) – client voi laskea alas loppuhetkestä
-- [ ] **Studio-only skriptit gittiin**: `Workspace.Map.Systems.ClientSystems` → `TrafficClient`
-      (34 autoa), `PedestriansClient` (90 jalankulkijaa), `NightLightsClient` (+ `CityData`,
-      `TrafficKit`) elävät vain Studiossa. Kopio `reference/`-kansioon kuten CityGen/MapBaker, ja
-      `FrameBudget.wrap` niiden Heartbeat-looppeihin
+  - [x] Sky-siivous (28.11.2026, Studio): näkyvä taivas on "Honey Sun Sky" (testattu kuvilla),
+        3 muuta poistettu (oletustaivas + 2 identtistä kaksoiskappaletta)
+  - [ ] 2 Baseplatea (origossa y=−8 ja kaupungin alla y=149) ja vanha SpawnLocation origossa –
+        **päätetty jättää toistaiseksi** (y=149-levy ottaa kiinni kartalta pudonneita)
+  - [x] Mobiilin laatuasetus (28.11.2026): `QualityController` sammuttaa puhelimella ja Robloxin
+        grafiikkatasolla 1–4 SunRaysin, Bloomin ja DepthOfFieldin paikallisesti;
+        ColorCorrection ja Atmosphere jäävät (halpoja, tekevät ilmeen). Logiikka testattu
+        playtestissä; oikealla puhelimella testaamatta
+  - [x] `StreamingIntegrityMode` → `MinimumRadiusPause` (28.11.2026, Studio): pelaaja pysähtyy
+        vain, jos aivan lähiympäristö puuttuu, ei koko ladattavaa aluetta
+  - [x] **Palvelin**: hätävilkut vilkkuvat nyt clientillä (28.11.2026). `ViolationService`
+        tagaa valot ja hinausauton majakan (`HazardLight`) eikä koske niihin enää;
+        `HazardLightController` vilkuttaa ne paikallisesti palvelimen kellon tahdissa, joten
+        kaikki pelaajat näkevät saman rytmin eikä mitään replikoidu. Logiikka testattu
+        playtestissä, `rojo build` ok; **koko peli testaamatta Rojo-synkan kanssa** (Rojo ei ollut
+        yhteydessä)
+  - [x] **Palvelin**: partioauton majakat vilkkuvat nyt clientillä (28.11.2026). `GearService`
+        vilkutti niitä 0,35 s välein aina kun joku ajoi; nyt lamput tagataan `PatrolBeacon` ja
+        `HazardLightController` vilkuttaa ne. Joutokäynti testattu, **ajossa vilkkuminen
+        testaamatta**
+  - [x] **Palvelin**: autojen määrälle katto `Config.Violations.MaxCount = 130` (28.11.2026),
+        voimassa myös Rush/Concert-tapahtumissa. Nykyinen maksimi on (20 + 10 × 6) × 1,6 = 128,
+        joten peli ei muutu 6 pelaajalla; muistutus myös `PlotLayout.Count`-kohdassa.
+        `rojo build` ok, playtestaamatta (Rojo ei yhteydessä)
+  - [x] **Palvelin**: rahaboosti lähetetään loppuhetkenä (28.11.2026). `EconomyService` asettaa
+        `MoneyBoostEnds` (palvelimen kello) vain kun boosti alkaa, kasvaa, loppuu tai heittää
+        yli 2 s; `TopBarController` ja `StoreController` laskevat alas itse. Palvelin laskee
+        nyt todellisen kuluneen ajan (`task.wait(1)` ei ole tasan sekunti). Vanha
+        `MoneyBoostSeconds`-attribuutti poistui. `rojo build` ok, playtestaamatta (Rojo ei
+        yhteydessä)
+- [x] **Studio-only skriptit gittiin** (28.11.2026): `Workspace.Map.Systems.ClientSystems` →
+      `TrafficClient`, `PedestriansClient`, `NightLightsClient`, `CityData` ovat
+      `reference/Workspace/Map/Systems/ClientSystems/`-kansiossa ja tarkistettu tavulleen samoiksi
+      kuin Studiossa (`TrafficKit` on pelkkiä automalleja, ei skriptiä). Traffic- ja
+      Pedestrians-loopit on kääritty `FrameBudget.wrap`iin (`AmbientTraffic`, `Pedestrians`);
+      NightLights ei ole per-frame-looppi (1,5 s välein). Mitattu Studiossa: `AmbientTraffic`
+      ~0,18 ms/frame = clientin raskain yksittäinen looppi, `Pedestrians` ~0,07 ms, kaikki
+      yhteensä ~0,39 ms. **Huom:** muutos on tehty Studiossa → muista tallentaa/publishata paikka
 - [ ] Game passit + developer productit – **koodi-infra valmis** (`MonetizationService`,
       `ProcessReceipt` on idempotentti ostohistorian avulla), **mutta kaikki `PassId`/`ProductId`
       `Monetization.luau`ssa ovat vielä placeholder-arvoa `0`** – oikeat Robux-ID:t puuttuvat,
@@ -130,12 +185,15 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
 - [ ] Ikoni, thumbnailit, kuvaus, ikäluokitus-kysely; GAME_DESIGNin "Päätettävää" (nimi,
       kohderyhmä-ikä, taidetyyli) vielä auki
 - [ ] Suljettu playtest kavereilla → korjaukset → julkaisu
-- [ ] Lokalisaatioaukko – **tarkistettu avainvertailulla 28.11.2026, pienempi kuin luultiin**:
-      br/de/fr/id/ph/ru-kieliltä puuttuu vain samat 67 `admin.*`-avainta (admin-työkalu, jonka
-      näkee vain admin). Pelaajalle näkyvät tekstit ovat kaikissa 8 kielessä (en 1 674 avainta)
-- [ ] Pieni puolustussyvyys-lisäys: `HQAction`/`CompanyAction`/`PartyAction`/`GearCall`
-      (RemoteFunction) -remoteihin ei ole erillistä debouncea – ei kriittinen koska
-      RemoteFunction hidastaa spämmäystä itsessään, mutta kannattaa lisätä
+- [x] Lokalisaatioaukko – **tarkistettu avainvertailulla 28.11.2026, ei aukkoa**:
+      br/de/fr/id/ph/ru-kieliltä puuttuu vain samat 67 `admin.codes.*`-avainta, ja se on
+      tarkoituksellista: `*_locale_extras`-tiedostojen otsake sanoo admin-koodityökalun olevan
+      vain kehittäjille ja englanniksi (fi on mukana, koska kehittäjät ovat suomalaisia).
+      Pelaajalle näkyvät tekstit ovat kaikissa 8 kielessä (en 1 674 avainta)
+- [x] Puolustussyvyys: `HQAction`/`CompanyAction`/`PartyAction`/`GearCall` – **oli jo tehty**
+      (tarkistettu 28.11.2026): jokaisella on oma per-pelaaja-rajoitin (HQ 0,08 s, Company
+      0,15 s, Party 0,3 s, GearCall 3 s), joka palauttaa `reason.wait` ja siivotaan
+      `PlayerRemoving`issa
 - [x] Pikatesti: `PhoneTicket`/`PhoneClear`-tuplaklikkauksen kilpailutilanne – tarkistettu
       11/2026: ei aukkoa (serveri merkitsee `Ticketed`/`Cleared`/`Failed` ilman yieldiä
       tarkistuksen jälkeen, client vaatii kaksi napautusta). Samalla korjattu `QuickDecide`:
@@ -171,15 +229,17 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
       pelaaja potkitaan siistillä, lokalisoidulla viestillä (`kick.serverFull`, lisätty kaikkiin
       8 kieleen) sen jäämisen sijaan ilman tonttia
 - [ ] Testaa palaavan pelaajan intro-ohitus oikealla DataStorella (Studio käyttää väliaikaista dataa)
-- [ ] MapBaker uudelleen, jotta puhelimen kartta näyttää Food Truck Plazan
+- [x] MapBaker uudelleen (28.11.2026, Studio): `Shared.MapData` leivottu nykyisestä kartasta
+      (897×811 solua, 62 kt); mini- ja iso kartta tarkistettu playtestissä.
+      `reference/`-kopiota MapDatasta ei päivitetty
 
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. Max Players = 6 (kriittinen, ks. Vaihe 4)
-2. Studio-only skriptit (`Map.Systems.ClientSystems`) `reference/`-kansioon
+2. ~~Studio-only skriptit (`Map.Systems.ClientSystems`) `reference/`-kansioon~~ ✅ tehty 28.11.2026
 3. Oikeat Robux-ID:t `Monetization.luau`hun
 4. Kartta kevyemmäksi mobiilille (varjot, kyltit, Sky/Baseplate-siivous) + puhelinprofilointi
-5. Rebirth-järjestelmä (pitkän aikavälin tavoite)
+5. ~~Rebirth-järjestelmä (pitkän aikavälin tavoite)~~ ✅ koodi tehty 28.11.2026, playtest puuttuu
 6. Ohjaintuki
 7. Keskeneräiset (pets, parkour, koodit) testiin ja pieninä committeina sisään
 8. Suljettu playtest → julkaisu
