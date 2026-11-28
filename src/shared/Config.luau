@@ -71,6 +71,36 @@ local Config = {
         MaxHours = 8760, -- one year
     },
 
+    -- Drivable patrol car (Server/CarBuilder builds it, VehicleService seats people, the
+    -- driver's VehicleController drives it). Lengths in studs, speeds in studs/s. Top speed
+    -- and acceleration come from the car (Gear.Cars MaxSpeed / Torque).
+    Vehicle = {
+        -- raycast suspension: the ray starts SuspensionLength above the wheel's resting
+        -- centre; at rest the spring is squeezed by Sag (the car's own weight)
+        SuspensionLength = 1.0,
+        Sag = 0.45,
+        Damping = 0.75, -- 1 = critically damped
+        AccelPerTorque = 1 / 230, -- studs/s^2 of acceleration per Torque point
+        ReverseSpeed = 26,
+        BrakeDecel = 115, -- pressing against the direction of travel
+        CoastDecel = 9, -- no throttle
+        HandbrakeDecel = 55,
+        SteerAngle = 34, -- degrees at walking speed...
+        SteerAngleAtTop = 16, -- ...narrowing to this at top speed (9 was too wide for city blocks)
+        SteerSpeed = 5, -- how fast the wheels turn towards the stick (1/s)
+        SteerReturn = 9, -- and back to straight
+        GripRate = 38, -- 1/s: how fast sideways sliding is stopped (higher = more grip)
+        HandbrakeGrip = 0.22, -- rear grip with the handbrake on (drift)
+        FrictionLimit = 1.9, -- most sideways force a tyre gives, x its load
+        YawDamping = 2.2, -- calms spinning when not steering
+        AirDamping = 1.5, -- angular damping with no wheel on the ground
+        SteeringWheelTurn = 220, -- degrees the steering wheel turns at full lock
+        EnterDistance = 11, -- prompt range around the car
+        VisualRange = 260, -- other cars' wheels / sounds animate within this
+        ParkSeconds = 3, -- after the driver leaves, the car settles this long, then is anchored
+        FlipSeconds = 2.5, -- upside down this long (and slow) -> put back on its wheels
+    },
+
     -- Promotion / rebirth (RebirthService, Shared/Rebirth). Needs the top level
     -- (Progression.MaxLevel) and the next rank's Cost. Starts over: money, level, XP, gear
     -- upgrades and the company (districts, employees, vehicles, candidates). Kept: the office,

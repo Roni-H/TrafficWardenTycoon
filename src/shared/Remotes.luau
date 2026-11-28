@@ -29,6 +29,7 @@ local REMOTE_NAMES = {
     "StarterPackOpen", -- server -> client: () show the starter pack offer
     "Parkour", -- server -> client: (kind: "start" | "checkpoint" | "finish" | "leave", info) see ParkourService
     "AdminCodesOpen", -- server -> client: () an admin typed /codes (see AdminService)
+    "VehicleExit", -- client -> server: () get out of the car you sit in (see VehicleService)
 }
 
 -- Work phone (see ViolationService). Every call returns plain tables; a `reason` is always

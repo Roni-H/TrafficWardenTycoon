@@ -7,9 +7,10 @@
     data.Equipped.Car / data.Equipped.Uniform.
 
     Patrol car: GearCall("callCar") brings the equipped car to a free parking bay near
-    the player (or in front of them). One car per player; only the owner can drive it.
-    The car is ServerStorage.DrivableCarTemplate with the warden body, a look that grows
-    with the tier (Kit) and the tier's MaxSpeed / Torque for its Drive script.
+    the player (or in front of them). One car per player; only the owner can drive it, up
+    to three others ride along (VehicleService). The body comes from Server/CarBuilder
+    (Sedan, or the low Sport body for Super cars), plus a police kit that grows with the
+    tier (Kit) and the tier's MaxSpeed / Torque, which the driver's VehicleController uses.
 
     Uniform: parts welded to the character on every spawn: vest with reflective stripes,
     cap, badge and, on higher tiers, radio, epaulettes, gold trim and sunglasses. While
@@ -19,7 +20,6 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
@@ -28,7 +28,9 @@ local Gear = require(Shared.Gear)
 local Locale = require(Shared.Locale)
 local Remotes = require(Shared.Remotes)
 
+local CarBuilder = require(script.Parent.Parent.CarBuilder)
 local DataService = require(script.Parent.DataService)
+local VehicleService = require(script.Parent.VehicleService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
 
@@ -369,16 +371,6 @@ local function kitPart(car, body, name, size, offset, color, material, shape)
     return part
 end
 
--- Height of the roof above the chassis at chassis-space z, measured on the body.
-local function roofAt(car, body, z)
-    local chassis = car.Chassis
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Include
-    params.FilterDescendantsInstances = { body }
-    local hit = Workspace:Raycast(chassis.CFrame * Vector3.new(0, 12, z), chassis.CFrame:VectorToWorldSpace(Vector3.new(0, -16, 0)), params)
-    return if hit then chassis.CFrame:PointToObjectSpace(hit.Position).Y else 3.4
-end
-
 local function lightBar(car, body, roofY, z, width, led)
     kitPart(car, body, "BarBase", Vector3.new(width, 0.22, 0.9), CFrame.new(0, roofY + 0.11, z), Color3.fromRGB(30, 32, 38), Enum.Material.Metal)
     local half = width / 2 - 0.1
@@ -427,134 +419,105 @@ end
 
 local MATERIALS = { SmoothPlastic = Enum.Material.SmoothPlastic, Metal = Enum.Material.Metal, Foil = Enum.Material.Foil, Glass = Enum.Material.Glass, Neon = Enum.Material.Neon }
 
--- The owner's paint, rims and underglow (Gear.Paints / Rims / Glows), on the visible shell.
-local function customizeCar(car, shell, player, item)
+-- Paint colours of the Super patrol cars (they use the low Sport body).
+local SUPER_COLORS = {
+    Super_Shadow = { Main = Color3.fromRGB(28, 30, 36), Accent = Color3.fromRGB(255, 200, 40) },
+    Super_Orange = { Main = Color3.fromRGB(245, 120, 20), Accent = Color3.fromRGB(24, 25, 30) },
+    Super_Lime = { Main = Color3.fromRGB(150, 220, 40), Accent = Color3.fromRGB(24, 25, 30) },
+}
+
+local function paintParts(car, kind)
+    local list = {}
+    for _, part in car:GetDescendants() do
+        if part:IsA("BasePart") and part:GetAttribute("Paint") == kind then
+            table.insert(list, part)
+        end
+    end
+    return list
+end
+
+local function underglow(car, color, brightness)
+    local old = car:FindFirstChild("Underglow")
+    if old then
+        old:Destroy()
+    end
+    local half = car:GetAttribute("HalfWidth") or 3.1
+    local length = (car:GetAttribute("RearZ") or 7) - (car:GetAttribute("FrontZ") or -7)
+    local part = kitPart(car, car.Chassis, "Underglow", Vector3.new(half * 2 - 1.4, 0.1, length - 3), CFrame.new(0, (car:GetAttribute("BottomY") or -1) - 0.08, 0), color, Enum.Material.Neon)
+    part.Transparency = 0.3
+    local light = Instance.new("SurfaceLight")
+    light.Face = Enum.NormalId.Bottom
+    light.Color = color
+    light.Range = 10
+    light.Brightness = brightness
+    light.Parent = part
+    return part
+end
+
+-- The owner's paint, rims and underglow (Gear.Paints / Rims / Glows) on the body panels.
+local function customizeCar(car, player)
     local data = DataService.get(player)
     local equipped = data and data.Equipped or {}
     local paint = Gear.equippedIn(equipped, "Paint")
     if paint and not paint.Stock then
-        local source = paint.Texture and not item.Super and ServerStorage.CityKit:FindFirstChild(paint.Texture)
-        if source then
-            shell.TextureID = source.TextureID
-        else
-            shell.TextureID = ""
-            shell.Color = paint.Color
-            shell.Material = MATERIALS[paint.Material or "SmoothPlastic"] or Enum.Material.SmoothPlastic
-            shell.Reflectance = paint.Reflectance or 0
+        for _, part in paintParts(car, "Main") do
+            part.Color = paint.Color
+            part.Material = MATERIALS[paint.Material or "SmoothPlastic"] or Enum.Material.SmoothPlastic
+            part.Reflectance = paint.Reflectance or 0
             if paint.Rainbow then
-                CollectionService:AddTag(shell, "RarityRainbow")
+                CollectionService:AddTag(part, "RarityRainbow")
             end
         end
     end
     local rims = Gear.equippedIn(equipped, "Rims")
-    if rims and not rims.Stock and not item.Super then
-        for _, wheel in car:GetChildren() do
-            if wheel:IsA("BasePart") and string.sub(wheel.Name, 1, 5) == "Wheel" then
-                wheel.Color = rims.Color
-                wheel.Material = MATERIALS[rims.Material] or Enum.Material.SmoothPlastic
-            end
+    if rims and not rims.Stock then
+        for _, part in paintParts(car, "Rim") do
+            part.Color = rims.Color
+            part.Material = MATERIALS[rims.Material] or Enum.Material.Metal
         end
     end
     local glow = Gear.equippedIn(equipped, "Glow")
     if glow and not glow.None then
-        local old = car:FindFirstChild("Underglow")
-        if old then
-            old:Destroy()
-        end
-        local part = kitPart(car, shell, "Underglow", Vector3.new(4.6, 0.1, 10.5), CFrame.new(0, -0.55, 0.2), glow.Color, Enum.Material.Neon)
-        part.Transparency = 0.3
-        local light = Instance.new("SurfaceLight")
-        light.Face = Enum.NormalId.Bottom
-        light.Color = glow.Color
-        light.Range = 10
-        light.Brightness = 3
-        light.Parent = part
+        local part = underglow(car, glow.Color, 3)
         if glow.Rainbow then
             CollectionService:AddTag(part, "RarityRainbow")
         end
     end
 end
 
--- Supercar patrol cars: the sedan body is hidden and a Super_* body welded in its place.
-local function superShell(car, item)
-    local source = ServerStorage.CityKit:FindFirstChild(item.Super)
-    local body = car.Body
-    if not source then
-        return body
-    end
-    local shell = source:Clone()
-    shell.Name = "SuperBody"
-    local length = body.Size.Z * 1.06
-    shell.Size = Vector3.new(body.Size.X * 1.02, source.Size.Y * length / source.Size.Z, length)
-    local turn = if source:GetAttribute("FacesPlusZ") then CFrame.Angles(0, math.pi, 0) else CFrame.identity
-    local bottom = body.Position.Y - body.Size.Y / 2
-    local chassis = car.Chassis
-    local level = chassis.CFrame - chassis.Position + Vector3.new(chassis.Position.X, bottom + shell.Size.Y / 2, chassis.Position.Z)
-    shell.CFrame = level * turn
-    shell.Anchored = false
-    shell.CanCollide = false
-    shell.CanTouch = false
-    shell.Massless = true
-    local weld = Instance.new("WeldConstraint")
-    weld.Part0 = body
-    weld.Part1 = shell
-    weld.Parent = shell
-    shell.Parent = car
-    body.Transparency = 1
-    for _, wheel in car:GetChildren() do
-        if wheel:IsA("BasePart") and string.sub(wheel.Name, 1, 5) == "Wheel" then
-            wheel.Transparency = 1 -- the supercar mesh has its own wheels
-        end
-    end
-    return shell
-end
-
+-- The tier's police kit (Gear.Cars Kit 1-5) on the CarBuilder body: roof sign, light bar,
+-- push bar and side stripes, underglow. Positions come from the body's attributes.
 local function dressCar(car, item, player)
-    local body = car.Body
-    local warden = ServerStorage.CityKit:FindFirstChild("Var_Medium_Warden")
-    if item.Super then
-        body = superShell(car, item)
-    elseif warden then
-        body.TextureID = warden.TextureID
-    end
-    local roofFront = roofAt(car, body, 0.6)
-    local roofMid = roofAt(car, body, 2.2)
+    local chassis = car.Chassis
+    local roofY = car:GetAttribute("RoofY") or 3.2
+    local roofMid = ((car:GetAttribute("CabinFrontZ") or -1.4) + (car:GetAttribute("CabinRearZ") or 2.4)) / 2
+    local barZ, signZ = roofMid - 0.75, roofMid + 0.85
     local kit = item.Kit
     if kit == 1 then
-        roofSign(car, body, roofMid, 2.2, false)
+        roofSign(car, chassis, roofY, roofMid, false)
     elseif kit == 2 then
-        lightBar(car, body, roofFront, 0.6, 3.2, false)
+        lightBar(car, chassis, roofY, roofMid, 3.2, false)
     elseif kit >= 3 then
-        lightBar(car, body, roofFront, 0.6, 4.2, true)
-        roofSign(car, body, roofMid + 0.02, 3.2, kit >= 4)
+        lightBar(car, chassis, roofY, barZ, 4.2, true)
+        roofSign(car, chassis, roofY + 0.02, signZ, kit >= 4)
     end
     if kit >= 4 then
-        -- push bar at the front, side stripes
-        local chassis = car.Chassis
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Include
-        params.FilterDescendantsInstances = { body }
-        local hit = Workspace:Raycast(chassis.CFrame * Vector3.new(0, 0.2, -12), chassis.CFrame.LookVector * 10, params)
-        local frontZ = if hit then chassis.CFrame:PointToObjectSpace(hit.Position).Z else -7
-        kitPart(car, body, "PushBar", Vector3.new(4.4, 0.9, 0.3), CFrame.new(0, 0.25, frontZ - 0.2), Color3.fromRGB(26, 28, 32), Enum.Material.Metal)
+        local frontZ = car:GetAttribute("FrontZ") or -7
+        local bottom = car:GetAttribute("BottomY") or -1
+        local half = car:GetAttribute("HalfWidth") or 3.1
+        local dark = Color3.fromRGB(26, 28, 32)
+        kitPart(car, chassis, "PushBar", Vector3.new(4.4, 0.9, 0.3), CFrame.new(0, bottom + 0.75, frontZ - 0.45), dark, Enum.Material.Metal)
         for _, side in { -1, 1 } do
-            kitPart(car, body, "PushBarPost", Vector3.new(0.3, 1.3, 0.3), CFrame.new(side * 1.5, 0.35, frontZ - 0.25), Color3.fromRGB(26, 28, 32), Enum.Material.Metal)
-            kitPart(car, body, "Stripe", Vector3.new(0.05, 0.28, 9), CFrame.new(side * 2.95, 0.95, 0.2), if kit >= 5 then GOLD else Color3.fromRGB(255, 200, 40), Enum.Material.Neon)
+            kitPart(car, chassis, "PushBarPost", Vector3.new(0.3, 1.3, 0.3), CFrame.new(side * 1.5, bottom + 0.8, frontZ - 0.35), dark, Enum.Material.Metal)
+            local length = ((car:GetAttribute("RearZ") or 7) - frontZ) * 0.62
+            kitPart(car, chassis, "Stripe", Vector3.new(0.05, 0.22, length), CFrame.new(side * (half + 0.04), bottom + 1.42, 0), if kit >= 5 then GOLD else Color3.fromRGB(255, 200, 40), Enum.Material.Neon)
         end
     end
     if kit >= 5 then
-        -- underglow
-        local glow = kitPart(car, body, "Underglow", Vector3.new(4.6, 0.1, 10.5), CFrame.new(0, -0.55, 0.2), Color3.fromRGB(255, 190, 40), Enum.Material.Neon)
-        glow.Transparency = 0.35
-        local light = Instance.new("SurfaceLight")
-        light.Face = Enum.NormalId.Bottom
-        light.Color = Color3.fromRGB(255, 190, 40)
-        light.Range = 8
-        light.Brightness = 2
-        light.Parent = glow
+        underglow(car, Color3.fromRGB(255, 190, 40), 2)
     end
     if player then
-        customizeCar(car, body, player, item)
+        customizeCar(car, player)
     end
 end
 
@@ -605,61 +568,26 @@ local function findSpot(player, root)
     return nil
 end
 
-local function lockToOwner(car, owner)
-    local seat = car:FindFirstChild("DriveSeat")
-    if not seat then
-        return
-    end
-    seat:GetPropertyChangedSignal("Occupant"):Connect(function()
-        local humanoid = seat.Occupant
-        if not humanoid then
-            return
-        end
-        local who = Players:GetPlayerFromCharacter(humanoid.Parent)
-        if who ~= owner then
-            humanoid.Sit = false
-            humanoid.Jump = true
-            if who then
-                notify:FireClient(who, K("gear.not_yours", { name = owner.DisplayName }))
-            end
-        end
-    end)
-end
-
 -- groundCF: the point on the ground where the car stands, facing its front.
 function GearService.spawnCar(player, groundCF)
     local item = GearService.equipped(player, "Car")
-    local template = ServerStorage:FindFirstChild("DrivableCarTemplate")
-    if not item or not template then
+    if not item then
         return nil
     end
     if cars[player] then
         cars[player]:Destroy()
         cars[player] = nil
     end
-    local car = template:Clone()
+    local car = CarBuilder.build(if item.Super then "Sport" else "Sedan", SUPER_COLORS[item.Super or ""])
     car.Name = "PatrolCar_" .. player.UserId
-    car:SetAttribute("Owner", player.UserId)
+    car.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- wheels and welds arrive together
     car:SetAttribute("GearId", item.Id)
     car:SetAttribute("MaxSpeed", item.MaxSpeed)
-    car:SetAttribute("Torque", item.Torque)
-    -- template pivot is the chassis; put the wheels on the ground
-    local wheel = car:FindFirstChild("WheelFL")
-    local lift = if wheel then car.Chassis.Position.Y - (wheel.Position.Y - wheel.Size.Y / 2) else 1.95
-    for _, part in car:GetDescendants() do
-        if part:IsA("BasePart") then
-            part.Anchored = true
-        end
-    end
-    car:PivotTo(groundCF * CFrame.new(0, lift + 0.05, 0))
-    car.Parent = carsFolder
+    car:SetAttribute("Accel", item.Torque * Config.Vehicle.AccelPerTorque)
+    car:PivotTo(groundCF * CFrame.new(0, car:GetAttribute("GroundOffset") + 0.05, 0))
     dressCar(car, item, player)
-    for _, part in car:GetDescendants() do
-        if part:IsA("BasePart") then
-            part.Anchored = false
-        end
-    end
-    lockToOwner(car, player)
+    car.Parent = carsFolder
+    VehicleService.register(car, player)
     cars[player] = car
     car.Destroying:Once(function()
         if cars[player] == car then
