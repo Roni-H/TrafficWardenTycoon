@@ -24,7 +24,7 @@ local REMOTE_NAMES = {
     "StateUpdate", -- server -> client: (patch: { [key]: value }), see StateService
     "CompanyOpen", -- server -> client: () player used the office computer
     "InspectOpen", -- server -> client: (plate: string) player pressed Inspect at a car
-    "PartyInvite", -- server -> client: ({ UserId, Name, CompanyName, Role, Seconds }) someone invites you
+    "PartyInvite", -- server -> client: ({ UserId, Name, CompanyName, Role, Seconds, CrossServer? }) someone invites you (CrossServer: from another server, accepting teleports you)
     "DailyRewardOpen", -- server -> client: (state) show the daily reward window
     "StarterPackOpen", -- server -> client: () show the starter pack offer
     "Parkour", -- server -> client: (kind: "start" | "checkpoint" | "finish" | "leave", info) see ParkourService

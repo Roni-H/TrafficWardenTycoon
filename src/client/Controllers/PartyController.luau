@@ -3,9 +3,12 @@
     PartyController - the company team window and the invite popup.
 
       * Team window (UiBus "ToggleParty", top bar 👥): your team, roles, and the players on
-        this server you can invite as Worker or Co-owner.
+        this server you can invite as Worker or Co-owner - plus online friends who play this
+        game on another server (Player:GetFriendsOnlineAsync; the server checks friendship
+        again and sends the invite cross-server, see PartyCrossServer).
       * Invite popup: when someone invites you (remote PartyInvite) a card drops in at the
-        top with Accept / Decline and a countdown.
+        top with Accept / Decline and a countdown. CrossServer invites say that accepting
+        takes you to the inviter's server.
     State comes from ClientState "Party" (PartyService.state on the server).
 ]]
 
@@ -15,6 +18,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
@@ -31,7 +35,48 @@ local L, K = Locale.get, Locale.token
 local GOLD = Color3.fromRGB(255, 205, 60)
 local ROLE_COLOR = { Owner = GOLD, CoOwner = Color3.fromRGB(190, 140, 255), Worker = Color3.fromRGB(90, 200, 255) }
 
+local CROSS = Config.Party.CrossServer
+
 local PartyController = {}
+
+-- Online friends in this game but on another server: { { UserId, Name } }, re-read at most
+-- every CROSS.FriendsRefreshSeconds (Roblox caches the call for 30 s anyway).
+local friends = {}
+local friendsReadAt = -math.huge
+local friendsLoading = false
+
+local function refreshFriends(onDone)
+    if friendsLoading or os.clock() - friendsReadAt < CROSS.FriendsRefreshSeconds then
+        return
+    end
+    friendsLoading = true
+    task.spawn(function()
+        local player = Players.LocalPlayer
+        local ok, result = pcall(player.GetFriendsOnlineAsync, player, 200)
+        friendsLoading = false
+        friendsReadAt = os.clock()
+        if not ok or type(result) ~= "table" then
+            return
+        end
+        local list = {}
+        for _, friend in result do
+            if
+                type(friend) == "table"
+                and type(friend.VisitorId) == "number"
+                and friend.PlaceId == game.PlaceId
+                and type(friend.GameId) == "string"
+                and friend.GameId ~= game.JobId
+            then
+                table.insert(list, { UserId = friend.VisitorId, Name = friend.DisplayName or friend.UserName or "?" })
+                if #list >= CROSS.MaxFriendsShown then
+                    break
+                end
+            end
+        end
+        friends = list
+        onDone()
+    end)
+end
 
 local function send(action, args)
     local remote = Remotes.getFunction("PartyAction")
@@ -209,6 +254,28 @@ function PartyController.start()
                     end, { Position = UDim2.new(0.5, 2, 0, 58), Size = UDim2.new(0.5, -12, 0, 38), TextSize = 13, BackgroundColor3 = ROLE_COLOR.CoOwner:Lerp(T.Card, 0.75), TextColor3 = ROLE_COLOR.CoOwner })
                 end
             end
+
+            -- Friends on other servers: same buttons, the server sends these cross-server.
+            refreshFriends(render)
+            local header = false
+            for _, friend in friends do
+                if not inParty[friend.UserId] and not Players:GetPlayerByUserId(friend.UserId) then
+                    if not header then
+                        header = true
+                        order += 1
+                        Ui.text(inviteList, L("party.friends_other"), 13, { Size = UDim2.new(1, -8, 0, 26), LayoutOrder = order, Font = Enum.Font.GothamBlack, TextColor3 = T.SubText, TextWrapped = false, TextYAlignment = Enum.TextYAlignment.Bottom })
+                    end
+                    order += 1
+                    local frame = row(inviteList, order, friend.UserId, friend.Name, nil, 104)
+                    Ui.text(frame, L("party.other_server"), 12, { Position = UDim2.fromOffset(64, 32), Size = UDim2.new(1, -74, 0, 16), Font = Enum.Font.GothamBold, TextColor3 = T.SubText, TextWrapped = false })
+                    Ui.button(frame, "\u{2795} " .. L("party.role.Worker"), function()
+                        send("invite", { userId = friend.UserId, role = "Worker" })
+                    end, { Position = UDim2.fromOffset(10, 58), Size = UDim2.new(0.5, -14, 0, 38), TextSize = 13, BackgroundColor3 = ROLE_COLOR.Worker:Lerp(T.Card, 0.75), TextColor3 = ROLE_COLOR.Worker })
+                    Ui.button(frame, "\u{2795} " .. L("party.role.CoOwner"), function()
+                        send("invite", { userId = friend.UserId, role = "CoOwner" })
+                    end, { Position = UDim2.new(0.5, 2, 0, 58), Size = UDim2.new(0.5, -12, 0, 38), TextSize = 13, BackgroundColor3 = ROLE_COLOR.CoOwner:Lerp(T.Card, 0.75), TextColor3 = ROLE_COLOR.CoOwner })
+                end
+            end
         end
         if order == 0 then
             Ui.text(inviteList, if amOwner then L("party.nobody") else L("party.member_note"), 14, { Size = UDim2.new(1, -8, 0, 60), TextColor3 = T.Muted, TextXAlignment = Enum.TextXAlignment.Center })
@@ -322,7 +389,7 @@ function PartyController.start()
         popupStroke.Color = color
         timerFill.BackgroundColor3 = color
         popupTitle.Text = L("party.invite_from", { name = info.Name })
-        popupBody.Text = L("party.invite_body", { company = info.CompanyName, role = L("party.role." .. info.Role) })
+        popupBody.Text = L(if info.CrossServer then "party.invite_body_cross" else "party.invite_body", { company = info.CompanyName, role = L("party.role." .. info.Role) })
         popupPic.Image = ""
         task.spawn(function()
             local ok, content = pcall(Players.GetUserThumbnailAsync, Players, info.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)

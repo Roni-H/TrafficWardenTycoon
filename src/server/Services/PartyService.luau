@@ -19,6 +19,11 @@
     PartyAction(action, args) -> { ok, reason? }:
         invite { userId, role? }, accept { userId }, decline { userId }, leave {},
         kick { userId }, setRole { userId, role }
+
+    Inviting a friend who is on another server of the game goes through PartyCrossServer
+    (MessagingService + teleport). Such an invite is stored in `invites` with Remote = true
+    and no From player; accepting it teleports the player to the inviter's server, where
+    the normal accept() runs on arrival.
 ]]
 
 local Players = game:GetService("Players")
@@ -31,6 +36,7 @@ local Locale = require(Shared.Locale)
 local Remotes = require(Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
+local PartyCrossServer = require(script.Parent.PartyCrossServer)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local K = Locale.token
@@ -40,7 +46,9 @@ local PartyService = {}
 
 local parties = {} -- [owner] = { Members = { [member] = role }, Order = { member, ... } }
 local memberOf = {} -- [member] = owner
-local invites = {} -- [target] = { [fromUserId] = { From = player, Role = role, Expires = clock } }
+-- [target] = { [fromUserId] = { From = player, Role = role, Expires = clock } }
+-- or, from another server: { Remote = true, FromName, CompanyName, Role, JobId, Expires = clock }
+local invites = {}
 local lastAction = {}
 
 local notifyRemote, inviteRemote
@@ -111,7 +119,9 @@ function PartyService.state(player)
     end
     local pending = {}
     for userId, invite in invites[player] or {} do
-        if invite.Expires > os.clock() and invite.From.Parent then
+        if invite.Remote and invite.Expires > os.clock() then
+            table.insert(pending, { UserId = userId, Name = invite.FromName, Role = invite.Role, CrossServer = true })
+        elseif not invite.Remote and invite.Expires > os.clock() and invite.From.Parent then
             table.insert(pending, { UserId = userId, Name = invite.From.DisplayName, Role = invite.Role })
         end
     end
@@ -219,9 +229,29 @@ end
 
 local ACTIONS = {}
 
+-- The invited userId is not on this server: same owner-side checks as a normal invite,
+-- then PartyCrossServer publishes it (friends only, rate limited).
+local function inviteCrossServer(player, userId, role)
+    if memberOf[player] then
+        return false, K("party.reason.you_are_member")
+    end
+    if #PartyService.members(player) >= P.MaxMembers then
+        return false, K("party.reason.full", { n = P.MaxMembers })
+    end
+    local data = DataService.get(player)
+    return PartyCrossServer.sendInvite(player, userId, role, data and data.Company and data.Company.Name or "")
+end
+
+local function isUserId(value)
+    return type(value) == "number" and value > 0 and value == math.floor(value)
+end
+
 function ACTIONS.invite(player, args)
     local target = playerById(args.userId)
     local role = if args.role == "CoOwner" then "CoOwner" else "Worker"
+    if not target and isUserId(args.userId) and args.userId ~= player.UserId then
+        return inviteCrossServer(player, args.userId, role)
+    end
     if not target or target == player then
         return false, K("party.reason.no_player")
     end
@@ -248,9 +278,32 @@ function ACTIONS.invite(player, args)
     return true, K("party.invite_sent", { name = target.DisplayName })
 end
 
+-- Accepting an invite from another server: travel there. The inviter's server runs the
+-- normal accept() when the player arrives (PartyCrossServer -> arrived below).
+local function acceptCrossServer(player, list, userId, invite)
+    if invite.Expires < os.clock() then
+        list[userId] = nil
+        return false, K("party.reason.expired")
+    end
+    if memberOf[player] then
+        return false, K("party.reason.leave_first")
+    end
+    if parties[player] and next(parties[player].Members) then
+        return false, K("party.reason.has_members")
+    end
+    local ok, reason = PartyCrossServer.teleportTo(player, invite)
+    if ok then
+        list[userId] = nil
+    end
+    return ok, reason
+end
+
 function ACTIONS.accept(player, args)
     local list = invites[player]
     local invite = list and list[args.userId]
+    if invite and invite.Remote then
+        return acceptCrossServer(player, list, args.userId, invite)
+    end
     if not invite or invite.Expires < os.clock() or not invite.From.Parent then
         return false, K("party.reason.expired")
     end
@@ -285,7 +338,8 @@ function ACTIONS.decline(player, args)
     if list then
         list[args.userId] = nil
     end
-    if invite and invite.From.Parent then
+    -- A cross-server inviter isn't told: their invite just expires.
+    if invite and invite.From and invite.From.Parent then
         notify(invite.From, K("party.declined", { name = player.DisplayName }))
     end
     changed({ player })
@@ -353,6 +407,40 @@ function PartyService.start()
         end
         return { ok = result, reason = reason }
     end
+
+    PartyCrossServer.start({
+        notify = notify,
+        -- An invite from another server reached a player here: same popup, flagged.
+        received = function(target, record)
+            invites[target] = invites[target] or {}
+            invites[target][record.FromUserId] = record
+            inviteRemote:FireClient(target, {
+                UserId = record.FromUserId,
+                Name = record.FromName,
+                CompanyName = record.CompanyName,
+                Role = record.Role,
+                Seconds = math.floor(record.Seconds),
+                CrossServer = true,
+            })
+            changed({ target })
+        end,
+        -- A player we invited from another server just landed here: join them normally.
+        arrived = function(player, owner, role)
+            invites[player] = invites[player] or {}
+            invites[player][owner.UserId] = { From = owner, Role = role, Expires = os.clock() + P.InviteSeconds }
+            local ok, joined, reason = pcall(ACTIONS.accept, player, { userId = owner.UserId })
+            if not ok then
+                warn("[PartyService] cross-server join: " .. tostring(joined))
+                return
+            end
+            if reason then
+                notify(player, reason)
+            end
+            if not joined then
+                changed({ player })
+            end
+        end,
+    })
 
     Players.PlayerRemoving:Connect(function(player)
         lastAction[player] = nil

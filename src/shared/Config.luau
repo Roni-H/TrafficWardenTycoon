@@ -319,6 +319,22 @@ local Config = {
         MaxMembers = 3, -- besides the owner
         WorkerShare = 0.3, -- part of a worker's ticket money they keep (the rest goes to the owner)
         InviteSeconds = 60,
+        -- Invites to friends on another server of this game (PartyCrossServer). They travel
+        -- over MessagingService, which is best effort: an invite can simply never arrive.
+        CrossServer = {
+            Topic = "PartyInviteCrossServer",
+            PlayerCooldown = 8, -- seconds between cross-server invites from one player
+            -- Per-server publish budget per minute. Roblox allows far more per server, but
+            -- every message is received by EVERY server of the game, so the game-wide
+            -- receive limit is the real ceiling - stay well below it.
+            PublishPerMinute = 20,
+            ArrivalGraceSeconds = 45, -- extra time after the invite expires for the teleport to land
+            -- Max seconds to wait for an arriving player's data before auto-joining. Covers the
+            -- old server's save lock (DataStore.LockRetries * LockRetrySeconds = 40 s).
+            ArrivalDataWait = 60,
+            FriendsRefreshSeconds = 30, -- client: how often the online-friends list is re-read (Roblox caches 30 s)
+            MaxFriendsShown = 10,
+        },
     },
 
     -- The warden's work phone (PhoneController on the client, phone remotes in ViolationService).
