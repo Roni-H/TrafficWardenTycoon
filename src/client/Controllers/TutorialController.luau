@@ -4,6 +4,10 @@
     to do next, and an arrow in the world that points at it (the nearest car to inspect,
     or the office computer). Progress comes from the server (ClientState.Tutorial, see
     TutorialService), so the card follows what the player really did.
+
+    The card stays small: a few seconds after a step starts it shrinks to one line (icon,
+    step, title); steps that only wait for a level shrink almost at once. Click the card to
+    open or close it. It hides while the player drives (UiBus "Driving").
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -49,7 +53,13 @@ local SPOT = {
     Property = "Property",
     Upgrade = "Store", PatrolCar = "Cars", -- patrol cars are sold in the Cars menu
 }
-local CARD_WIDTH = 430
+local CARD_WIDTH = 360
+local COMPACT_WIDTH = 300 -- the one-line card
+local COLLAPSE_SECONDS = 9 -- a step's card shrinks to one line after this long
+local REOPEN_SECONDS = 12 -- ... and this long after the player opens it again
+-- Steps that just wait for the player to level up: nothing to read for a long time.
+local WAIT_STEPS = { Level5 = true, Level10 = true }
+local WAIT_COLLAPSE_SECONDS = 3
 
 local TutorialController = {}
 
@@ -84,37 +94,37 @@ function TutorialController.start()
 
     local icon = Ui.new("Frame", {
         Position = UDim2.fromOffset(0, 0),
-        Size = UDim2.fromOffset(42, 42),
+        Size = UDim2.fromOffset(36, 36),
         BackgroundColor3 = T.AccentDeep,
         BorderSizePixel = 0,
         Parent = card,
     })
     Ui.corner(icon, 12)
-    local iconLabel = Ui.text(icon, "", 22, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+    local iconLabel = Ui.text(icon, "", 19, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
     local stepLabel = Ui.text(card, "", 11, {
-        Position = UDim2.fromOffset(54, 0),
-        Size = UDim2.new(1, -150, 0, 14),
+        Position = UDim2.fromOffset(46, 0),
+        Size = UDim2.new(1, -140, 0, 14),
         Font = Enum.Font.GothamBold,
         TextColor3 = T.Accent,
         TextWrapped = false,
     })
-    local titleLabel = Ui.text(card, "", 16, {
-        Position = UDim2.fromOffset(54, 16),
-        Size = UDim2.new(1, -54, 0, 22),
+    local titleLabel = Ui.text(card, "", 15, {
+        Position = UDim2.fromOffset(46, 15),
+        Size = UDim2.new(1, -46, 0, 21),
         Font = Enum.Font.GothamBold,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
-    local bodyLabel = Ui.text(card, "", 13, {
-        Position = UDim2.fromOffset(54, 42),
-        Size = UDim2.new(1, -54, 0, 0),
+    local bodyLabel = Ui.text(card, "", 12, {
+        Position = UDim2.fromOffset(46, 39),
+        Size = UDim2.new(1, -46, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         TextColor3 = T.SubText,
     })
     -- step dots under the text
     local dots = Ui.new("Frame", {
-        Position = UDim2.new(0, 54, 0, 0),
-        Size = UDim2.new(1, -54, 0, 6),
+        Position = UDim2.new(0, 46, 0, 0),
+        Size = UDim2.new(1, -46, 0, 5),
         BackgroundTransparency = 1,
         Parent = card,
     })
@@ -134,14 +144,25 @@ function TutorialController.start()
     end
     -- the dots sit below the body text, wherever it ends
     local function placeDots()
-        dots.Position = UDim2.fromOffset(54, 42 + bodyLabel.AbsoluteSize.Y / math.max(scale.Scale, 0.01) + 10)
+        dots.Position = UDim2.fromOffset(46, 39 + bodyLabel.AbsoluteSize.Y / math.max(scale.Scale, 0.01) + 8)
     end
     bodyLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeDots)
     local spacer = Ui.new("Frame", { Name = "Spacer", BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1), Parent = card })
+    local collapsed = false
     local function placeSpacer()
-        spacer.Position = UDim2.fromOffset(0, dots.Position.Y.Offset + 6)
+        spacer.Position = UDim2.fromOffset(0, if collapsed then 36 else dots.Position.Y.Offset + 5)
     end
     dots:GetPropertyChangedSignal("Position"):Connect(placeSpacer)
+
+    -- Clicking anywhere on the card opens / closes it (the skip button sits on top).
+    local toggle = Ui.new("TextButton", {
+        Name = "Toggle",
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        Text = "",
+        AutoButtonColor = false,
+        Parent = card,
+    })
 
     local skip = Ui.new("TextButton", {
         AnchorPoint = Vector2.new(1, 0),
@@ -174,6 +195,35 @@ function TutorialController.start()
         end
         local remote = Remotes.getFunction("TutorialSkip")
         pcall(remote.InvokeServer, remote)
+    end)
+
+    local currentStep = nil
+    local collapseSerial = 0
+    local function setCollapsed(value)
+        collapsed = value
+        bodyLabel.Visible = not value
+        dots.Visible = not value
+        skip.Visible = not value and currentStep ~= nil
+        card.Size = UDim2.fromOffset(if value then COMPACT_WIDTH else CARD_WIDTH, 0)
+        placeSpacer()
+    end
+    local function collapseAfter(seconds)
+        collapseSerial += 1
+        local serial = collapseSerial
+        task.delay(seconds, function()
+            if serial == collapseSerial and currentStep ~= nil then
+                setCollapsed(true)
+            end
+        end)
+    end
+    toggle.Activated:Connect(function()
+        Sfx.play("Click")
+        setCollapsed(not collapsed)
+        if collapsed then
+            collapseSerial += 1 -- closed by hand: no timer needed
+        else
+            collapseAfter(REOPEN_SECONDS)
+        end
     end)
 
     -- World arrow --------------------------------------------------------------------
@@ -261,7 +311,6 @@ function TutorialController.start()
         end)
     end
 
-    local currentStep = nil
     local lastStepIndex = nil
 
     local function nearestCar(root)
@@ -345,6 +394,8 @@ function TutorialController.start()
             stepLabel.Text = L("tutorial.complete_label")
             Locale.bind(titleLabel, "Text", K("tutorial.done.title"))
             Locale.bind(bodyLabel, "Text", K("tutorial.done.body"))
+            collapseSerial += 1
+            setCollapsed(false)
             skip.Visible = false
             for _, dot in dotFrames do
                 dot.BackgroundColor3 = T.Green
@@ -360,7 +411,11 @@ function TutorialController.start()
         end
 
         gui.Enabled = true
-        skip.Visible = true
+        if changed or first then
+            setCollapsed(false)
+            collapseAfter(if WAIT_STEPS[step] then WAIT_COLLAPSE_SECONDS else COLLAPSE_SECONDS)
+        end
+        skip.Visible = not collapsed
         iconLabel.Text = ICONS[step]
         stepLabel.Text = L("tutorial.step", { n = index, max = #STEPS })
         local params = {
@@ -449,8 +504,10 @@ function TutorialController.start()
 
     -- The big welcome after the intro covers the same part of the screen (on a phone the
     -- two would overlap): the card waits and slides in once the welcome has gone.
-    UiBus.observe("WelcomeShowing", function(showing)
-        if showing then
+    -- Driving hides it too: the road needs the screen.
+    local welcomeShowing, drivingNow = false, false
+    local function refreshCardVisible()
+        if welcomeShowing or drivingNow then
             card.Visible = false
         elseif not card.Visible then
             card.Visible = true
@@ -458,6 +515,14 @@ function TutorialController.start()
             card.Position = target - UDim2.fromOffset(0, 40)
             Anim.tween(card, 0.45, { Position = target }, Enum.EasingStyle.Back)
         end
+    end
+    UiBus.observe("WelcomeShowing", function(showing)
+        welcomeShowing = showing == true
+        refreshCardVisible()
+    end)
+    UiBus.observe("Driving", function(value)
+        drivingNow = value == true
+        refreshCardVisible()
     end)
 
     -- Spotlight: the rest of the screen dims a little and a big arrow shows what to press.
@@ -665,7 +730,7 @@ function TutorialController.start()
 
     -- On phones and tablets the card is smaller and the skip text shorter.
     if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
-        bodyLabel.TextSize = 12
+        bodyLabel.TextSize = 11
     end
 end
 
