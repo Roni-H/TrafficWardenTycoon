@@ -28,7 +28,10 @@ end
 function UpgradeService.applyToCharacter(player, character)
     local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 10)
     if humanoid then
-        humanoid.WalkSpeed = StatService.get(player, "WalkSpeed")
+        local walk = StatService.get(player, "WalkSpeed")
+        humanoid.WalkSpeed = walk
+        -- a riding client sets WalkSpeed itself (RideController) and goes back to this after
+        humanoid:SetAttribute("BaseWalkSpeed", walk)
     end
 end
 

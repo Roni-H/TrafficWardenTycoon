@@ -30,6 +30,7 @@ local REMOTE_NAMES = {
     "Parkour", -- server -> client: (kind: "start" | "checkpoint" | "finish" | "leave", info) see ParkourService
     "AdminCodesOpen", -- server -> client: () an admin typed /codes (see AdminService)
     "VehicleExit", -- client -> server: () get out of the car you sit in (see VehicleService)
+    "RideTrick", -- client -> server: (kind: string) a skateboard trick to show everyone (see RideService)
 }
 
 -- Work phone (see ViolationService). Every call returns plain tables; a `reason` is always
@@ -56,6 +57,7 @@ local FUNCTION_NAMES = {
     "StoreBuy", -- (itemId: string) -> { ok, reason?, prompted? } Robux store (see MonetizationService)
     "InspectCar", -- (plate: string) -> view? : the simple inspection panel (see ViolationService)
     "QuickDecide", -- (plate: string, choice: violationId | "Legal") -> { ok, ... }
+    "RideToggle", -- (kind: "Skateboard" | "Scooter" | nil) -> { ok, reason?, riding? } see RideService
     "PartyAction", -- (action, args) -> { ok, reason? } see PartyService
     "DailyClaim", -- () -> { ok, reason?, day?, reward? } see DailyService
     "LeaderboardGet", -- () -> { Richest, Top } see LeaderboardService

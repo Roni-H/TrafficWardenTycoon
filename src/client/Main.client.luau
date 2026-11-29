@@ -45,6 +45,7 @@ local AdminCodesController = require(Controllers.AdminCodesController)
 local HazardLightController = require(Controllers.HazardLightController)
 local RebirthController = require(Controllers.RebirthController)
 local VehicleController = require(Controllers.VehicleController)
+local RideController = require(Controllers.RideController)
 local QualityController = require(Controllers.QualityController)
 
 -- The intro covers the screen first; it runs in its own thread while the rest starts.
@@ -83,4 +84,5 @@ AdminCodesController.start()
 HazardLightController.start()
 RebirthController.start()
 VehicleController.start()
+RideController.start()
 QualityController.start()

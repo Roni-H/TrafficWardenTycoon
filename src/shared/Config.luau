@@ -71,6 +71,50 @@ local Config = {
         MaxHours = 8760, -- one year
     },
 
+    -- Personal rides (RideService / RideController): the skateboard and the e-scooter. Speeds
+    -- in studs/s (walking is Stats.WalkSpeed = 16, the patrol car tops out near 80). A ride is
+    -- never slower than walking + MinOverWalk, so walk-speed upgrades keep paying off.
+    -- Lift = how far the board raises the warden (HipHeight), studs. Driven like the car:
+    -- W throttle, S brake / reverse (up to ReverseSpeed), A / D steer. Accel / Coast / Brake in
+    -- studs/s^2; TurnSlow / TurnFast = steering in radians/s at low / top speed.
+    Ride = {
+        ToggleKey = Enum.KeyCode.Z, -- on / off with the board chosen last
+        Order = { "Skateboard", "Scooter" },
+        MinOverWalk = 6,
+        CooldownSeconds = 0.6,
+        StandTurn = 0.45, -- standing still the board pivots at this fraction of TurnSlow
+        CameraFollow = 2.5, -- how fast the camera swings in behind a board rolling forward
+        -- Riding animations (Client/Ride/RideAnimator). Leans in radians.
+        Anim = {
+            Range = 180, -- studs: riders further away are not animated
+            PushSeconds = 0.7, -- one skate push / scooter kick
+            PushAccel = 2.5, -- other players: speeding up faster than this (studs/s^2) = pushing
+            ScooterKickBelow = 12, -- the scooter kicks only to get going (studs/s)
+            LeanPerTurn = 0.008, -- lean = turn rate x speed x this (a bit more than real physics)
+            SkateMaxLean = 0.28,
+            ScooterMaxLean = 0.36,
+        },
+        -- Skateboard tricks: every Every-th jump on the board is a trick (a random one of
+        -- Kinds), animated on every client (RideAnimator); the server only relays it.
+        Tricks = {
+            Every = 3,
+            Kinds = { "Kickflip", "Heelflip", "ShoveIt" },
+            Seconds = 0.55, -- about one jump's airtime
+            Lift = 0.9, -- studs the board pops up mid-trick
+            MinSeconds = 0.8, -- server: at most one trick per player this often
+        },
+        Kinds = {
+            Skateboard = {
+                Icon = "\u{1F6F9}", UnlockLevel = 1, MaxSpeed = 34, Accel = 20, Coast = 5, Brake = 40,
+                ReverseSpeed = 6, TurnSlow = 3.2, TurnFast = 1.6, Lift = 0.68, JumpBoost = 1.15,
+            },
+            Scooter = {
+                Icon = "\u{1F6F4}", UnlockLevel = 4, MaxSpeed = 46, Accel = 28, Coast = 9, Brake = 55,
+                ReverseSpeed = 5, TurnSlow = 2.8, TurnFast = 1.3, Lift = 0.79, JumpBoost = 0.8,
+            },
+        },
+    },
+
     -- Drivable patrol car (Server/CarBuilder builds it, VehicleService seats people, the
     -- driver's VehicleController drives it). Lengths in studs, speeds in studs/s. Top speed
     -- and acceleration come from the car (Gear.Cars MaxSpeed / Torque).

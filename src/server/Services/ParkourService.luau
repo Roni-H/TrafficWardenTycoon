@@ -165,6 +165,12 @@ local function watch(part, handler, seconds)
     end)
 end
 
+-- true while the player is on a timed Sky Runner run (RideService keeps boards off it).
+function ParkourService.isRunning(player): boolean
+    local run = runs[player]
+    return run ~= nil and run.Started ~= nil
+end
+
 function ParkourService.start()
     for tag, entry in {
         ParkourStart = { onStart, 2 },
