@@ -248,7 +248,7 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
       (suihkulähde, penkit, puut). `Roads.HQParkEdge`: puiston itäkaista levennetty 14 → 31
       studiin, kadut x 1530 ja z -1850. 16 tieltä jäänyttä OutskirtTreetä siirretty
       `ServerStorage.RemovedOutskirtTrees`iin. OverlapTool: ei uusia päällekkäisyyksiä (1 postilaatikko
-      x puu jäi, x 1507 z -2119). MapBaker leivottu uudelleen (65 kt); `reference/`-kopiota ei päivitetty
+      x puu jäi, x 1507 z -2119). MapBaker leivottu uudelleen (65 kt), `reference/`-kopio päivitetty
 - [x] **Guide pienemmäksi**: kortti 430 → 360 px, kutistuu yhdelle riville 9 s jälkeen (taso-odotukset
       Level5/Level10 jo 3 s jälkeen), klikkaus avaa/sulkee, piiloutuu ajon ajaksi (`TutorialController`)
 - [x] **Tietokonepöytä siirrettäväksi**: rakennustilassa pöytää voi raahata ja kääntää (R) kuin
