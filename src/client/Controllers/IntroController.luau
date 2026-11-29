@@ -35,6 +35,7 @@ local Util = Client:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
+local CharacterLock = require(Util:WaitForChild("CharacterLock"))
 
 local L, K = Locale.get, Locale.token
 
@@ -267,15 +268,7 @@ function IntroController.play()
     hideOthers()
     local hideConnection = RunService.RenderStepped:Connect(hideOthers)
 
-    local controls = nil
-    pcall(function()
-        local scripts = player:WaitForChild("PlayerScripts", 5)
-        local module = scripts and scripts:WaitForChild("PlayerModule", 5)
-        controls = module and require(module):GetControls()
-        if controls then
-            controls:Disable()
-        end
-    end)
+    CharacterLock.lock("Intro")
 
     local character = player.Character or player.CharacterAdded:Wait()
     local rootPart = character:WaitForChild("HumanoidRootPart", 8)
@@ -512,11 +505,7 @@ function IntroController.play()
                 child.Enabled = true
             end
         end
-        if controls then
-            pcall(function()
-                controls:Enable()
-            end)
-        end
+        CharacterLock.unlock("Intro")
         UiBus.set("IntroPlaying", false)
         task.delay(0.3, function()
             gui:Destroy()

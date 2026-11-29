@@ -40,9 +40,11 @@ HQCatalog.DoorCells = 2 -- half width of the front door, in cells
 
 -- One stage per 10 levels. Width x Depth in studs. The building stays compact (it grows up
 -- instead, see Floors) so the front of the lot is a yard the player decorates.
+-- Sizes only ever grow (stage 1 was 30 x 36 until 11/2026: too tight with the stairs and the
+-- computer desk in it), so every item placed in an older, smaller office still fits.
 HQCatalog.Stages = {
-    { UnlockLevel = 1, Width = 30, Depth = 36 },
-    { UnlockLevel = 10, Width = 38, Depth = 40 },
+    { UnlockLevel = 1, Width = 38, Depth = 40 },
+    { UnlockLevel = 10, Width = 42, Depth = 42 },
     { UnlockLevel = 20, Width = 46, Depth = 44 },
     { UnlockLevel = 30, Width = 52, Depth = 48 },
     { UnlockLevel = 40, Width = 58, Depth = 52 },
@@ -65,7 +67,9 @@ function HQCatalog.floorY(floor: number?): number
     return HQCatalog.WallHeight + HQCatalog.SlabThickness + (floor - 2) * (HQCatalog.StoreyHeight + HQCatalog.SlabThickness)
 end
 
--- The desk with the company computer (Workspace.CompanyOffice) keeps its place.
+-- The desk with the company computer (Studio model Plot_<i>.CompanyOffice) stands here unless
+-- the player moved it: build mode moves and turns it like an item (Items.ComputerDesk, saved
+-- as hq.Computer = { X, Z, R }). It is never bought or sold and stays on the ground floor.
 HQCatalog.ComputerZone = { X = -4, Z = 9, W = 8, D = 7 }
 -- The staircase between the storeys (a U-shaped stair: up the right flight from the front,
 -- a landing at the back, on up the left flight) stands by the back wall on every floor.
@@ -181,6 +185,10 @@ HQCatalog.Categories = {
 
 -- Max = how many may be placed; MaxFrom = limited by Progression.capacity(MaxFrom) instead.
 -- Cost of the n-th one = Cost * CostGrowth ^ (n - 1). Effects work only while placed.
+-- Not in ItemOrder (no build tile, no price): only the computer desk's footprint, so the
+-- build mode can move it like an item. Its model is the Studio desk, so no Parts.
+HQCatalog.ComputerItem = "ComputerDesk"
+
 HQCatalog.ItemOrder = {
     -- Work
     "Workstation", "GarageBay", "ReceptionDesk", "DispatchConsole", "BossDesk", "Conference",
@@ -199,6 +207,10 @@ HQCatalog.ItemOrder = {
     "Gazebo", "YardStatue",
 }
 HQCatalog.Items = {
+    ComputerDesk = {
+        Icon = "\u{1F5A5}\u{FE0F}", Category = "Work", W = 8, D = 7, UnlockLevel = 1, Max = 1,
+        Cost = 0, CostGrowth = 1, Fixed = true, Parts = {},
+    },
     Workstation = {
         Icon = "\u{1F5A5}\u{FE0F}", Category = "Work", W = 4, D = 3, UnlockLevel = 1, MaxFrom = "Employees",
         Cost = 150, CostGrowth = 1.6, Effects = { EmployeeSlots = { Add = 1 } },

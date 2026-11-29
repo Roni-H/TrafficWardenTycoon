@@ -8,6 +8,8 @@
         Upgrades (JSON) - every client draws the other players' offices from these
       * the lot sign shows the company name ("FREE PLOT" when nobody owns it)
       * players (re)spawn on the pavement in front of their office door
+      * the computer desk (Plot_<i>.CompanyOffice, a Studio model) stands where the owner put
+        it in build mode (hq.Computer, HQLayout.computerSpot)
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -17,6 +19,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
+local HQCatalog = require(Shared.HQCatalog)
+local HQLayout = require(Shared.HQLayout)
 local Locale = require(Shared.Locale)
 local PlotLayout = require(Shared.PlotLayout)
 
@@ -32,6 +36,7 @@ local SERVER_FULL_MESSAGE = Locale.get("kick.serverFull")
 local owners = {} -- [plotIndex] = Player
 local dirty = {} -- [player] = true
 local desks = {} -- [plotIndex] = the computer desk model (only on plots someone owns)
+local deskOffsets = {} -- [plotIndex] = the desk model's pivot seen from its footprint's centre
 local deskStore = nil
 
 local function plotModel(index)
@@ -94,6 +99,15 @@ local function showDesk(index, visible)
     end
     if not desks[index] then
         desks[index] = model:FindFirstChild("CompanyOffice")
+        local desk = desks[index]
+        if desk then
+            -- Measured once, while the Studio desk still stands on its default spot. The client's
+            -- build-mode ghost reads it from the attribute.
+            local zone = HQCatalog.ComputerZone
+            local home = PlotLayout.transform(index) * HQLayout.worldCFrame(HQCatalog.ComputerItem, zone.X, zone.Z, 0, 1)
+            deskOffsets[index] = home:ToObjectSpace(desk:GetPivot())
+            desk:SetAttribute("PivotOffset", deskOffsets[index])
+        end
     end
     local desk = desks[index]
     if desk then
@@ -110,7 +124,16 @@ local function publish(player)
     end
     showDesk(index, true)
     local hq = data.HQ or {}
-    local state = { Layout = hq.Layout, Style = hq.Style, Items = hq.Items }
+    local desk = desks[index]
+    if desk and deskOffsets[index] then
+        local x, z, r = HQLayout.computerSpot(hq)
+        local target = PlotLayout.transform(index) * HQLayout.worldCFrame(HQCatalog.ComputerItem, x, z, r, 1) * deskOffsets[index]
+        local now = desk:GetPivot()
+        if (now.Position - target.Position).Magnitude > 0.01 or now.LookVector:Dot(target.LookVector) < 0.999 then
+            desk:PivotTo(target)
+        end
+    end
+    local state = { Layout = hq.Layout, Style = hq.Style, Items = hq.Items, Computer = hq.Computer }
     model:SetAttribute("Owner", player.UserId)
     model:SetAttribute("OwnerName", player.DisplayName)
     model:SetAttribute("Level", data.Level or 1)

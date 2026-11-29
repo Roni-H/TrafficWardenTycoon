@@ -12,6 +12,10 @@
     Keys: R rotate, X cancel, Delete sell, Q / E floor down / up, wheel or pinch zoom,
     WASD / arrows move the view. HQLayout decides what is allowed and the server
     (HQService) checks the same rules again.
+
+    The computer desk (the Studio model Plot_<i>.CompanyOffice) is picked, dragged and
+    turned on the ground floor like an item (id COMPUTER_ID, HQCatalog.ComputerItem), but
+    never sold; HQService "moveComputer" saves it and PlotService moves the model.
 ]]
 
 local Players = game:GetService("Players")
@@ -38,6 +42,7 @@ local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
+local CharacterLock = require(Util:WaitForChild("CharacterLock"))
 
 local L, K = Locale.get, Locale.token
 local T = Ui.Theme
@@ -54,6 +59,7 @@ local PANEL_HEIGHT = 236
 local TILE = Vector2.new(96, 84)
 local PAN_SPEED = 46 -- studs per second at zoom 1
 local STYLE_TAB = "Style"
+local COMPUTER_ID = "Computer" -- the computer desk where an item id would be
 
 local BuildController = {}
 
@@ -73,7 +79,6 @@ local highlight = nil
 local connections = {}
 local savedCamera = nil
 local hiddenGuis = {}
-local controls = nil
 local busy = false
 local zoom, pan = 1, Vector2.zero
 local promptsWereEnabled = true
@@ -98,7 +103,53 @@ local function accent()
     return (options[state and state.Style and state.Style.Accent or 1] or options[1]).Color
 end
 
+-- The computer desk as an item ({ Id, Item, X, Z, R, F }).
+local function computerItem()
+    local x, z, r = HQLayout.computerSpot(hq())
+    return { Id = COMPUTER_ID, Item = HQCatalog.ComputerItem, X = x, Z = z, R = r, F = 1 }
+end
+
+local function computerModel()
+    local plot = PlotLayout.myPlot()
+    local park = Workspace:FindFirstChild("Map") and Workspace.Map:FindFirstChild("HQPark")
+    local lot = plot and park and park:FindFirstChild("Plot_" .. plot)
+    return lot and lot:FindFirstChild("CompanyOffice")
+end
+
+-- A look-alike of the computer desk for the ghost and the preview: no prompt, no seat, no
+-- tags (a tagged copy would become a second working computer on this client).
+local function computerCopy()
+    local original = computerModel()
+    if not original then
+        return nil
+    end
+    local copy = original:Clone()
+    for _, object in { copy, table.unpack(copy:GetDescendants()) } do
+        for _, tag in object:GetTags() do
+            object:RemoveTag(tag)
+        end
+        if object:IsA("ProximityPrompt") or object:IsA("BaseScript") or object:IsA("LayerCollector") then
+            object:Destroy()
+        elseif object:IsA("Seat") then
+            object.Disabled = true
+        end
+        if object:IsA("BasePart") then
+            object.Anchored = true
+            object.CanTouch = false
+        end
+    end
+    return copy
+end
+
+-- The world model of a placed item (or of the computer desk).
+local function modelOf(id)
+    return if id == COMPUTER_ID then computerModel() else HQRenderer.getModel(id)
+end
+
 local function placedItem(id)
+    if id == COMPUTER_ID then
+        return computerItem()
+    end
     for _, item in hq().Items do
         if item.Id == id then
             return item
@@ -142,7 +193,10 @@ local function fillViewport(viewport, itemId)
     if not itemId or not HQCatalog.Items[itemId] then
         return
     end
-    local model = HQModels.build(itemId, { Accent = accent(), Name = "HQ" })
+    local model = if itemId == HQCatalog.ComputerItem then computerCopy() else HQModels.build(itemId, { Accent = accent(), Name = "HQ" })
+    if not model then
+        return
+    end
     model.Parent = viewport
     local camera = Instance.new("Camera")
     camera.FieldOfView = 38
@@ -244,11 +298,13 @@ refreshActions = function()
     rotateButton.Visible = (ghost ~= nil and not HQCatalog.Items[ghost.ItemId].Outdoor) or (item ~= nil and not HQCatalog.Items[item.Item].Outdoor)
     cancelButton.Visible = ghost ~= nil or item ~= nil
     moveButton.Visible = ghost == nil and item ~= nil and not HQCatalog.Items[item.Item].Outdoor
-    sellButton.Visible = ghost == nil and item ~= nil
+    sellButton.Visible = ghost == nil and item ~= nil and not HQCatalog.Items[item.Item].Fixed
     actionBar.Visible = cancelButton.Visible
     if item and not ghost then
         local definition = HQCatalog.Items[item.Item]
-        sellButton.Text = L("common.sell_for", { amount = Format.money(HQLayout.sellPrice(item.Item, HQLayout.count(hq(), item.Item))) })
+        if not definition.Fixed then
+            sellButton.Text = L("common.sell_for", { amount = Format.money(HQLayout.sellPrice(item.Item, HQLayout.count(hq(), item.Item))) })
+        end
         status(itemName(item.Item) .. (if definition.Effects then "  \u{b7}  " .. L("hq.effect." .. item.Item) else ""))
     end
 end
@@ -265,7 +321,7 @@ local function clearGhost()
     if ghost then
         ghost.Model:Destroy()
         ghost.Plate:Destroy()
-        local model = ghost.MoveId and HQRenderer.getModel(ghost.MoveId)
+        local model = ghost.MoveId and modelOf(ghost.MoveId)
         if model then
             for _, part in model:GetDescendants() do
                 if part:IsA("BasePart") then
@@ -285,13 +341,13 @@ updateGhost = function()
     local w, d = HQLayout.footprint(ghost.ItemId, ghost.R)
     local fits, reason = HQLayout.canPlace(hq(), level(), ghost.ItemId, ghost.X, ghost.Z, ghost.R, ghost.MoveId, ghost.F)
     ghost.Fits = fits
-    ghost.Model:PivotTo(cframe + Vector3.new(0, 0.15, 0))
+    ghost.Model:PivotTo((cframe + Vector3.new(0, 0.15, 0)) * ghost.PivotOffset)
     ghost.Plate.Size = Vector3.new(w * CELL, 0.1, d * CELL)
     ghost.Plate.CFrame = CFrame.new(cframe.Position + Vector3.new(0, 0.25, 0)) * TRANSFORM.Rotation
     ghost.Plate.Color = if fits then GOOD else BAD
     if fits then
         local name = itemName(ghost.ItemId)
-        status(if ghost.MoveId
+        status(if ghost.MoveId or HQCatalog.Items[ghost.ItemId].Fixed
             then name
             else name .. "  \u{b7}  " .. Format.money(HQLayout.cost(ghost.ItemId, HQLayout.count(hq(), ghost.ItemId))))
     else
@@ -302,7 +358,8 @@ end
 local function startGhost(itemId, moveId, x, z, r, floor)
     clearGhost()
     clearSelection()
-    local model = HQModels.build(itemId, { Accent = accent() })
+    local isComputer = itemId == HQCatalog.ComputerItem
+    local model = (if isComputer then computerCopy() else HQModels.build(itemId, { Accent = accent() })) or Instance.new("Model")
     for _, part in model:GetDescendants() do
         if part:IsA("BasePart") then
             part.CanCollide = false
@@ -318,8 +375,12 @@ local function startGhost(itemId, moveId, x, z, r, floor)
     plate.Material = Enum.Material.Neon
     plate.Transparency = 0.45
     plate.Parent = Workspace
-    ghost = { ItemId = itemId, MoveId = moveId, X = x, Z = z, R = r, F = floor, Model = model, Plate = plate }
-    local original = moveId and HQRenderer.getModel(moveId)
+    -- the Studio desk's pivot is not its footprint's centre (PlotService measured the offset)
+    local desk = isComputer and computerModel()
+    local offset = desk and desk:GetAttribute("PivotOffset")
+    local pivotOffset = if typeof(offset) == "CFrame" then offset else CFrame.identity
+    ghost = { ItemId = itemId, MoveId = moveId, X = x, Z = z, R = r, F = floor, Model = model, Plate = plate, PivotOffset = pivotOffset }
+    local original = moveId and modelOf(moveId)
     if original then
         for _, part in original:GetDescendants() do
             if part:IsA("BasePart") then
@@ -345,6 +406,17 @@ local function rotate()
         ghost.R = (ghost.R + 1) % 4
         updateGhost()
         Sfx.play("Click")
+    elseif selectedId == COMPUTER_ID then
+        local item = computerItem()
+        local r = (item.R + 1) % 4
+        if not HQLayout.canPlace(hq(), level(), item.Item, item.X, item.Z, r, nil, 1) then
+            -- 8 x 7 cells may not turn on the spot: carry it so it can slide to a free place
+            startGhost(item.Item, COMPUTER_ID, item.X, item.Z, r, 1)
+            return
+        end
+        if send("moveComputer", { x = item.X, z = item.Z, r = r }).ok then
+            Sfx.play("Click")
+        end
     elseif selectedId then
         local item = placedItem(selectedId)
         if item and not HQCatalog.Items[item.Item].Outdoor
@@ -363,7 +435,12 @@ local function confirm()
         return
     end
     local current = ghost
-    if current.MoveId then
+    if current.MoveId == COMPUTER_ID then
+        if send("moveComputer", { x = current.X, z = current.Z, r = current.R }).ok then
+            Sfx.play("Select")
+            cancel()
+        end
+    elseif current.MoveId then
         if send("move", { id = current.MoveId, x = current.X, z = current.Z, r = current.R, f = current.F }).ok then
             Sfx.play("Select")
             cancel()
@@ -388,7 +465,7 @@ end
 local function select(id)
     clearGhost()
     clearSelection()
-    local model = HQRenderer.getModel(id)
+    local model = modelOf(id)
     if not model then
         return
     end
@@ -406,6 +483,11 @@ local function select(id)
 end
 
 local function sellSelected()
+    if selectedId == COMPUTER_ID then
+        Sfx.play("Error")
+        status(K("build.computer_fixed"), BAD)
+        return
+    end
     if selectedId and send("sell", { id = selectedId }).ok then
         Sfx.play("Success")
         cancel()
@@ -483,6 +565,12 @@ local function itemAt(position)
                     return item
                 end
             end
+        end
+    end
+    if viewFloor == 1 then
+        local x, z, w, d = HQLayout.computerRect(hq())
+        if cx >= x and cx < x + w and cz >= z and cz < z + d then
+            return computerItem()
         end
     end
     return flatHit
@@ -568,6 +656,10 @@ refreshPreview = function()
     local owned, max = HQLayout.count(hq(), id), HQLayout.maxCount(id, level())
     local cost = HQLayout.cost(id, owned)
     local where = if item.Yard then L("build.yard") elseif item.Outdoor then L("hq.garage_sign") else L("build.inside")
+    if item.Fixed then
+        preview.Price.Text = string.format("%dx%d  \u{b7}  %s", item.W, item.D, L("build.floor", { n = 1 }))
+        return
+    end
     preview.Price.Text = string.format("%s  \u{b7}  %d / %d  \u{b7}  %dx%d  \u{b7}  %s", if cost == 0 then L("build.free") else Format.money(cost), owned, max, item.W, item.D, where)
 end
 
@@ -941,8 +1033,21 @@ local function buildGui()
     preview.Price = Ui.text(card, "", 11, { Position = UDim2.fromOffset(10, 182), Size = UDim2.new(1, -20, 0, 26), Font = Enum.Font.GothamBold, TextColor3 = T.Accent, TextYAlignment = Enum.TextYAlignment.Top })
 
     local right = Ui.new("Frame", { Position = UDim2.fromOffset(240, 10), Size = UDim2.new(1, -250, 1, -20), BackgroundTransparency = 1, Parent = bottom })
+    -- X in the top-right corner of the panel: leave build mode (same as Done)
+    local closeButton = Ui.button(right, "\u{2715}", function()
+        BuildController.close()
+    end, {
+        Name = "Close",
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, 0, 0, 0),
+        Size = UDim2.fromOffset(40, 32),
+        TextSize = 16,
+        BackgroundColor3 = T.RedBg,
+        TextColor3 = T.Red,
+    })
+    closeButton.ZIndex = 3
     local tabs = Ui.new("ScrollingFrame", {
-        Size = UDim2.new(1, 0, 0, 34),
+        Size = UDim2.new(1, -48, 0, 34),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ScrollBarThickness = 0,
@@ -1094,9 +1199,7 @@ function BuildController.close()
     local camera = Workspace.CurrentCamera
     camera.CameraType = savedCamera.Type
     camera.CFrame = savedCamera.CFrame
-    if controls then
-        controls:Enable()
-    end
+    CharacterLock.unlock("Build")
 end
 
 -- The storey the character stands on (so build mode opens where the player is).
@@ -1153,11 +1256,8 @@ function BuildController.open(startFloor)
             end
         end
     end
-    local playerModule = player.PlayerScripts:FindFirstChild("PlayerModule")
-    if playerModule then
-        controls = require(playerModule):GetControls()
-        controls:Disable()
-    end
+    -- WASD moves the view here, not the character
+    CharacterLock.lock("Build")
     gui.Enabled = true
     fitScales()
     cancel()

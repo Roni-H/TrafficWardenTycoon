@@ -152,9 +152,27 @@ local function partitionInside(layoutId, x, z, w, d)
     return false
 end
 
+-- Where the computer desk stands: hq.Computer (moved in build mode) or its default spot.
+-- Cells on the ground floor and a rotation 0..3.
+function HQLayout.computerSpot(hq): (number, number, number)
+    local spot = hq and hq.Computer
+    if type(spot) == "table" and type(spot.X) == "number" and type(spot.Z) == "number" then
+        return spot.X, spot.Z, if type(spot.R) == "number" then spot.R % 4 else 0
+    end
+    local zone = HQCatalog.ComputerZone
+    return zone.X, zone.Z, 0
+end
+
+-- The computer desk's cells: x, z, w, d.
+function HQLayout.computerRect(hq): (number, number, number, number)
+    local x, z, r = HQLayout.computerSpot(hq)
+    local w, d = HQLayout.footprint(HQCatalog.ComputerItem, r)
+    return x, z, w, d
+end
+
 -- Cells nothing may be built on (no items involved): nil when the rectangle is fine,
--- else a Locale token saying why.
-local function blockedBy(hq, level: number, floor: number, x: number, z: number, w: number, d: number)
+-- else a Locale token saying why. isComputer: the computer desk itself is being moved.
+local function blockedBy(hq, level: number, floor: number, x: number, z: number, w: number, d: number, isComputer: boolean?)
     local bounds = HQLayout.floorBounds(level, floor)
     if x < bounds.MinX or x + w - 1 > bounds.MaxX or z < bounds.MinZ or z + d - 1 > bounds.MaxZ then
         return Locale.token("hq.reason.outside")
@@ -171,8 +189,8 @@ local function blockedBy(hq, level: number, floor: number, x: number, z: number,
         return Locale.token("hq.reason.stairs")
     end
     if floor == 1 then
-        local zone = HQCatalog.ComputerZone
-        if overlaps(x, z, w, d, zone.X, zone.Z, zone.W, zone.D) then
+        local cx, cz, cw, cd = HQLayout.computerRect(hq)
+        if not isComputer and overlaps(x, z, w, d, cx, cz, cw, cd) then
             return Locale.token("hq.reason.computer")
         end
         local door = HQCatalog.DoorCells
@@ -206,6 +224,10 @@ function HQLayout.canPlace(hq, level: number, itemId: string, x: number, z: numb
         return true, nil
     end
     floor = floor or HQCatalog.defaultFloor(itemId)
+    local isComputer = itemId == HQCatalog.ComputerItem
+    if isComputer and floor ~= 1 then
+        return false, Locale.token("hq.reason.computer_ground")
+    end
     if definition.Yard then
         if floor ~= 0 then
             return false, Locale.token("hq.reason.yard_only")
@@ -216,7 +238,7 @@ function HQLayout.canPlace(hq, level: number, itemId: string, x: number, z: numb
         return false, Locale.token("level.unlocks_at", { level = (HQCatalog.Floors[floor] or HQCatalog.Floors[#HQCatalog.Floors]).UnlockLevel })
     end
     local w, d = HQLayout.footprint(itemId, rotation)
-    local reason = blockedBy(hq, level, floor, x, z, w, d)
+    local reason = blockedBy(hq, level, floor, x, z, w, d, isComputer)
     if reason then
         return false, reason
     end
@@ -351,6 +373,10 @@ end
 
 -- Would this floor plan's partitions cut through something on the ground floor?
 function HQLayout.layoutFits(hq, layoutId: number): boolean
+    local cx, cz, cw, cd = HQLayout.computerRect(hq)
+    if partitionInside(layoutId, cx, cz, cw, cd) then
+        return false
+    end
     for _, item in hq.Items do
         local definition = HQCatalog.Items[item.Item]
         if definition and not definition.Outdoor and HQLayout.floorOf(item) == 1 then

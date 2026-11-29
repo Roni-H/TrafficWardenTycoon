@@ -7,7 +7,8 @@
     them; machines and workplaces count only while placed (StatService provider below).
 
     HQAction(action, args) -> { ok, reason?, id? }: place { item, x, z, r, f }, autoPlace
-    { item, f? }, move { id, x, z, r, f? }, sell { id }, setLayout { layout }, setStyle { key, value }
+    { item, f? }, move { id, x, z, r, f? }, sell { id }, setLayout { layout }, setStyle { key, value },
+    moveComputer { x, z, r } (the computer desk, saved as hq.Computer; PlotService moves the model)
     f = the floor (1..3 inside, 0 = the front yard; see Shared/HQLayout).
 ]]
 
@@ -134,6 +135,14 @@ local function fixOutdoorItems(player, hq, level)
         hq.FacadeV = 2
         moved = old ~= nil and old ~= 2
     end
+    -- A moved computer desk that no longer fits (a rebirth shrank the office) goes back home.
+    if level and hq.Computer then
+        local x, z, r = HQLayout.computerSpot(hq)
+        if not HQLayout.canPlace(hq, level, HQCatalog.ComputerItem, x, z, r, nil, 1) then
+            hq.Computer = nil
+            moved = true
+        end
+    end
     for index = #hq.Items, 1, -1 do
         local item = hq.Items[index]
         local definition = HQCatalog.Items[item.Item]
@@ -156,7 +165,8 @@ local ACTIONS = {}
 
 function ACTIONS.place(player, data, args)
     local hq = data.HQ
-    local item = type(args.item) == "string" and HQCatalog.Items[args.item]
+    -- the computer desk is moved (moveComputer), never bought
+    local item = type(args.item) == "string" and args.item ~= HQCatalog.ComputerItem and HQCatalog.Items[args.item]
     local x, z, r = readSpot(args)
     local floor = item and readFloor(args, args.item)
     if not item or not x or not floor then
@@ -187,7 +197,7 @@ end
 -- One tap / one step: the server picks the spot (HQLayout.autoSpot), then places as usual.
 -- f (optional) = the floor to try first.
 function ACTIONS.autoPlace(player, data, args)
-    local itemId = type(args.item) == "string" and HQCatalog.Items[args.item] and args.item
+    local itemId = type(args.item) == "string" and args.item ~= HQCatalog.ComputerItem and HQCatalog.Items[args.item] and args.item
     if not itemId then
         return { ok = false, reason = K("reason.invalid") }
     end
@@ -217,6 +227,20 @@ function ACTIONS.move(player, data, args)
     if not HQCatalog.Items[item.Item].Outdoor then
         item.F = floor
     end
+    changed(player)
+    return { ok = true }
+end
+
+function ACTIONS.moveComputer(player, data, args)
+    local x, z, r = readSpot(args)
+    if not x then
+        return { ok = false, reason = K("reason.invalid") }
+    end
+    local fits, reason = HQLayout.canPlace(data.HQ, data.Level, HQCatalog.ComputerItem, x, z, r, nil, 1)
+    if not fits then
+        return { ok = false, reason = reason }
+    end
+    data.HQ.Computer = { X = x, Z = z, R = r }
     changed(player)
     return { ok = true }
 end
@@ -319,7 +343,7 @@ function HQService.getState(player)
     if fixOutdoorItems(player, hq, data.Level) then
         task.defer(changed, player)
     end
-    return { Layout = hq.Layout, Style = hq.Style, Items = hq.Items }
+    return { Layout = hq.Layout, Style = hq.Style, Items = hq.Items, Computer = hq.Computer }
 end
 
 -- The map's spawn pad is in the middle of the lot, where buildings will stand. Move the
