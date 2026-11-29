@@ -14,6 +14,9 @@
     minimap at all - it would cover the top buttons - and the HUD shows a MAP button instead.
     UiBus state "MinimapBottom" = where the touch minimap ends (0 when there is none), so the
     HUD's side buttons start below it.
+    While the player drives (UiBus "Driving", VehicleController) the minimap grows into a
+    wide driving map and zooms out to show more of the streets ahead; getting out shrinks it
+    back to the normal minimap.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -42,6 +45,10 @@ local TOGGLE_KEY = Enum.KeyCode.M
 local MINIMAP_SIZE = 210 -- pixels at 1080p, scaled with the screen
 local COMPACT_HEIGHT = 500 -- shorter touch screens (phones) have no minimap; see HudController
 local MINIMAP_ZOOMS = { 1.1, 0.75, 0.45 } -- pixels per stud for the MinimapZoom setting
+local DRIVE_WIDTH, DRIVE_HEIGHT = 2.1, 1.6 -- driving map size, times the minimap size
+local DRIVE_TOUCH = 1.3 -- the same on touch screens (square: it sits under the top buttons)
+local DRIVE_ZOOM = 0.6 -- zoom while driving, times the MinimapZoom setting
+local RESIZE_SECONDS = 0.35
 local BIG_MAP_DETAIL_FROM = 0.9 -- pixels per stud where the big map switches to full detail
 local BIG_MAP_MAX_ZOOM = 4
 local BIG_MAP_OPEN_ZOOM = 1
@@ -118,27 +125,50 @@ function MapController.start()
         Parent = minimap,
     })
 
+    local lastSize = nil
     local function layoutMinimap()
         local camera = Workspace.CurrentCamera
         local viewport = if camera then camera.ViewportSize else Vector2.new(1920, 1080)
         local size = math.floor(math.clamp(viewport.Y / 1080, 0.65, 1.2) * MINIMAP_SIZE)
         local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+        local driving = UiBus.get("Driving") == true
+        local width, height = size, size
         if touch then
             size = math.floor(size * 0.75)
+            width, height = size, size
+            if driving then
+                width = math.floor(size * DRIVE_TOUCH)
+                height = width
+            end
             local compact = viewport.Y < COMPACT_HEIGHT
             local top = (UiBus.get("TopBarBottom") or 90) + 10
             minimap.Visible = not compact
             minimap.AnchorPoint = Vector2.new(1, 0)
             minimap.Position = UDim2.new(1, -12, 0, top)
             -- + the "M · Map" line under the frame
-            UiBus.set("MinimapBottom", if compact then 0 else top + size + 24)
+            UiBus.set("MinimapBottom", if compact then 0 else top + height + 24)
         else
             minimap.Visible = true
             minimap.AnchorPoint = Vector2.new(0, 1)
             minimap.Position = UDim2.new(0, 16, 1, -34)
             UiBus.set("MinimapBottom", 0)
+            if driving then
+                -- grow up to the bottom of the left HUD stack and right up to the speedometer
+                -- (bottom centre, 220 px wide)
+                local usable = viewport.Y - GuiService:GetGuiInset().Y
+                local maxHeight = usable - 34 - 16 - (UiBus.get("HudLeftBottom") or 0)
+                local maxWidth = viewport.X / 2 - 110 - 16 - 24
+                width = math.floor(math.clamp(size * DRIVE_WIDTH, size, math.max(size, maxWidth)))
+                height = math.floor(math.clamp(size * DRIVE_HEIGHT, size, math.max(size, maxHeight)))
+            end
         end
-        minimap.Size = UDim2.fromOffset(size, size)
+        local goal = UDim2.fromOffset(width, height)
+        if lastSize == nil then
+            minimap.Size = goal
+        elseif goal ~= lastSize then
+            Anim.tween(minimap, RESIZE_SECONDS, { Size = goal }, Enum.EasingStyle.Quad)
+        end
+        lastSize = goal
     end
 
     -- Big map -------------------------------------------------------------------------
@@ -556,7 +586,8 @@ function MapController.start()
 
     -- Frame loop --------------------------------------------------------------------------
     local lastInfo = 0
-    RunService.RenderStepped:Connect(FrameBudget.wrap("Map", function()
+    local miniZoom = nil -- eased towards the setting (x DRIVE_ZOOM while driving)
+    RunService.RenderStepped:Connect(FrameBudget.wrap("Map", function(dt)
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local waypoint = Waypoint.get()
 
@@ -579,7 +610,11 @@ function MapController.start()
             updateScaleBar()
         elseif root and hud.Enabled and minimap.Visible then
             local zoom = MINIMAP_ZOOMS[Settings.get("MinimapZoom")] or MINIMAP_ZOOMS[2]
-            miniRenderer:setView(root.Position.X, root.Position.Z, zoom)
+            if UiBus.get("Driving") then
+                zoom *= DRIVE_ZOOM
+            end
+            miniZoom = if miniZoom then miniZoom + (zoom - miniZoom) * (1 - math.exp(-6 * (dt or 0.016))) else zoom
+            miniRenderer:setView(root.Position.X, root.Position.Z, miniZoom)
             MapMarkers.update(miniRenderer, miniMarkers, MINI_OPTIONS)
         end
 
@@ -612,6 +647,14 @@ function MapController.start()
     watchCamera()
     UiBus.observe("TopBarBottom", function()
         layoutMinimap()
+    end)
+    UiBus.observe("Driving", function()
+        layoutMinimap()
+    end)
+    UiBus.observe("HudLeftBottom", function()
+        if UiBus.get("Driving") then
+            layoutMinimap()
+        end
     end)
 end
 
