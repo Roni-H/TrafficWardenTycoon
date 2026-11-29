@@ -68,6 +68,29 @@ local occupied = {} -- [spot] = case
 local cases = {} -- [plate] = case
 local ticketCounter = 0
 local callWindows = {} -- [player] = { [remoteName] = { Start = os.clock(), Count = n } }
+
+-- A warden sitting in a car (driving or riding along) has to get out to inspect: the prompt
+-- reaches through the car window otherwise. Map cars use a VehicleSeat; the patrol car is a
+-- Model tagged DrivableCar (VehicleService) with plain Seats for the passengers.
+local function inVehicle(player)
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local seat = humanoid and humanoid.SeatPart
+    if not seat then
+        return false
+    end
+    if seat:IsA("VehicleSeat") then
+        return true
+    end
+    local model = seat:FindFirstAncestorWhichIsA("Model")
+    while model do
+        if CollectionService:HasTag(model, "DrivableCar") then
+            return true
+        end
+        model = model:FindFirstAncestorWhichIsA("Model")
+    end
+    return false
+end
 -- Blinking indicator lights get this tag; client HazardLightController blinks them so
 -- the server does not replicate a Transparency change to everyone twice a second.
 local HAZARD_TAG = "HazardLight"
@@ -1000,7 +1023,7 @@ local function spawnFor(player)
     prompt.Parent = body
     case.Prompt = prompt
     prompt.Triggered:Connect(function(who)
-        if not case.Ticketed then
+        if not case.Ticketed and not inVehicle(who) then
             case.LastTouch = os.clock()
             GameEvents.fire("CarInspected", who, plate)
             openInspect:FireClient(who, plate)
@@ -1556,7 +1579,7 @@ local function signText(spot)
 end
 
 local function inspectView(player, plateArg)
-    if throttled(player, "Inspect") then
+    if throttled(player, "Inspect") or inVehicle(player) then
         return nil
     end
     local case = getCase(plateArg)
@@ -1663,6 +1686,9 @@ end
 local function quickDecide(player, plateArg, choice)
     if throttled(player, "Decide") then
         return { ok = false, reason = K("reason.wait") }
+    end
+    if inVehicle(player) then
+        return { ok = false, reason = K("reason.in_vehicle") }
     end
     local case = getCase(plateArg)
     if not case then

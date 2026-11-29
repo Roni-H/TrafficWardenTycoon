@@ -605,6 +605,42 @@ function InspectController.start()
         end
     end)
     Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+
+    -- In a car the warden can't inspect (ViolationService refuses too): while seated, hide
+    -- the parked cars' prompts here and bring back exactly the ones that were showing.
+    local hiddenInCar = {}
+    local inVehicle = false
+    local function hideIfSeated(prompt)
+        if inVehicle and prompt:IsA("ProximityPrompt") and prompt.Enabled then
+            prompt.Enabled = false
+            hiddenInCar[prompt] = true
+        end
+    end
+    UiBus.observe("InVehicle", function(value)
+        inVehicle = value == true
+        local folder = Workspace:FindFirstChild("Violations")
+        if inVehicle then
+            if gui.Enabled then
+                closePanel()
+            end
+            for _, descendant in if folder then folder:GetDescendants() else {} do
+                hideIfSeated(descendant)
+            end
+        else
+            for prompt in hiddenInCar do
+                if prompt.Parent then
+                    prompt.Enabled = true
+                end
+            end
+            table.clear(hiddenInCar)
+        end
+    end)
+    task.spawn(function()
+        local folder = Workspace:WaitForChild("Violations", 60)
+        if folder then
+            folder.DescendantAdded:Connect(hideIfSeated)
+        end
+    end)
 end
 
 return InspectController

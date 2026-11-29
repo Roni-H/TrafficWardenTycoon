@@ -18,6 +18,10 @@
 
     Prompts (VehicleService puts them on every car): the owner sees "Drive", everyone else
     "Get in"; both hide while you sit anywhere.
+
+    UiBus state for the rest of the HUD: "Driving" = true while I drive a car (the minimap
+    grows), "InVehicle" = true while I sit in any car, also as a passenger or in a map car
+    with a VehicleSeat (InspectController hides the car prompts then).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -35,6 +39,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Computer"):WaitForChild("ComputerUi"))
 local FrameBudget = require(Client:WaitForChild("Util"):WaitForChild("FrameBudget"))
+local UiBus = require(Client:WaitForChild("Util"):WaitForChild("UiBus"))
 
 local L = Locale.get
 local V = Config.Vehicle
@@ -408,13 +413,17 @@ local function onSeated(active, seatPart)
         setControls(true, false)
     else
         driving = nil
-        setControls(false, view ~= nil)
+        setControls(false, if view then true else false)
     end
     if wasDriving and wasDriving ~= driving then
         parking = wasDriving
         parking.Until = os.clock() + V.ParkSeconds + 0.5
     end
     hud.Enabled = driving ~= nil
+    UiBus.set("Driving", driving ~= nil)
+    -- `view` is false (not nil) when standing up: test it as a boolean
+    local inMapCar = active == true and seatPart ~= nil and seatPart:IsA("VehicleSeat")
+    UiBus.set("InVehicle", if view or inMapCar then true else false)
     hintLabel.Text = L("car.hint")
     for _, other in cars do
         refreshPrompts(other)
