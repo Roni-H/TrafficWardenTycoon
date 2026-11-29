@@ -240,6 +240,64 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
       (897×811 solua, 62 kt); mini- ja iso kartta tarkistettu playtestissä.
       `reference/`-kopiota MapDatasta ei päivitetty
 
+## Tehty 29.11.2026 (playtest-palaute) – koodi tehty, playtest Rojon kanssa vielä tekemättä
+
+- [x] **Kartta (Studio)**: HQ Parkin kulmatontti oli aukealla. Uudet korttelit GridCityllä samalla
+      tyylillä: `Districts.Block_10_1`, `Block_11_1` (puiston eteläpuolelle), `Block_12_2`,
+      `Block_12_3` (itäpuolelle moottoritien väliin) ja kulmapuisto `Districts.HQGreen`
+      (suihkulähde, penkit, puut). `Roads.HQParkEdge`: puiston itäkaista levennetty 14 → 31
+      studiin, kadut x 1530 ja z -1850. 16 tieltä jäänyttä OutskirtTreetä siirretty
+      `ServerStorage.RemovedOutskirtTrees`iin. OverlapTool: ei uusia päällekkäisyyksiä (1 postilaatikko
+      x puu jäi, x 1507 z -2119). MapBaker leivottu uudelleen (65 kt); `reference/`-kopiota ei päivitetty
+- [x] **Guide pienemmäksi**: kortti 430 → 360 px, kutistuu yhdelle riville 9 s jälkeen (taso-odotukset
+      Level5/Level10 jo 3 s jälkeen), klikkaus avaa/sulkee, piiloutuu ajon ajaksi (`TutorialController`)
+- [x] **Tietokonepöytä siirrettäväksi**: rakennustilassa pöytää voi raahata ja kääntää (R) kuin
+      esinettä, ei myydä. Tallentuu `data.HQ.Computer = { X, Z, R }` (vanhat tallennukset: oletuspaikka),
+      `HQAction "moveComputer"`, `PlotService` siirtää Studion `CompanyOffice`-mallin. `HQLayout`:
+      varattu alue seuraa pöytää. Pöytä palaa kotiin, jos se ei enää mahdu (ylennys pienentää toimiston)
+- [x] **Aloitustoimisto isommaksi**: stage 1 30×36 → 38×40, stage 2 38×40 → 42×42 (koot vain kasvavat,
+      vanhat esineet mahtuvat)
+- [x] **Bugi: autosta pystyi inspectaamaan**: `ViolationService` hylkää inspectin/päätöksen istuessa
+      autossa (`reason.in_vehicle`), `InspectController` piilottaa autojen promptit autossa istuessa
+  - [x] Korjattu 29.11.: `VehicleController.onSeated` antoi `view = false` noustessa, joten
+        `view ~= nil` oli tosi -> `InVehicle` jäi päälle ja kaikki inspect-promptit piiloon jalan.
+        Sama virhe sitoi aiemmin myös F:n (CarExit) jalan kulkiessa. Testattu: promptit päällä, E avaa
+        inspectin. Autossa piilotusta ei testattu uudelleen
+- [x] **Minimappi suurenee ajaessa**: `VehicleController` → UiBus `Driving`/`InVehicle`;
+      `MapController` kasvattaa kartan (2,1 × 1,6, rajattuna HUDiin ja nopeusmittariin) ja zoomaa ulos,
+      palaa minimapiksi autosta noustessa
+- [x] **Skeittilauta ja sähköpotkulauta**: `RideService` + `Server/RideBuilder` (osista tehdyt mallit,
+      hitsattu jalkojen alle, HipHeight + Lift), `RideController` (liikemäärä, rullaus, jarrutus
+      vetämällä taaksepäin, nopeudesta riippuva kääntö, seinään törmäys, R15-asennot kaikille
+      clienteille), palkki ruudun alalaidassa, Z = päälle/pois. Skeitti tasolta 1 (34 st/s),
+      potkulauta tasolta 4 (46 st/s); säädöt `Config.Ride`. Pois laudalta autoon istuessa, kuollessa
+      ja Sky Runner -radalla. Tekstit 8 kielellä `*_locale_ride`
+  - [x] Ohjaus kuin autossa (palaute 29.11.): W kaasu, S jarru/peruutus (`ReverseSpeed`), A/D
+        kääntää lautaa, kamera kääntyy laudan mukana ja asettuu taakse (`Config.Ride.CameraFollow`).
+        Syy alkuperäiseen huonoon ajoon: Studiossa ei ole enää `PlayerModule`a, joten
+        `GetControls()` ei toiminut eikä lauta saanut syötettä. Nyt näppäimet luetaan suoraan ja
+        kosketus/ohjain `Humanoid.MoveDirection`ista. Testattu Studiossa: 0 → 30 st/s, kääntö,
+        rullaus, jarru, peruutus −6 st/s, kamera laudan takana, ei virheitä Outputissa
+  - [x] Rakennustila ja intro pysäyttävät hahmon taas: uusi `Util/CharacterLock` (WalkSpeed/hyppy 0
+        ja AutoRotate pois lukituksen ajan, palvelimen välissä lähettämä WalkSpeed ei pääse
+        liikuttamaan) korvaa toimimattoman `PlayerModule:GetControls():Disable()`n
+        `BuildController`issa ja `IntroController`issa (intro odotti puuttuvaa moduulia 5 s turhaan).
+        Laudat seisovat lukituksen ajan. Testattu Studiossa: lukittuna W + välilyönti 0,00 studia,
+        avauksen jälkeen kävely/hyppy palaavat. Itse rakennustilaa en avannut testissä
+  - [x] Animaatiot (`Client/Ride/RideAnimator`, säädöt `Config.Ride.Anim`): skeitissä potku
+        takajalalla + käsien heilunta, rullatessa tasapainoasento, kallistus kaarteisiin;
+        potkulaudalla kädet tangolla, vartalo/pää/lauta kallistuvat ja kääntyvät kaarteeseen,
+        hitaasta lähtiessä potku. Toimii myös muiden pelaajien hahmoille (luetaan liikkeestä).
+        Hahmot käyttävät nyt `AnimationConstraint`-niveliä (Avatar Joint Upgrade), ei Motor6D:tä –
+        siksi aiemmat staattiset asennot eivät näkyneet. Testattu Studiossa (skeitti)
+  - [x] Skeittitemput: joka 3. hyppy laudalla on automaattisesti kickflip, heelflip tai 360
+        shove-it (`Config.Ride.Tricks`). Oma client laskee hypyt ja näyttää tempun heti,
+        `RideTrick`-remote -> `RideService` asettaa hahmolle attribuutin `RideTrick`, jolla muut
+        clientit näyttävät saman. Testattu Studiossa: 3. ja 6. hyppy -> temppu (`ShoveIt:1`,
+        `ShoveIt:2`), lauta pyörähti ilmassa, ei virheitä. Kickflipiä/heelflipiä ei osunut arvontaan
+- [ ] Testaa playtestissä: laudat (asento R6-hahmolla ei ole tehty), tietokoneen siirto rakennustilassa,
+      pienentyvä guide, iso minimappi ajossa, inspect autosta
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. Max Players = 6 (kriittinen, ks. Vaihe 4)
