@@ -161,4 +161,16 @@ return {
     ["hq.desc.Fountain"] = "Marmorinen suihkulähde. Heitä kolikko onneksi!",
     ["hq.desc.Gazebo"] = "Katettu nurkkaus ulkotaukoihin.",
     ["hq.desc.YardStatue"] = "Kultainen valvoja kirjoittaa täydellistä sakkoa.",
+    -- tornin vaiheet (HQCatalog.Tower): "Taso {level} tuo:" ja tasonnousun lista
+    ["unlock.tower"] = "Päämaja saa {name}",
+    ["hq.ext.SteelFrame"] = "teräsrungon",
+    ["hq.ext.RoofTerrace"] = "kattoterassin",
+    ["hq.ext.WhiteBands"] = "valkoiset kerroslaatat",
+    ["hq.ext.Pergola"] = "valaistun pergolan katolle",
+    ["hq.ext.PergolaNeon"] = "neonviivan pergolaan",
+    ["hq.ext.Balconies"] = "lasiparvekkeet",
+    ["hq.ext.LedColumns"] = "LED-pylväät",
+    ["hq.ext.SkyGarden"] = "kattopuutarhan",
+    ["hq.ext.RoofLounge"] = "kattoloungen ja baarin",
+    ["hq.ext.RoofPool"] = "kattoaltaan",
 }

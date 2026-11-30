@@ -421,13 +421,17 @@ function Section.build(page, ctx)
 
     local function paintOffice(level)
         local stage = HQLayout.stageFor(level)
-        local total = #HQExterior.Features
+        -- the small outside pieces and the tower milestones count together; at a level
+        -- that has both the tower milestone is shown, it changes the building more
+        local total = #HQExterior.Features + #HQCatalog.Tower
         local done, upcoming = 0, nil
-        for _, feature in HQExterior.Features do
-            if feature.Level <= level then
-                done += 1
-            elseif not upcoming then
-                upcoming = feature
+        for _, list in { HQCatalog.Tower, HQExterior.Features } do
+            for _, feature in list do
+                if feature.Level <= level then
+                    done += 1
+                elseif not upcoming or feature.Level < upcoming.Level then
+                    upcoming = feature
+                end
             end
         end
         officeStage.Text = L("upgrades.office_stage", { stage = stage, max = #HQCatalog.Stages, floors = HQExterior.floorsFor(level), n = done, total = total })

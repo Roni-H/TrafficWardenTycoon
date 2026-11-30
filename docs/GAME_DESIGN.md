@@ -13,6 +13,25 @@ sakkorahoilla valvontaimperiumin: parempia varusteita, apulaisia, kameroita ja u
 "Olen kaupungin pelätyin (ja rikkain) parkkivalvoja." Hauska, kevyt sävy: ylimielinen
 kuljettaja huutaa, viitta heiluu, sakkolappu paukahtaa tuulilasiin.
 
+## Avaus: sedän toimisto (ensimmäiset 30 sekuntia)
+
+Tarina: "Your uncle left you this place. Make it the best Traffic Warden HQ." Uusi pelaaja
+aloittaa sedän rähjäisestä toimistosta (rikkinäinen kyltti roikkuu yhden ketjun varassa,
+likaiset ikkunat, laudat ikkunassa, laatikoita ja jätesäkkejä oven vieressä).
+
+1. **0–8 s** kamera esittelee rähjäisen toimiston, ruudulla yksi lyhyt rivi muutaman sekunnin
+   (`IntroController`). Välilyönnin pito ohittaa.
+2. **8–10 s** kamera liukuu pelaajan taakse, pelaaja saa ohjauksen ja oppaan nuoli osoittaa
+   ensimmäiseen autoon.
+3. **10–25 s** ensimmäinen sakko: rahaa, ääni ja rarity-paljastus (oppaan askeleet Inspect + Decide).
+4. **25–30 s** ensimmäinen korjaus: oven vieressä on työkalupakki ja tikkaat, E pohjassa →
+   $50 (`Config.Intro.RepairCost`) → uusi yrityskyltti ilmestyy heti, kipinät, ääni ja
+   "OPEN FOR BUSINESS!" (oppaan askel Repair, `RepairController`).
+
+Rähjäisyys ei ole oma tallennuskenttä: toimisto näyttää rähjäiseltä niin kauan kuin opas on
+askelissa 1–3 (`Shared/Onboarding`), joten vanhat tallennukset näyttävät aina normaalilta.
+Rähjäisyys näkyy vain pelaajalle itselleen; muut pelaajat näkevät tavallisen toimiston.
+
 ## Ydinsilmukka (30 sekuntia)
 
 1. Näe laittomasti pysäköity auto (merkki + nimi, esim. "Blocking a hydrant")
@@ -56,10 +75,17 @@ päätöksen jälkeen.
 
 ## Toimisto (HQ Park, 6 tonttia)
 
-- Rakennus on pieni ja kasvaa ylöspäin: enintään **3 kerrosta** (2. tasolla 12, 3. tasolla 25),
-  jokainen kerros sisustettava. Kerrosten välillä U-portaat takaseinällä (kävellään).
-- Tontin etuosa on **piha** (HQCatalog.Yard), johon pelaaja rakentaa pihaesineitä (suihkulähde,
-  puut, penkit, nimikyltti …). Keskipolku ovelle pysyy vapaana.
+- Rakennus täyttää suurimman osan tontista (56 x 64 → 80 x 72) ja kasvaa ylöspäin: enintään
+  **6 kerrosta** (tasoilla 1, 5, 10, 18, 27, 38), jokainen kerros sisustettava. Kerrosten välillä
+  U-portaat takaseinällä (kävellään); kattoterassin jälkeen portaat jatkuvat katolle lasikoppiin.
+- **Torni kehittyy tasoittain** (HQCatalog.Tower, piirto HQRendererCore.buildTower): teräsrunko (2),
+  kattoterassi (3), valkoiset kerroslaatat (6), valaistu pergola (8), neonviiva (12), lasiparvekkeet
+  (16), LED-pylväät (22), kattopuutarha (30), lounge + baari (34), kattoallas (44). Näkyy
+  Upgrades-valikossa ja tasonnousun listassa. Pergolan jälkeen katon koristeet (HQExterior) ovat
+  pergolan päällä.
+- Rakennuksen edessä on kivetty etupiha (tason koristeet), kadun vieressä pieni **piha**
+  (HQCatalog.Yard, 18 nastaa syvä), johon pelaaja rakentaa pihaesineitä (suihkulähde, puut,
+  penkit, nimikyltti …). Keskipolku ovelle pysyy vapaana.
 - **Sivuovi** +X-seinässä vie suoraan parkkipaikan 8 garage bay -ruutuun.
 - Tyylit: seinät, lattia, katto, julkisivu, pihan pohja ja brändiväri.
 - Rakennustila: välilehdet (Työ, Koneet, Huonekalut, Koristeet, Piha, Tyyli), 3D-esikatselut,

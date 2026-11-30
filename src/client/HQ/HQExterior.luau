@@ -31,9 +31,9 @@ local ORIGIN = HQCatalog.Origin
 local HEIGHT = HQCatalog.WallHeight
 local RGB, V = Color3.fromRGB, Vector3.new
 local M = Enum.Material
--- The level pieces stay in a strip in front of the building (up to 14 studs deep): the
--- rest of the front yard (HQCatalog.Yard) is the player's to decorate.
-local SIDEWALK_EDGE = HQCatalog.Yard.MinZ * HQCatalog.CellSize + 1 + 14
+-- The level pieces stay in a strip in front of the building (up to 14 studs deep) that ends
+-- before the front yard (HQCatalog.Yard), which is the player's to decorate.
+local SIDEWALK_EDGE = HQCatalog.Yard.MinZ * HQCatalog.CellSize
 local LOT_LEFT = 52 -- how far the left yard reaches from the centre line
 
 local GOLD, DARK, METAL, WHITE = RGB(236, 186, 60), RGB(34, 36, 42), RGB(160, 166, 176), RGB(240, 242, 246)
@@ -56,6 +56,12 @@ local function world(x, y, z)
 end
 
 local function part(name, size, x, y, z, color, material, props)
+    -- the front of the roof is a terrace under a pergola (HQRendererCore): roof pieces meant
+    -- for that part stand on top of the pergola instead
+    local canopy = ctx.Canopy
+    if canopy and props and props.Parent == ctx.Roof and y >= ctx.RoofY - 0.5 and z >= canopy.From then
+        y += canopy.Lift
+    end
     local p = Instance.new("Part")
     p.Name = name
     p.Size = size
@@ -1118,7 +1124,8 @@ end
 
 --[[
     info = { Ground = Folder, Roof = Folder, Width, Depth, Floors, RoofY (top of the building,
-             studs above the floor), Level, Tiers = { [upgradeId] = tier }, Name, Brand,
+             studs above the floor), Canopy (the pergola over the roof terrace: { From, Lift },
+             or nil), Level, Tiers = { [upgradeId] = tier }, Name, Brand,
              Obstacles = { Folder } (already placed parts nothing may go into, e.g. the shell),
              Transform (how those were placed: their CFrame = Transform * build-space CFrame) }
 ]]
@@ -1134,6 +1141,7 @@ function HQExterior.build(info)
         Front = math.clamp(SIDEWALK_EDGE - info.Depth - 1, 6, 14),
         LeftW = LOT_LEFT - info.Width / 2,
         RoofY = info.RoofY,
+        Canopy = info.Canopy, -- { From = z where the pergola starts, Lift = its height } or nil
         Floors = info.Floors,
         Level = info.Level,
         Name = info.Name,

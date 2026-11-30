@@ -75,9 +75,9 @@ local function findItem(hq, id)
     return nil
 end
 
--- The building got smaller (it grows up now), a staircase and a side door: once per save, move
--- every item that no longer fits to a free spot (any floor), or refund it in full.
-local LAYOUT_VERSION = 4 -- 4: the staircase replaced the lift
+-- The building got smaller (it grows up now), a staircase, a side door, a smaller yard: once
+-- per save, move every item that no longer fits to a free spot (any floor), or refund it in full.
+local LAYOUT_VERSION = 5 -- 4: the staircase replaced the lift, 5: the yard starts further out (12/2026)
 local function fixIndoorItems(player, hq, level)
     if hq.LayoutV == LAYOUT_VERSION then
         return false

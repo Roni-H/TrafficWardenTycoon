@@ -11,9 +11,12 @@
     item's front faces the street at rotation 0. shape: "Ball", "Cyl" (an upright cylinder:
     size = diameter, height, diameter) or "Sign" (a block with the company name on its front).
 
-    Floors: the building has up to 3 storeys (HQCatalog.Floors) and a front yard. An item's
-    F is its floor: 1..3 inside, 0 = the yard (items with Yard = true). Old saves have no F:
+    Floors: the building has up to 6 storeys (HQCatalog.Floors) and a front yard. An item's
+    F is its floor: 1..6 inside, 0 = the yard (items with Yard = true). Old saves have no F:
     that is floor 1. Flat items (rugs, lawns) lie on the floor and may go under furniture.
+
+    Tower: what the building itself gains on the way up (steel frame, roof terrace, pergola,
+    balconies, a rooftop pool ...), drawn by Client/HQ/HQRendererCore. Texts hq.ext.<Id>.
 
     Names are texts: hq.item.<id>, hq.desc.<id> and hq.effect.<id> (items with Effects),
     hq.category.<Id>, hq.layout.<Id>, hq.style.<key> and hq.look.<Id>.
@@ -38,25 +41,68 @@ HQCatalog.MaxItems = 260
 HQCatalog.SellRate = 0.5
 HQCatalog.DoorCells = 2 -- half width of the front door, in cells
 
--- One stage per 10 levels. Width x Depth in studs. The building stays compact (it grows up
--- instead, see Floors) so the front of the lot is a yard the player decorates.
--- Sizes only ever grow (stage 1 was 30 x 36 until 11/2026: too tight with the stairs and the
--- computer desk in it), so every item placed in an older, smaller office still fits.
+-- One stage per 10 levels. Width x Depth in studs. The building fills most of the lot and
+-- grows up (see Floors); only a strip by the street is the yard the player decorates.
+-- Sizes only ever grow (12/2026: 38 x 40 .. 64 x 56 became 56 x 64 .. 80 x 72, the office
+-- looked tiny on its lot), so every item placed in an older, smaller office still fits.
+-- Depth stays <= 72: HQExterior's strip in front of the building must end before the yard;
+-- width stays <= 80: the lot's sign stands at x = -41 and the garage lot starts at x = 53.
 HQCatalog.Stages = {
-    { UnlockLevel = 1, Width = 38, Depth = 40 },
-    { UnlockLevel = 10, Width = 42, Depth = 42 },
-    { UnlockLevel = 20, Width = 46, Depth = 44 },
-    { UnlockLevel = 30, Width = 52, Depth = 48 },
-    { UnlockLevel = 40, Width = 58, Depth = 52 },
-    { UnlockLevel = 50, Width = 64, Depth = 56 },
+    { UnlockLevel = 1, Width = 56, Depth = 64 },
+    { UnlockLevel = 10, Width = 60, Depth = 66 },
+    { UnlockLevel = 20, Width = 64, Depth = 68 },
+    { UnlockLevel = 30, Width = 70, Depth = 70 },
+    { UnlockLevel = 40, Width = 76, Depth = 72 },
+    { UnlockLevel = 50, Width = 80, Depth = 72 },
 }
 
 -- Storeys the player can furnish. Every storey has the footprint of the current stage.
+-- Unlock levels only ever move down, so a floor an old save furnished is still open.
 HQCatalog.Floors = {
     { UnlockLevel = 1 },
-    { UnlockLevel = 12 },
-    { UnlockLevel = 25 },
+    { UnlockLevel = 5 },
+    { UnlockLevel = 10 },
+    { UnlockLevel = 18 },
+    { UnlockLevel = 27 },
+    { UnlockLevel = 38 },
 }
+
+-- The building's own milestones (on top of the floors and stages): each one changes how the
+-- whole tower looks. HQRendererCore draws them; the Upgrades menu and the level-up list show
+-- them next to the HQExterior features (texts hq.ext.<Id>).
+HQCatalog.Tower = {
+    { Level = 2, Id = "SteelFrame" }, -- dark steel columns up the corners and the facade
+    { Level = 3, Id = "RoofTerrace" }, -- the stairs go on up to a deck with glass railings
+    { Level = 6, Id = "WhiteBands" }, -- white slab edges at every floor
+    { Level = 8, Id = "Pergola" }, -- a lit canopy over the roof terrace
+    { Level = 12, Id = "PergolaNeon" }, -- a neon line in the brand colour along the canopy
+    { Level = 16, Id = "Balconies" }, -- glass balconies on the upper floors
+    { Level = 22, Id = "LedColumns" }, -- LED strips up the front columns
+    { Level = 30, Id = "SkyGarden" }, -- trees and hedges on the roof
+    { Level = 34, Id = "RoofLounge" }, -- sofas and a bar under the canopy
+    { Level = 44, Id = "RoofPool" }, -- a rooftop pool with loungers
+}
+
+-- true when the tower milestone `id` is reached at `level`.
+function HQCatalog.hasTower(level: number, id: string): boolean
+    for _, step in HQCatalog.Tower do
+        if step.Id == id then
+            return level >= step.Level
+        end
+    end
+    return false
+end
+
+-- How many tower milestones are reached at `level` (they come in level order).
+function HQCatalog.towerCount(level: number): number
+    local count = 0
+    for _, step in HQCatalog.Tower do
+        if level >= step.Level then
+            count += 1
+        end
+    end
+    return count
+end
 
 -- Studs from the ground floor up to the floor of storey `floor` (0 for the yard).
 function HQCatalog.floorY(floor: number?): number
@@ -77,10 +123,12 @@ HQCatalog.ComputerZone = { X = -4, Z = 9, W = 8, D = 7 }
 HQCatalog.StairZone = { X = -7, Z = 1, W = 5, D = 8 }
 -- The side door in the +X wall (the garage side): cells Z .. Z + D - 1 next to that wall.
 HQCatalog.SideDoor = { Z = 4, D = 4 }
--- The front yard between the building and the street (cells, inclusive). It is the yard of
--- the biggest stage, so it never moves; PathHalf cells either side of the centre line stay
--- free as the path to the front door.
-HQCatalog.Yard = { MinX = -21, MaxX = 20, MinZ = 35, MaxZ = 51, PathHalf = 2 }
+-- The front yard by the street (cells, inclusive): z 86..104 studs from the back wall. It is
+-- in front of the biggest stage, so it never moves; between it and the building is a paved
+-- forecourt with HQExterior's level pieces. PathHalf cells either side of the centre line
+-- stay free as the path to the front door. Until 12/2026 it began at MinZ = 35 (HQService
+-- moves the old yard items once, LAYOUT_VERSION 5).
+HQCatalog.Yard = { MinX = -21, MaxX = 20, MinZ = 43, MaxZ = 51, PathHalf = 2 }
 
 -- Garage bays are not built inside: they stand in these 8 fixed slots on the parking lot
 -- left of the office (seen from the street, Plot_<i>.Block.ParkingLot), between the white

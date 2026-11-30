@@ -4,14 +4,25 @@
     Everything is local: every client draws every office from the data it has.
     The shell is rebuilt when size, storeys, floor plan or style changes; items are diffed.
 
-    Storeys: the building has 1..3 furnishable storeys (Shared/HQLayout.floorsFor) joined by
+    Storeys: the building has 1..6 furnishable storeys (Shared/HQLayout.floorsFor) joined by
     a U-shaped staircase by the back wall (walk up and down it). The +X wall has a
-    side door with a path to the garage bays on the parking lot. The front of the lot is a
-    yard (style Yard) the player decorates with yard items (floor 0).
+    side door with a path to the garage bays on the parking lot. In front of the building is
+    a paved forecourt, then by the street a yard (style Yard) the player decorates with yard
+    items (floor 0).
+
+    Tower (HQCatalog.Tower): milestones that change the whole building as the player levels
+    up - a steel frame, a walkable roof terrace (the stairs go up into a glass hut on the
+    roof), slab bands, a lit pergola, balconies, LED columns, a sky garden, a lounge and a
+    rooftop pool. See buildTower.
 
     Build mode looks at one storey at a time: setViewFloor(n) hides everything above floor
     n (parts carry the attribute Storey: storey s is visible when s <= n; a ceiling has
     s + 0.5). setViewFloor(nil) shows everything.
+
+    Run-down (company.Rundown, Shared/Onboarding): the uncle's old office a new player
+    starts with - grimy walls and windows, a broken sign hanging by one corner instead of
+    the company sign, boxes, bin bags and a tyre by the door. The first repair clears the
+    flag and the shell is built again with the real sign.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,6 +47,10 @@ local LIGHT_SPACING = 18
 local GLASS = Color3.fromRGB(120, 168, 205)
 local YARD_FRONT = 104 -- studs from the back wall to the street edge of the yard
 local YARD_HALF = 44
+local YARD_START = HQCatalog.Yard.MinZ * CELL -- the forecourt (paved) ends, the yard begins
+local FRAME = Color3.fromRGB(34, 38, 48) -- the steel frame, pergola and railings
+local BAND = Color3.fromRGB(238, 240, 244) -- white slab edges
+local PERGOLA_HEIGHT = 10 -- studs from the roof terrace up to the pergola canopy
 local PARKING_EDGE = 53 -- where the garage parking lot starts (+X, studs from the centre line)
 
 local HQRenderer = {}
@@ -64,6 +79,10 @@ local itemsKey = nil -- accent + name: when it changes every item is built again
 local items = {} -- [id] = { Model, Key }
 local viewFloor = nil -- nil = everything visible
 local currentFloors = 1
+local rundown = false -- the shell being built is the uncle's run-down office
+
+local GRIME = Color3.fromRGB(92, 80, 62)
+local DIRTY_GLASS = Color3.fromRGB(118, 106, 80)
 
 local function block(parent, name, size, position, color, material, transparency, storey)
     local part = Instance.new("Part")
@@ -107,6 +126,14 @@ local function wall(x0, z0, x1, z1, kind, look, bottom, facade)
         end
         local size = if alongX then Vector3.new(width, to - from, thickness) else Vector3.new(thickness, to - from, width)
         local shift = if alongX then Vector3.new(offset, 0, 0) else Vector3.new(0, 0, offset)
+        if rundown then
+            -- grimy: walls lose their colour, glass goes brown and almost opaque
+            if material == Enum.Material.Glass then
+                color, material, transparency = DIRTY_GLASS, Enum.Material.SmoothPlastic, 0.12
+            else
+                color = color:Lerp(GRIME, 0.45)
+            end
+        end
         block(shell, "Wall", size, middle + shift + Vector3.new(0, (from + to) / 2, 0), color, material, transparency)
     end
     if kind == "Solid" or bottom > 0 then
@@ -163,6 +190,65 @@ local function buildSign(depth, accent)
     signLabel.TextScaled = true
     signLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.25)
     signLabel.Parent = gui
+end
+
+-- Run-down office: one decorative piece (no collisions), placed with a full CFrame.
+local function junk(name, size, cframe, color, material, shape)
+    local part = block(shell, name, size, cframe.Position, color, material)
+    part.CFrame = cframe
+    part.CanCollide = false
+    part.CanQuery = false
+    if shape then
+        part.Shape = shape
+    end
+    return part
+end
+
+-- The uncle's old sign: weathered boards hanging from one chain, the other end dropped,
+-- faded paint peeling off and dead bulbs. No text: there is no company yet.
+local function buildBrokenSign(depth)
+    local WOOD = Color3.fromRGB(96, 72, 50)
+    local hinge = ORIGIN + Vector3.new(-10.5, DOOR_HEIGHT + 3.4, -depth - 0.55)
+    local tilt = CFrame.new(hinge) * CFrame.Angles(0, 0, math.rad(-13))
+    junk("BrokenSign", Vector3.new(21, 3, 0.4), tilt * CFrame.new(10.5, -1.5, 0), WOOD, Enum.Material.WoodPlanks)
+    -- faded paint, only half of it left
+    junk("BrokenSignPaint", Vector3.new(9, 1.6, 0.06), tilt * CFrame.new(6, -1.5, -0.22), Color3.fromRGB(150, 138, 112), Enum.Material.SmoothPlastic)
+    junk("BrokenSignPaint", Vector3.new(3.4, 1.2, 0.06), tilt * CFrame.new(14.6, -1.7, -0.22), Color3.fromRGB(140, 128, 104), Enum.Material.SmoothPlastic)
+    -- a crack across the boards
+    junk("BrokenSignCrack", Vector3.new(0.18, 3.1, 0.08), tilt * CFrame.new(11.4, -1.5, -0.23) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(30, 22, 16))
+    -- dead bulbs along the top
+    for i = 1, 4 do
+        junk("DeadBulb", Vector3.new(0.5, 0.5, 0.5), tilt * CFrame.new(2 + i * 4, 0.15, -0.3), Color3.fromRGB(70, 70, 66), Enum.Material.Glass, Enum.PartType.Ball)
+    end
+    -- the chain that holds, and the snapped one swinging from the wall bracket
+    local CHAIN = Color3.fromRGB(58, 56, 54)
+    junk("SignChain", Vector3.new(0.15, 1.2, 0.15), CFrame.new(hinge + Vector3.new(0, 0.6, 0.2)), CHAIN, Enum.Material.Metal)
+    junk("SignBracket", Vector3.new(0.5, 0.3, 0.9), CFrame.new(ORIGIN + Vector3.new(10.5, DOOR_HEIGHT + 4, -depth - 0.45)), CHAIN, Enum.Material.Metal)
+    junk("SignChain", Vector3.new(0.15, 1.6, 0.15), CFrame.new(ORIGIN + Vector3.new(10.5, DOOR_HEIGHT + 3.1, -depth - 0.8)) * CFrame.Angles(0, 0, math.rad(10)), CHAIN, Enum.Material.Metal)
+end
+
+-- Boxes, bin bags and an old tyre by the door, boards across a window, weeds.
+local function buildJunk(depth)
+    local front = -depth
+    local function at(x, y, z, yaw)
+        return CFrame.new(ORIGIN + Vector3.new(x, y, front - z)) * CFrame.Angles(0, math.rad(yaw or 0), 0)
+    end
+    local CARD = Color3.fromRGB(176, 140, 92)
+    junk("Box", Vector3.new(3, 2.4, 3), at(13, 1.2, 2.2, 10), CARD, Enum.Material.Fabric)
+    junk("Box", Vector3.new(2.2, 1.8, 2.2), at(13.4, 3.3, 2.1, -16), CARD:Lerp(Color3.new(0, 0, 0), 0.12), Enum.Material.Fabric)
+    junk("Box", Vector3.new(2, 1.6, 2), at(16, 0.8, 1.8, 28), CARD:Lerp(Color3.new(1, 1, 1), 0.08), Enum.Material.Fabric)
+    local BAG = Color3.fromRGB(26, 28, 30)
+    junk("BinBag", Vector3.new(2.4, 2, 2.4), at(-14.2, 1, 1.9), BAG, Enum.Material.Plastic, Enum.PartType.Ball)
+    junk("BinBag", Vector3.new(2, 1.7, 2), at(-16.1, 0.85, 2.6), BAG, Enum.Material.Plastic, Enum.PartType.Ball)
+    junk("Tyre", Vector3.new(0.9, 2.6, 2.6), at(18.6, 0.45, 3.4) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(30, 30, 32), Enum.Material.Rubber, Enum.PartType.Cylinder)
+    -- two boards nailed across the front window left of the door
+    local WOOD = Color3.fromRGB(120, 92, 62)
+    junk("Board", Vector3.new(9, 0.7, 0.25), at(-12.5, 6.5, 0.15) * CFrame.Angles(0, 0, math.rad(17)), WOOD, Enum.Material.WoodPlanks)
+    junk("Board", Vector3.new(9, 0.7, 0.25), at(-12.5, 6.5, 0.3) * CFrame.Angles(0, 0, math.rad(-15)), WOOD:Lerp(Color3.new(0, 0, 0), 0.1), Enum.Material.WoodPlanks)
+    local WEED = Color3.fromRGB(96, 120, 52)
+    for _, x in { -18, -6.5, 7, 11, 20 } do
+        junk("Weed", Vector3.new(0.9, 1.1, 0.9), at(x, 0.5, 0.9, x * 13), WEED, Enum.Material.Grass)
+    end
 end
 
 -- One face of an upper storey: slab edge, glass and mullions (in the roof folder, so
@@ -316,13 +402,39 @@ local function flight(parent, x0, x1, za, ya, zb, yb, look, accent, storey, rail
     end
 end
 
--- The staircase: for every storey below the top a flight up to the landing and one on to
--- the next floor, with the walls around them; the top floor gets rails around its opening.
-local function buildStairs(floors, walls, accent)
-    if floors < 2 then
+-- A glass hut over the stair opening on the roof terrace, open towards the street where
+-- flight B comes up. y0: the roof's surface.
+local function buildStairHut(y0, storey)
+    local h = 8
+    local function at(x, y, z)
+        return ORIGIN + Vector3.new(x, y0 + y, -z)
+    end
+    local back, front = STAIR.Back - 0.6, STAIR.Front + 1
+    local x0, x1 = STAIR.X0 - 0.3, STAIR.X1 + 0.3
+    local function pane(size, x, z)
+        block(roof, "HutGlass", size, at(x, h / 2, z), GLASS, Enum.Material.Glass, 0.45, storey)
+    end
+    pane(Vector3.new(0.3, h, front - back), x0, (back + front) / 2)
+    pane(Vector3.new(0.3, h, front - back), x1, (back + front) / 2)
+    pane(Vector3.new(x1 - x0, h, 0.3), (x0 + x1) / 2, back)
+    pane(Vector3.new(x1 - STAIR.BX1, h, 0.3), (STAIR.BX1 + x1) / 2, front)
+    for _, corner in { { x0, back }, { x1, back }, { x0, front }, { x1, front }, { STAIR.BX1, front } } do
+        block(roof, "HutPost", Vector3.new(0.6, h, 0.6), at(corner[1], h / 2, corner[2]), FRAME, Enum.Material.Metal, nil, storey)
+    end
+    local cap = block(roof, "HutRoof", Vector3.new(x1 - x0 + 1.4, 0.6, front - back + 3), at((x0 + x1) / 2, h + 0.3, (back + front) / 2 + 1), FRAME, Enum.Material.Metal, nil, storey)
+    ceilingLight(cap, 14)
+end
+
+-- The staircase: for every level below the top a flight up to the landing and one on to
+-- the next; the top gets rails around its opening. `levels` counts the floors the stairs
+-- reach: the storeys, plus the roof when there is a terrace (roofTop: the top is the roof,
+-- with a glass hut over the opening).
+local function buildStairs(levels, walls, accent, roofTop)
+    if levels < 2 then
         return
     end
     local frame = Color3.fromRGB(60, 64, 74)
+    local floors = levels
     for storey = 1, floors do
         local y0 = HQCatalog.floorY(storey)
         local top = storey == floors
@@ -349,16 +461,47 @@ local function buildStairs(floors, walls, accent)
                 ORIGIN + Vector3.new((STAIR.BX0 + STAIR.AX1) / 2, mid - 0.3, -(STAIR.Back + STAIR.Landing) / 2), Color3.fromRGB(196, 190, 180), Enum.Material.Concrete, nil, storey)
             -- flight B: from the landing up to the next floor (it comes out at the front)
             flight(roof, STAIR.BX0, STAIR.BX1, STAIR.Landing, mid, STAIR.Front, y1, walls, accent, storey)
+        elseif roofTop then
+            buildStairHut(y0, storey)
         end
     end
 end
 
 local roofSignLabel
 
--- Storeys 2..floors on top of the ground floor, then the roof with its details.
+-- x along the street from the centre line, y up from the ground floor, z from the back wall
+-- towards the street (studs, like the rest of this file).
+local function at(x, y, z)
+    return ORIGIN + Vector3.new(x, y, -z)
+end
+
+-- A piece only for the look: nothing collides with it.
+local function deco(name, size, x, y, z, color, material, transparency, storey)
+    local part = block(roof, name, size, at(x, y, z), color, material, transparency, storey)
+    part.CanCollide = false
+    return part
+end
+
+local function ball(part)
+    part.Shape = Enum.PartType.Ball
+    return part
+end
+
+local function glow(part, color, range, brightness)
+    local light = Instance.new("PointLight")
+    light.Color = color
+    light.Range = range
+    light.Brightness = brightness
+    light.Shadows = false
+    light.Parent = part
+end
+
+-- Storeys 2..floors on top of the ground floor, then the roof: a terrace once RoofTerrace is
+-- reached (buildTower), else a parapet; machinery at the back and the lit company name.
 local function buildUpperFloors(size, floors, level, walls, floorLook, roofLook, facade, accent)
     roofSignLabel = nil
     local halfWidth, depth = size.Width / 2, size.Depth
+    local terrace = HQCatalog.hasTower(level, "RoofTerrace")
     for storey = 2, floors do
         local y = HQCatalog.floorY(storey)
         local x0, x1, z0, z1 = -halfWidth, halfWidth, 0, depth
@@ -370,46 +513,63 @@ local function buildUpperFloors(size, floors, level, walls, floorLook, roofLook,
         for _, carpet in slab(roof, "UpperFloor", -halfWidth + 0.6, halfWidth - 0.6, 0.6, depth - 0.6, y + 0.04, 0.08, floorLook.Color, floorLook.Material, storey - 0.5, true) do
             carpet.CanCollide = false
         end
-        slab(roof, "Slab", -halfWidth - 0.3, halfWidth + 0.3, -0.3, depth + 0.3, y + STOREY + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, storey + 0.5, storey < floors)
+        slab(roof, "Slab", -halfWidth - 0.3, halfWidth + 0.3, -0.3, depth + 0.3, y + STOREY + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, storey + 0.5, storey < floors or terrace)
         ceilingLamps(size, y + STOREY - 0.15, storey + 0.5)
     end
 
-    -- Roof edge (parapet) and machinery on top, then the lit company name.
-    local top = HQCatalog.floorY(floors) + (if floors == 1 then HEIGHT else STOREY) + SLAB
+    local top = HQCatalog.floorY(floors + 1)
     local roofStorey = floors + 0.5
-    local centreZ = -depth / 2
-    if floors >= 2 then
+    if floors >= 2 and not terrace then
         for _, edge in {
-            { Vector3.new(size.Width + 0.6, 1.4, 0.6), Vector3.new(0, 0, -depth / 2) },
-            { Vector3.new(size.Width + 0.6, 1.4, 0.6), Vector3.new(0, 0, depth / 2) },
-            { Vector3.new(0.6, 1.4, depth), Vector3.new(-halfWidth, 0, 0) },
-            { Vector3.new(0.6, 1.4, depth), Vector3.new(halfWidth, 0, 0) },
+            { Vector3.new(size.Width + 0.6, 1.4, 0.6), 0 },
+            { Vector3.new(size.Width + 0.6, 1.4, 0.6), depth },
         } do
-            block(roof, "Parapet", edge[1], ORIGIN + Vector3.new(0, top + 0.7, centreZ) + edge[2], walls.Color, walls.Material, nil, roofStorey)
+            block(roof, "Parapet", edge[1], at(0, top + 0.7, edge[2]), walls.Color, walls.Material, nil, roofStorey)
         end
-        local units = math.clamp(math.floor(size.Width / 16), 1, 4)
-        for i = 1, units do
-            local x = -size.Width / 2 + size.Width * (i - 0.5) / units
-            block(roof, "AirUnit", Vector3.new(5, 3, 4), ORIGIN + Vector3.new(x, top + 1.5, centreZ + depth * 0.25), Color3.fromRGB(176, 180, 186), Enum.Material.DiamondPlate, nil, roofStorey)
-            local fan = block(roof, "Fan", Vector3.new(0.2, 2.6, 2.6), ORIGIN + Vector3.new(x, top + 3.05, centreZ + depth * 0.25), Color3.fromRGB(60, 62, 68), nil, nil, roofStorey)
-            fan.Shape = Enum.PartType.Cylinder
-            fan.CFrame = CFrame.new(fan.Position) * CFrame.Angles(0, 0, math.rad(90))
-        end
-        local width = math.min(size.Width * 0.8, 44)
-        local height = math.clamp(width / 7, 3.5, 6.5)
-        roofSignLabel = companySign(roof, width, ORIGIN + Vector3.new(0, top + 1.4 + height / 2, -depth + 1.2), height, accent, roofStorey)
         for _, side in { -1, 1 } do
-            block(roof, "SignLeg", Vector3.new(0.5, height + 1.4, 0.5), ORIGIN + Vector3.new(side * width * 0.4, top + (height + 1.4) / 2, -depth + 1.8), Color3.fromRGB(60, 62, 68), nil, nil, roofStorey)
+            block(roof, "Parapet", Vector3.new(0.6, 1.4, depth), at(side * halfWidth, top + 0.7, depth / 2), walls.Color, walls.Material, nil, roofStorey)
         end
     end
-    -- Antenna on the tall versions, helipad on the biggest.
+    if floors < 2 and not terrace then
+        return
+    end
+    -- Air units by the back wall on the garage side: clear of the stair hut (x < -4) and the
+    -- terrace on the front half.
+    local span = halfWidth - 10
+    local units = math.clamp(math.floor(span / 8), 1, 4)
+    for i = 1, units do
+        local x = 6 + span * (i - 0.5) / units
+        local z = math.max(depth * 0.12, 5)
+        block(roof, "AirUnit", Vector3.new(5, 3, 4), at(x, top + 1.5, z), Color3.fromRGB(176, 180, 186), Enum.Material.DiamondPlate, nil, roofStorey)
+        local fan = block(roof, "Fan", Vector3.new(0.2, 2.6, 2.6), at(x, top + 3.05, z), Color3.fromRGB(60, 62, 68), nil, nil, roofStorey)
+        fan.Shape = Enum.PartType.Cylinder
+        fan.CFrame = CFrame.new(fan.Position) * CFrame.Angles(0, 0, math.rad(90))
+    end
+    -- The company name on the front edge: above the glass railing on a terrace, on top of the
+    -- pergola's frame once there is one.
+    local width = math.min(size.Width * 0.8, 44)
+    local height = math.clamp(width / 7, 3.5, 6.5)
+    local foot, base, z = top, top + 1.4, depth - 1.2
+    if HQCatalog.hasTower(level, "Pergola") then
+        foot = top + PERGOLA_HEIGHT + 0.7
+        base, z = foot + 0.6, depth - 0.2
+    elseif terrace then
+        base = top + 4
+    end
+    roofSignLabel = companySign(roof, width, at(0, base + height / 2, z), height, accent, roofStorey)
+    for _, side in { -1, 1 } do
+        local legHeight = base + height - foot
+        block(roof, "SignLeg", Vector3.new(0.5, legHeight, 0.5), at(side * width * 0.4, foot + legHeight / 2, z - 0.6), Color3.fromRGB(60, 62, 68), nil, nil, roofStorey)
+    end
+    -- Antenna on the tall versions, helipad on the biggest: both on the back half.
     if floors >= 3 and level >= 40 then
-        block(roof, "Antenna", Vector3.new(0.8, 22, 0.8), ORIGIN + Vector3.new(size.Width * 0.3, top + 11, centreZ - depth * 0.2), Color3.fromRGB(200, 202, 208), Enum.Material.Metal, nil, roofStorey)
-        local beacon = block(roof, "Beacon", Vector3.new(1.2, 1.2, 1.2), ORIGIN + Vector3.new(size.Width * 0.3, top + 22.4, centreZ - depth * 0.2), Color3.fromRGB(255, 50, 50), Enum.Material.Neon, nil, roofStorey)
+        local x, az = -halfWidth + 4, depth * 0.2
+        block(roof, "Antenna", Vector3.new(0.8, 22, 0.8), at(x, top + 11, az), Color3.fromRGB(200, 202, 208), Enum.Material.Metal, nil, roofStorey)
+        local beacon = block(roof, "Beacon", Vector3.new(1.2, 1.2, 1.2), at(x, top + 22.4, az), Color3.fromRGB(255, 50, 50), Enum.Material.Neon, nil, roofStorey)
         beacon.Shape = Enum.PartType.Ball
     end
     if level >= 50 then
-        local pad = block(roof, "Helipad", Vector3.new(0.3, 20, 20), ORIGIN + Vector3.new(-size.Width * 0.2, top + 0.2, centreZ - depth * 0.15), Color3.fromRGB(52, 56, 64), Enum.Material.Concrete, nil, roofStorey)
+        local pad = block(roof, "Helipad", Vector3.new(0.3, 20, 20), at(halfWidth * 0.4, top + 0.2, depth * 0.3), Color3.fromRGB(52, 56, 64), Enum.Material.Concrete, nil, roofStorey)
         pad.Shape = Enum.PartType.Cylinder
         pad.CFrame = CFrame.new(pad.Position) * CFrame.Angles(0, 0, math.rad(90))
         local mark = block(roof, "HelipadMark", Vector3.new(14, 0.05, 14), pad.Position + Vector3.new(0, 0.18, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, 1, roofStorey)
@@ -439,6 +599,283 @@ local function buildUpperFloors(size, floors, level, walls, floorLook, roofLook,
         h.TextScaled = true
         h.TextColor3 = Color3.fromRGB(255, 255, 255)
         h.Parent = gui
+    end
+end
+
+-- The tower milestones (HQCatalog.Tower) ---------------------------------------------------
+--[[
+    The roof is split in two: the back half has the stair hut, the air units, the antenna and
+    the helipad; the front half (from depth * 0.5) is the terrace - the deck, the pergola,
+    the garden, the lounge and the pool. Every piece is in the roof folder with a Storey, so
+    build mode hides it with the storeys above the one being furnished. HQExterior's roof
+    pieces come later and make room for all of this.
+]]
+
+local TERRACE_FROM = 0.5 -- the deck starts at depth * this
+local PERGOLA_FROM = 0.52 -- the pergola's back row of posts
+local PLANTER_IN = 3.4 -- studs from the front edge to the planters and lamps on the terrace
+local CONCRETE = Color3.fromRGB(70, 74, 82)
+local LEAVES = Color3.fromRGB(64, 150, 72)
+
+-- Where the steel columns stand along the front: the corners and every ~14 studs, but none
+-- in front of the door, its canopy and the company sign.
+local function frontColumns(halfWidth)
+    local bays = math.max(2, math.round(halfWidth * 2 / 14))
+    local list = {}
+    for i = 0, bays do
+        local x = -halfWidth + halfWidth * 2 * i / bays
+        if i == 0 or i == bays or math.abs(x) >= 12 then
+            table.insert(list, x)
+        end
+    end
+    return list
+end
+
+-- ... and along a side wall from the back corner (the front corner is in frontColumns),
+-- leaving the side door free on the garage side.
+local function sideColumns(depth, skipDoor)
+    local bays = math.max(2, math.round(depth / 14))
+    local door0 = HQCatalog.SideDoor.Z * CELL - 2
+    local door1 = (HQCatalog.SideDoor.Z + HQCatalog.SideDoor.D) * CELL + 2
+    local list = {}
+    for i = 0, bays - 1 do
+        local z = depth * i / bays
+        if not (skipDoor and z > door0 and z < door1) then
+            table.insert(list, z)
+        end
+    end
+    return list
+end
+
+-- SteelFrame: dark columns up every storey and a band at every floor line; WhiteBands makes
+-- the bands white and deeper, LedColumns puts an LED strip on the front columns.
+local function buildFrame(size, floors, level, accent)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    local led = HQCatalog.hasTower(level, "LedColumns")
+    local white = HQCatalog.hasTower(level, "WhiteBands")
+    local spots = {}
+    for _, x in frontColumns(halfWidth) do
+        table.insert(spots, { X = x, Z = depth, Front = true })
+    end
+    for _, z in sideColumns(depth, false) do
+        table.insert(spots, { X = -halfWidth, Z = z })
+    end
+    for _, z in sideColumns(depth, true) do
+        table.insert(spots, { X = halfWidth, Z = z })
+    end
+    for storey = 1, floors do
+        local y0, y1 = HQCatalog.floorY(storey), HQCatalog.floorY(storey + 1)
+        for _, spot in spots do
+            block(roof, "Column", Vector3.new(1.4, y1 - y0, 1.4), at(spot.X, (y0 + y1) / 2, spot.Z), FRAME, Enum.Material.Metal, nil, storey)
+            if led and spot.Front then
+                deco("ColumnLed", Vector3.new(0.4, y1 - y0 - 0.6, 0.1), spot.X, (y0 + y1) / 2, spot.Z + 0.75, accent, Enum.Material.Neon, nil, storey)
+            end
+        end
+    end
+    local height = if white then 1.8 else 1.1
+    local color = if white then BAND else FRAME
+    local material = if white then Enum.Material.SmoothPlastic else Enum.Material.Metal
+    for storey = 2, floors + 1 do
+        local y = HQCatalog.floorY(storey) - SLAB / 2
+        local s = storey - 0.5 -- the ceiling of the storey below
+        for _, z in { 0, depth } do
+            block(roof, "Band", Vector3.new(size.Width + 1.6, height, 1.2), at(0, y, z), color, material, nil, s)
+        end
+        for _, side in { -1, 1 } do
+            block(roof, "Band", Vector3.new(1.2, height, depth), at(side * halfWidth, y, depth / 2), color, material, nil, s)
+        end
+    end
+end
+
+-- Balconies: a white slab with glass on three sides on every upper storey, left and right
+-- in turn up the facade.
+local function buildBalconies(size, floors)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    local width = math.clamp(size.Width * 0.3, 12, 20)
+    local out = 3.6
+    for storey = 2, floors do
+        local y = HQCatalog.floorY(storey)
+        local x = (if storey % 2 == 0 then -1 else 1) * halfWidth * 0.5
+        block(roof, "Balcony", Vector3.new(width, 0.6, out), at(x, y - 0.3, depth + out / 2), BAND, Enum.Material.SmoothPlastic, nil, storey)
+        block(roof, "BalconyGlass", Vector3.new(width, 3, 0.2), at(x, y + 1.5, depth + out - 0.1), GLASS, Enum.Material.Glass, 0.5, storey)
+        for _, edge in { -1, 1 } do
+            block(roof, "BalconyGlass", Vector3.new(0.2, 3, out), at(x + edge * (width / 2 - 0.1), y + 1.5, depth + out / 2), GLASS, Enum.Material.Glass, 0.5, storey)
+        end
+        deco("BalconyRail", Vector3.new(width + 0.2, 0.25, 0.3), x, y + 3.1, depth + out - 0.1, FRAME, Enum.Material.Metal, nil, storey)
+    end
+end
+
+-- RoofTerrace: a deck over the front half, glass railings round the whole roof, planters with
+-- bushes and two lamps along the front. (The stairs and their hut: buildStairs.)
+local function buildTerrace(size, floors, top)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    local s = floors + 0.5
+    local from, to = depth * TERRACE_FROM, depth - 0.8
+    -- only 0.05 above the roof, so HQExterior's roof pieces may still stand on it
+    block(roof, "Deck", Vector3.new(size.Width - 1.6, 0.3, to - from), at(0, top - 0.1, (from + to) / 2), Color3.fromRGB(156, 112, 74), Enum.Material.WoodPlanks, nil, s)
+    local e = 0.5
+    local function railing(sx, sz, x, z)
+        block(roof, "RailGlass", Vector3.new(sx, 3.2, sz), at(x, top + 1.6, z), GLASS, Enum.Material.Glass, 0.55, s)
+        deco("RailTop", Vector3.new(math.max(sx, 0.4), 0.3, math.max(sz, 0.4)), x, top + 3.35, z, FRAME, Enum.Material.Metal, nil, s)
+    end
+    railing(size.Width - 2 * e, 0.25, 0, depth - e)
+    railing(size.Width - 2 * e, 0.25, 0, e)
+    railing(0.25, depth - 2 * e, -halfWidth + e, depth / 2)
+    railing(0.25, depth - 2 * e, halfWidth - e, depth / 2)
+    local z = depth - PLANTER_IN
+    local lampX = halfWidth - 2.2
+    for _, side in { -1, 1 } do
+        deco("TerraceLampPost", Vector3.new(0.3, 5.5, 0.3), side * lampX, top + 2.75, z, FRAME, Enum.Material.Metal, nil, s)
+        local head = ball(deco("TerraceLamp", Vector3.new(0.9, 0.9, 0.9), side * lampX, top + 5.8, z, Color3.fromRGB(255, 238, 200), Enum.Material.Neon, nil, s))
+        glow(head, Color3.fromRGB(255, 226, 170), 16, 1.4)
+    end
+    local span = lampX * 2 - 4
+    local count = math.max(2, math.floor(span / 8))
+    for i = 1, count do
+        local x = -span / 2 + span * (i - 0.5) / count
+        local w = span / count - 2
+        block(roof, "TerracePlanter", Vector3.new(w, 1.4, 1.8), at(x, top + 0.7, z), CONCRETE, Enum.Material.Concrete, nil, s)
+        local bushes = math.max(1, math.floor(w / 1.8))
+        for b = 1, bushes do
+            local bx = x - w / 2 + w * (b - 0.5) / bushes
+            ball(deco("TerraceBush", Vector3.new(1.9, 1.9, 1.9), bx, top + 1.9, z, LEAVES, Enum.Material.Grass, nil, s))
+        end
+    end
+end
+
+-- Pergola: a white canopy on dark posts over the terrace, with lights under it; PergolaNeon
+-- adds a line in the brand colour along its edge. Returns nothing: the company sign finds
+-- the canopy's top from PERGOLA_HEIGHT.
+local function buildPergola(size, floors, level, accent, top)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    local s = floors + 0.5
+    local z0, z1 = depth * PERGOLA_FROM, depth + 0.5
+    local y = top + PERGOLA_HEIGHT
+    local count = math.max(2, math.round(size.Width / 18) + 1)
+    for i = 0, count - 1 do
+        local x = -halfWidth + 1.2 + (size.Width - 2.4) * i / (count - 1)
+        for _, z in { z0 + 0.8, depth - 1.4 } do
+            block(roof, "PergolaPost", Vector3.new(1.2, PERGOLA_HEIGHT, 1.2), at(x, top + PERGOLA_HEIGHT / 2, z), FRAME, Enum.Material.Metal, nil, s)
+        end
+    end
+    block(roof, "PergolaRoof", Vector3.new(size.Width + 1, 0.8, z1 - z0), at(0, y, (z0 + z1) / 2), Color3.fromRGB(226, 226, 230), Enum.Material.Concrete, nil, s)
+    for _, edge in {
+        { Vector3.new(size.Width + 1.6, 1.4, 0.6), 0, z1 },
+        { Vector3.new(size.Width + 1.6, 1.4, 0.6), 0, z0 },
+        { Vector3.new(0.6, 1.4, z1 - z0), -halfWidth - 0.5, (z0 + z1) / 2 },
+        { Vector3.new(0.6, 1.4, z1 - z0), halfWidth + 0.5, (z0 + z1) / 2 },
+    } do
+        block(roof, "PergolaBeam", edge[1], at(edge[2], y, edge[3]), FRAME, Enum.Material.Metal, nil, s)
+    end
+    local columns = math.max(1, math.floor(size.Width / 12))
+    local rows = math.max(1, math.floor((z1 - z0) / 10))
+    for c = 1, columns do
+        for r = 1, rows do
+            local lamp = deco("Lamp", Vector3.new(4, 0.15, 1.2), -halfWidth + size.Width * (c - 0.5) / columns, y - 0.47, z0 + (z1 - z0) * (r - 0.5) / rows, Color3.fromRGB(255, 246, 224), Enum.Material.Neon, nil, s)
+            if (c + r) % 2 == 0 then
+                ceilingLight(lamp, 16) -- every other one is enough light, and cheaper
+            end
+        end
+    end
+    if HQCatalog.hasTower(level, "PergolaNeon") then
+        deco("PergolaNeon", Vector3.new(size.Width + 1.7, 0.3, 0.1), 0, y + 0.3, z1 + 0.33, accent, Enum.Material.Neon, nil, s)
+        for _, side in { -1, 1 } do
+            deco("PergolaNeon", Vector3.new(0.1, 0.3, z1 - z0), side * (halfWidth + 0.83), y + 0.3, (z0 + z1) / 2, accent, Enum.Material.Neon, nil, s)
+        end
+    end
+end
+
+-- SkyGarden: two trees in big planters at the back of the terrace and hedges along its sides.
+local function buildSkyGarden(size, floors, top)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    local s = floors + 0.5
+    for _, side in { -1, 1 } do
+        local x, z = side * halfWidth * 0.62, depth * 0.6
+        block(roof, "GardenPlanter", Vector3.new(4, 1.6, 4), at(x, top + 0.8, z), CONCRETE, Enum.Material.Concrete, nil, s)
+        deco("GardenSoil", Vector3.new(3.6, 0.1, 3.6), x, top + 1.62, z, Color3.fromRGB(80, 56, 40), Enum.Material.Ground, nil, s)
+        deco("GardenTrunk", Vector3.new(0.8, 4.5, 0.8), x, top + 3.85, z, Color3.fromRGB(110, 76, 48), Enum.Material.Wood, nil, s)
+        ball(deco("GardenLeaves", Vector3.new(4.6, 4.6, 4.6), x, top + 6.6, z, LEAVES, Enum.Material.Grass, nil, s))
+        ball(deco("GardenLeaves", Vector3.new(3.2, 3.2, 3.2), x + 0.8, top + 7.6, z - 0.5, Color3.fromRGB(50, 130, 60), Enum.Material.Grass, nil, s))
+    end
+    local from, to = depth * PERGOLA_FROM + 2.5, depth - PLANTER_IN - 1.2
+    for _, side in { -1, 1 } do
+        block(roof, "GardenHedge", Vector3.new(1.4, 1.8, to - from), at(side * (halfWidth - 2.2), top + 0.9, (from + to) / 2), Color3.fromRGB(56, 132, 64), Enum.Material.Grass, nil, s)
+    end
+end
+
+-- RoofLounge: a rug, an L-shaped sofa and a table facing the street on the left, a bar with
+-- stools at the back of the terrace.
+local function buildLounge(size, floors, accent, top)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    local s = floors + 0.5
+    local x, z = -halfWidth * 0.42, depth * 0.78
+    local SOFA, WOOD = Color3.fromRGB(236, 232, 224), Color3.fromRGB(150, 104, 66)
+    deco("LoungeRug", Vector3.new(12, 0.06, 8), x, top + 0.09, z, accent:Lerp(Color3.new(0, 0, 0), 0.35), Enum.Material.Fabric, nil, s)
+    block(roof, "LoungeSofa", Vector3.new(10, 1.2, 2.4), at(x, top + 0.6, z - 3), SOFA, Enum.Material.Fabric, nil, s)
+    block(roof, "LoungeSofa", Vector3.new(10, 1.6, 0.8), at(x, top + 1.6, z - 4), SOFA, Enum.Material.Fabric, nil, s)
+    block(roof, "LoungeSofa", Vector3.new(2.4, 1.2, 6), at(x - 5, top + 0.6, z), SOFA, Enum.Material.Fabric, nil, s)
+    block(roof, "LoungeSofa", Vector3.new(0.8, 1.6, 6), at(x - 5.8, top + 1.6, z), SOFA, Enum.Material.Fabric, nil, s)
+    for _, cushion in { { x - 2.5, z - 3.4 }, { x + 1.5, z - 3.4 }, { x - 5.4, z + 1 } } do
+        deco("LoungeCushion", Vector3.new(1.4, 1.2, 0.5), cushion[1], top + 1.7, cushion[2], accent, Enum.Material.Fabric, nil, s)
+    end
+    block(roof, "LoungeTable", Vector3.new(4, 0.3, 2.4), at(x + 0.5, top + 1.1, z), WOOD, Enum.Material.WoodPlanks, nil, s)
+    deco("LoungeTableLeg", Vector3.new(1, 0.95, 1), x + 0.5, top + 0.48, z, FRAME, Enum.Material.Metal, nil, s)
+    local bx, bz = 0, depth * 0.62
+    block(roof, "Bar", Vector3.new(9, 3.4, 1.6), at(bx, top + 1.7, bz), WOOD, Enum.Material.WoodPlanks, nil, s)
+    deco("BarTop", Vector3.new(9.6, 0.2, 2.2), bx, top + 3.5, bz, Color3.fromRGB(240, 238, 232), Enum.Material.Marble, nil, s)
+    deco("BarNeon", Vector3.new(9, 0.25, 0.1), bx, top + 0.6, bz + 0.85, accent, Enum.Material.Neon, nil, s)
+    for i = -1, 1 do
+        deco("BarStoolPost", Vector3.new(0.3, 2.2, 0.3), bx + i * 3, top + 1.1, bz + 1.8, FRAME, Enum.Material.Metal, nil, s)
+        deco("BarStool", Vector3.new(1.3, 0.3, 1.3), bx + i * 3, top + 2.3, bz + 1.8, accent, Enum.Material.Fabric, nil, s)
+    end
+end
+
+-- RoofPool: a white-rimmed pool with lit water on the right of the terrace, two loungers.
+local function buildPool(size, floors, top)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    local s = floors + 0.5
+    local w, d = math.min(18, halfWidth * 0.75), 8
+    local x, z = halfWidth * 0.45, depth * 0.78
+    local RIM = Color3.fromRGB(244, 244, 246)
+    for _, side in { -1, 1 } do
+        block(roof, "PoolRim", Vector3.new(w + 1.6, 1.2, 0.8), at(x, top + 0.6, z + side * (d / 2 + 0.4)), RIM, Enum.Material.Slate, nil, s)
+        block(roof, "PoolRim", Vector3.new(0.8, 1.2, d), at(x + side * (w / 2 + 0.4), top + 0.6, z), RIM, Enum.Material.Slate, nil, s)
+    end
+    local water = deco("PoolWater", Vector3.new(w, 0.9, d), x, top + 0.5, z, Color3.fromRGB(70, 180, 235), Enum.Material.Glass, 0.25, s)
+    water.Reflectance = 0.15
+    glow(water, Color3.fromRGB(90, 200, 255), 14, 1.2)
+    for i = 0, 1 do
+        local lx, lz = x + w / 2 + 2.6, z - 2 + i * 4.4
+        block(roof, "Lounger", Vector3.new(2.2, 0.6, 5.2), at(lx, top + 0.7, lz), RIM, Enum.Material.SmoothPlastic, nil, s)
+        local back = deco("LoungerBack", Vector3.new(2.2, 0.4, 1.8), lx, top + 1.4, lz - 2, RIM, Enum.Material.SmoothPlastic, nil, s)
+        back.CFrame = back.CFrame * CFrame.Angles(math.rad(35), 0, 0) -- the raised back, towards the building
+    end
+end
+
+-- Everything the reached tower milestones add to the building.
+local function buildTower(size, floors, level, accent)
+    local top = HQCatalog.floorY(floors + 1)
+    if HQCatalog.hasTower(level, "SteelFrame") then
+        buildFrame(size, floors, level, accent)
+    end
+    if HQCatalog.hasTower(level, "Balconies") then
+        buildBalconies(size, floors)
+    end
+    if not HQCatalog.hasTower(level, "RoofTerrace") then
+        return
+    end
+    buildTerrace(size, floors, top)
+    if HQCatalog.hasTower(level, "Pergola") then
+        buildPergola(size, floors, level, accent, top)
+    end
+    if HQCatalog.hasTower(level, "SkyGarden") then
+        buildSkyGarden(size, floors, top)
+    end
+    if HQCatalog.hasTower(level, "RoofLounge") then
+        buildLounge(size, floors, accent, top)
+    end
+    if HQCatalog.hasTower(level, "RoofPool") then
+        buildPool(size, floors, top)
     end
 end
 
@@ -500,17 +937,27 @@ local function buildSideDoor(halfWidth, accent)
     label.Parent = gui
 end
 
--- The front yard: ground in the yard style, a paved path from the door to the street.
+-- In front of the building: a paved forecourt (HQExterior's level pieces stand on it), then
+-- by the street the yard in the yard style, behind a low kerb. A paved path runs from the
+-- door to the street through both.
 local function buildYard(depth, yardLook)
-    local length = YARD_FRONT - depth
-    if length <= 1 then
-        return
+    local door = HQCatalog.DoorCells * CELL
+    local court = YARD_START - depth
+    if court > 0.5 then
+        local forecourt = block(shell, "Forecourt", Vector3.new(YARD_HALF * 2, 0.1, court), ORIGIN + Vector3.new(0, 0.03, -(depth + YARD_START) / 2), Color3.fromRGB(150, 152, 158), Enum.Material.Concrete)
+        forecourt.CanCollide = false
     end
-    local midZ = -(depth + YARD_FRONT) / 2
+    local length = YARD_FRONT - YARD_START
+    local midZ = -(YARD_START + YARD_FRONT) / 2
     local ground = block(shell, "YardGround", Vector3.new(YARD_HALF * 2, 0.1, length), ORIGIN + Vector3.new(0, 0.03, midZ), yardLook.Color, yardLook.Material)
     ground.CanCollide = false
-    local door = HQCatalog.DoorCells * CELL
-    local path = block(shell, "YardPath", Vector3.new(door * 2 + 2, 0.12, length), ORIGIN + Vector3.new(0, 0.05, midZ), Color3.fromRGB(196, 192, 184), Enum.Material.Pavement)
+    for _, side in { -1, 1 } do
+        local width = YARD_HALF - door - 1
+        local kerb = block(shell, "YardKerb", Vector3.new(width, 0.4, 0.6), ORIGIN + Vector3.new(side * (door + 1 + width / 2), 0.2, -(YARD_START + 0.3)), Color3.fromRGB(110, 114, 122), Enum.Material.Concrete)
+        kerb.CanCollide = false
+    end
+    local pathLength = YARD_FRONT - depth
+    local path = block(shell, "YardPath", Vector3.new(door * 2 + 2, 0.12, pathLength), ORIGIN + Vector3.new(0, 0.05, -(depth + YARD_FRONT) / 2), Color3.fromRGB(196, 192, 184), Enum.Material.Pavement)
     path.CanCollide = false
     if yardLook.Border then
         for _, side in { -1, 1 } do
@@ -530,9 +977,10 @@ local function pick(style, key)
     return options[style[key] or 1] or options[1]
 end
 
-local function buildShell(stage, layoutId, style, level)
+local function buildShell(stage, layoutId, style, level, isRundown)
     shell:ClearAllChildren()
     signLabel = nil
+    rundown = isRundown == true
     local size = HQCatalog.Stages[stage]
     local halfWidth, depth = size.Width / 2, size.Depth
     local walls, floor, roofLook = pick(style, "Walls"), pick(style, "Floor"), pick(style, "Roof")
@@ -559,7 +1007,12 @@ local function buildShell(stage, layoutId, style, level)
     wall(door, depth - inset, halfWidth, depth - inset, frontKind, walls, nil, facade)
     wall(-door, depth - inset, door, depth - inset, "Solid", walls, DOOR_HEIGHT)
     buildPartitions(layoutId, HQLayout.bounds(stage), walls)
-    buildSign(depth, accent)
+    if rundown then
+        buildBrokenSign(depth)
+        buildJunk(depth)
+    else
+        buildSign(depth, accent)
+    end
     buildEntrance(depth)
     buildSideDoor(halfWidth, accent)
     buildYard(depth, yardLook)
@@ -567,10 +1020,13 @@ local function buildShell(stage, layoutId, style, level)
     roof = Instance.new("Folder")
     roof.Name = "Roof"
     roof.Parent = shell
-    slab(roof, "Roof", -halfWidth - 0.75, halfWidth + 0.75, -0.75, depth + 0.75, HEIGHT + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, 1.5, floors >= 2)
+    -- with a roof terrace the stairs go on up through the roof
+    local terrace = HQCatalog.hasTower(level, "RoofTerrace")
+    slab(roof, "Roof", -halfWidth - 0.75, halfWidth + 0.75, -0.75, depth + 0.75, HEIGHT + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, 1.5, floors >= 2 or terrace)
     ceilingLamps(size, HEIGHT - 0.15, 1.5)
     buildUpperFloors(size, floors, level, walls, floor, roofLook, facade, accent)
-    buildStairs(floors, walls, accent)
+    buildStairs(floors + (if terrace then 1 else 0), walls, accent, terrace)
+    buildTower(size, floors, level, accent)
     self.setViewFloor(viewFloor)
 end
 
@@ -627,14 +1083,16 @@ local function render()
     hq.Style = hq.Style or {}
     local stage = HQLayout.stageFor(level)
     local floors = HQLayout.floorsFor(level)
-    local parts = { stage, floors, if level >= 50 then 1 else 0, if level >= 40 then 1 else 0, hq.Layout }
+    local isRundown = company ~= nil and company.Rundown == true
+    local parts = { stage, floors, if level >= 50 then 1 else 0, if level >= 40 then 1 else 0, HQCatalog.towerCount(level), hq.Layout, if isRundown then 1 else 0 }
     for _, key in HQCatalog.StyleOrder do
         table.insert(parts, hq.Style[key] or 1)
     end
     local key = table.concat(parts, ",")
     if key ~= shellKey then
         shellKey = key
-        buildShell(stage, hq.Layout, hq.Style, level)
+        buildShell(stage, hq.Layout, hq.Style, level, isRundown)
+        rundown = false -- only the shell is grimy: upper storeys / items built later are not
         place(shell)
     end
     syncItems(hq, company and company.Name or "")
@@ -656,6 +1114,10 @@ local function render()
             Depth = size.Depth,
             Floors = floors,
             RoofY = HQCatalog.floorY(floors) + (if floors == 1 then HEIGHT else STOREY) + SLAB,
+            -- roof pieces over the terrace go on top of the pergola
+            Canopy = if HQCatalog.hasTower(level, "RoofTerrace") and HQCatalog.hasTower(level, "Pergola")
+                then { From = size.Depth * PERGOLA_FROM, Lift = PERGOLA_HEIGHT + 0.4 }
+                else nil,
             Level = level,
             Tiers = tiers,
             Name = company and company.Name or "",

@@ -3,7 +3,7 @@
     HQLayout - the building rules, shared so the build mode shows exactly what the server
     accepts. `hq` is { Layout, Style, Items = { { Id, Item, X, Z, R, F? } } }.
 
-    F is the item's floor: 1..3 inside the building, 0 = the front yard. Old saves have no
+    F is the item's floor: 1..6 inside the building, 0 = the front yard. Old saves have no
     F, which means the ground floor (yard items always get F = 0). Garage bays stand in the
     fixed parking slots and ignore F.
 ]]
@@ -209,7 +209,7 @@ local function blockedBy(hq, level: number, floor: number, x: number, z: number,
 end
 
 -- true | false, reason (a Locale token). Does not check money or limits.
--- floor: 1..3 inside, 0 for the yard (default: the item's usual place).
+-- floor: 1..6 inside, 0 for the yard (default: the item's usual place).
 function HQLayout.canPlace(hq, level: number, itemId: string, x: number, z: number, rotation: number, ignoreId: number?, floor: number?)
     local definition = HQCatalog.Items[itemId]
     if definition.Outdoor then

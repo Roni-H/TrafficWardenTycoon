@@ -161,4 +161,16 @@ return {
     ["hq.desc.Fountain"] = "A marble fountain. Throw a coin for luck!",
     ["hq.desc.Gazebo"] = "A roofed corner for breaks outside.",
     ["hq.desc.YardStatue"] = "A golden warden writing the perfect ticket.",
+    -- the tower milestones (HQCatalog.Tower), after "Level {level} adds:" and in the level-up list
+    ["unlock.tower"] = "HQ gets {name}",
+    ["hq.ext.SteelFrame"] = "a steel frame",
+    ["hq.ext.RoofTerrace"] = "a roof terrace",
+    ["hq.ext.WhiteBands"] = "white floor bands",
+    ["hq.ext.Pergola"] = "a lit pergola on the roof",
+    ["hq.ext.PergolaNeon"] = "a neon line on the pergola",
+    ["hq.ext.Balconies"] = "glass balconies",
+    ["hq.ext.LedColumns"] = "LED columns",
+    ["hq.ext.SkyGarden"] = "a sky garden",
+    ["hq.ext.RoofLounge"] = "a rooftop lounge and bar",
+    ["hq.ext.RoofPool"] = "a rooftop pool",
 }
