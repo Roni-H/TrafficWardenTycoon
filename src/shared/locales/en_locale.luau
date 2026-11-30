@@ -254,6 +254,7 @@ return {
     ["kick.serverFull"] = "This server is full. Please join again to find one with room.",
     ["admin.money"] = "Money added: {amount}",
     ["admin.max_level"] = "Raised to max level",
+    ["admin.level"] = "Level set to {level}",
     ["prompt.inspect"] = "Inspect",
     ["prompt.computer"] = "Use computer",
     ["prompt.computer_object"] = "Company management",

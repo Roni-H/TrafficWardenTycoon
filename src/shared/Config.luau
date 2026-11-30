@@ -37,7 +37,8 @@ local Config = {
     -- Test commands (AdminService). The place owner is always an admin.
     Admin = {
         UserIds = {}, -- other admins, e.g. { 123456 }
-        Commands = { Money = "/money", MaxLevel = "/maxlevel", Codes = "/codes" }, -- /codes opens the code tool
+        -- /codes opens the code tool, "/level 20" sets the level (for testing the HQ stages)
+        Commands = { Money = "/money", MaxLevel = "/maxlevel", Level = "/level", Codes = "/codes" },
         MoneyAmount = 500000,
         CooldownSeconds = 0.5,
     },

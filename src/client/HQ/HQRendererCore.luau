@@ -4,25 +4,32 @@
     Everything is local: every client draws every office from the data it has.
     The shell is rebuilt when size, storeys, floor plan or style changes; items are diffed.
 
-    Storeys: the building has 1..6 furnishable storeys (Shared/HQLayout.floorsFor) joined by
-    a U-shaped staircase by the back wall (walk up and down it). The +X wall has a
+    Storeys: the building has 1..3 furnishable storeys (Shared/HQLayout.floorsFor: one until
+    level 20, two from 20, three from 30). From the second storey on, the front of the office is
+    an atrium: an open lobby up through every storey under a skylight, with open flights of
+    stairs (floating treads, glass sides) on its left - see buildAtrium. The +X wall has a
     side door with a path to the garage bays on the parking lot. In front of the building is
     a paved forecourt, then by the street a yard (style Yard) the player decorates with yard
     items (floor 0).
 
+    Condition (HQCatalog.conditionFor): levels 1-9 the uncle's run-down house (grimy walls,
+    brown glass, old punched windows whatever the facade style, a boarded window, rust
+    streaks, cracks, a broken gutter, water stains, junk outside, bare bulbs); 10-14 repaired
+    but unpainted (primer walls, streaky glass, painters' gear, bare tubes until NewLights at
+    13); from 15 painted in the chosen styles with the chosen facade.
+
     Tower (HQCatalog.Tower): milestones that change the whole building as the player levels
-    up - a steel frame, a walkable roof terrace (the stairs go up into a glass hut on the
-    roof), slab bands, a lit pergola, balconies, LED columns, a sky garden, a lounge and a
-    rooftop pool. See buildTower.
+    up - clean-up, new lights, renovation, a steel frame, the atrium, slab bands, balconies,
+    LED columns, and from 40 a walkable roof terrace (the last flight goes up into a glass
+    hut on the roof), a lit pergola, a sky garden, a lounge and a rooftop pool. See buildTower.
 
     Build mode looks at one storey at a time: setViewFloor(n) hides everything above floor
     n (parts carry the attribute Storey: storey s is visible when s <= n; a ceiling has
     s + 0.5). setViewFloor(nil) shows everything.
 
-    Run-down (company.Rundown, Shared/Onboarding): the uncle's old office a new player
-    starts with - grimy walls and windows, a broken sign hanging by one corner instead of
-    the company sign, boxes, bin bags and a tyre by the door. The first repair clears the
-    flag and the shell is built again with the real sign.
+    Broken sign (company.Rundown, Shared/Onboarding): until the first repair the front sign
+    hangs by one corner; the repair puts up the company sign. The rest of the wear stays
+    until level 10.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -79,10 +86,29 @@ local itemsKey = nil -- accent + name: when it changes every item is built again
 local items = {} -- [id] = { Model, Key }
 local viewFloor = nil -- nil = everything visible
 local currentFloors = 1
-local rundown = false -- the shell being built is the uncle's run-down office
+local condition = "Fresh" -- HQCatalog.conditionFor: how worn the shell being built looks
 
 local GRIME = Color3.fromRGB(92, 80, 62)
 local DIRTY_GLASS = Color3.fromRGB(118, 106, 80)
+local PRIMER = Color3.fromRGB(206, 202, 192) -- bare plaster before the painters come
+local LIGHT_WOOD = Color3.fromRGB(196, 160, 112)
+
+-- The ground floor's walls and windows as the condition has them: grimy walls and brown,
+-- nearly opaque glass in the run-down office; bare primer and streaky glass when unpainted.
+local function weathered(color, material, transparency)
+    if condition == "Rundown" then
+        if material == Enum.Material.Glass then
+            return DIRTY_GLASS, Enum.Material.SmoothPlastic, 0.28
+        end
+        return color:Lerp(GRIME, 0.6), material, transparency
+    elseif condition == "Unpainted" then
+        if material == Enum.Material.Glass then
+            return GLASS:Lerp(DIRTY_GLASS, 0.75), Enum.Material.Glass, 0.25
+        end
+        return color:Lerp(PRIMER, 0.85), Enum.Material.Plaster, transparency
+    end
+    return color, material, transparency
+end
 
 local function block(parent, name, size, position, color, material, transparency, storey)
     local part = Instance.new("Part")
@@ -126,14 +152,7 @@ local function wall(x0, z0, x1, z1, kind, look, bottom, facade)
         end
         local size = if alongX then Vector3.new(width, to - from, thickness) else Vector3.new(thickness, to - from, width)
         local shift = if alongX then Vector3.new(offset, 0, 0) else Vector3.new(0, 0, offset)
-        if rundown then
-            -- grimy: walls lose their colour, glass goes brown and almost opaque
-            if material == Enum.Material.Glass then
-                color, material, transparency = DIRTY_GLASS, Enum.Material.SmoothPlastic, 0.12
-            else
-                color = color:Lerp(GRIME, 0.45)
-            end
-        end
+        color, material, transparency = weathered(color, material, transparency)
         block(shell, "Wall", size, middle + shift + Vector3.new(0, (from + to) / 2, 0), color, material, transparency)
     end
     if kind == "Solid" or bottom > 0 then
@@ -167,7 +186,8 @@ local function buildPartitions(layoutId, bounds, look)
             if HQLayout.isPartition(layoutId, x, z) then
                 local along = z == 7 and HQCatalog.Layouts[layoutId].Back
                 local size = if along then Vector3.new(CELL, PARTITION_HEIGHT, 0.4) else Vector3.new(0.4, PARTITION_HEIGHT, CELL)
-                block(shell, "Partition", size, ORIGIN + Vector3.new((x + 0.5) * CELL, PARTITION_HEIGHT / 2, -(z + 0.5) * CELL), look.Color, look.Material)
+                local color, material = weathered(look.Color, look.Material)
+                block(shell, "Partition", size, ORIGIN + Vector3.new((x + 0.5) * CELL, PARTITION_HEIGHT / 2, -(z + 0.5) * CELL), color, material)
             end
         end
     end
@@ -251,6 +271,170 @@ local function buildJunk(depth)
     end
 end
 
+-- A worn-look piece (no collisions) with a full CFrame, in `parent` (the roof folder for
+-- things under the ceiling, so build mode hides them with it).
+local function wear(parent, name, size, cframe, color, material, transparency, storey)
+    local part = block(parent, name, size, cframe.Position, color, material, transparency, storey)
+    part.CFrame = cframe
+    part.CanCollide = false
+    part.CanQuery = false
+    part.CastShadow = false
+    return part
+end
+
+-- A flat round spot (a stain or a puddle): a thin cylinder lying on the floor or ceiling.
+local function spot(parent, name, diameter, x, y, z, color, material, transparency, storey)
+    local part = wear(parent, name, Vector3.new(0.04, diameter, diameter),
+        CFrame.new(ORIGIN + Vector3.new(x, y, -z)) * CFrame.Angles(0, 0, math.rad(90)), color, material, transparency, storey)
+    part.Shape = Enum.PartType.Cylinder
+    return part
+end
+
+-- The uncle's run-down house (levels 1-9): rust streaks and cracks on the front, a patch where
+-- the plaster fell off, a broken gutter hanging off the roof, water stains on the ceiling with a
+-- puddle under one, cobwebs in the back corners. (The junk outside: buildJunk.)
+local function buildWear(depth, halfWidth)
+    local front = depth + 0.03
+    local function onFront(x, y, roll)
+        return CFrame.new(ORIGIN + Vector3.new(x, y, -front)) * CFrame.Angles(0, 0, math.rad(roll or 0))
+    end
+    local STAIN, RUST = Color3.fromRGB(58, 50, 38), Color3.fromRGB(122, 72, 40)
+    -- streaks down from the window sills and from the roof edge
+    for i, x in { -21.5, -16, -7.5, 8.5, 15, 21 } do
+        local length = 1.6 + (i % 3) * 0.6
+        wear(shell, "Streak", Vector3.new(0.45 + (i % 2) * 0.35, length, 0.05), onFront(x, 3 - length / 2, 0), STAIN, Enum.Material.SmoothPlastic, 0.3)
+        local high = 1.8 + ((i + 1) % 3) * 0.7
+        wear(shell, "Streak", Vector3.new(0.4, high, 0.05), onFront(x + 2.2, HEIGHT - high / 2, 0), if i % 2 == 0 then RUST else STAIN, Enum.Material.SmoothPlastic, 0.35)
+    end
+    -- cracks: a few dark zig-zag segments
+    for _, crack in { { 16.5, 12.6, 30 }, { 17.6, 11.6, -25 }, { 18.3, 10.7, 40 }, { -19.5, 1.9, -35 }, { -18.6, 1.1, 20 } } do
+        wear(shell, "Crack", Vector3.new(0.14, 1.4, 0.06), onFront(crack[1], crack[2], crack[3]), Color3.fromRGB(34, 28, 22), Enum.Material.SmoothPlastic)
+    end
+    -- the plaster has come off here: bare bricks
+    wear(shell, "BareBrick", Vector3.new(2.6, 1.6, 0.06), onFront(19.5, 1.5, 4), Color3.fromRGB(150, 84, 64), Enum.Material.Brick)
+    -- the gutter: still on its brackets on the left, snapped off and hanging on the right
+    local GUTTER = Color3.fromRGB(96, 88, 80)
+    local gutterY, gutterZ = HEIGHT + 0.2, depth + 1.05
+    local fixed = halfWidth + 2
+    wear(shell, "Gutter", Vector3.new(fixed, 0.6, 0.6), CFrame.new(ORIGIN + Vector3.new(-halfWidth + fixed / 2, gutterY, -gutterZ)), GUTTER, Enum.Material.Metal)
+    local hinge = ORIGIN + Vector3.new(2, gutterY, -gutterZ)
+    local drop = CFrame.new(hinge) * CFrame.Angles(0, 0, math.rad(-24))
+    wear(shell, "Gutter", Vector3.new(11, 0.6, 0.6), drop * CFrame.new(5.5, 0, 0), GUTTER, Enum.Material.Metal)
+    -- water stains on the ceiling, a puddle under the worst one, dirt on the floor
+    for _, stain in { { -14, 22, 6 }, { 9, 40, 4.5 }, { 18, 14, 3.5 }, { -4, 52, 5 } } do
+        spot(roof, "CeilingStain", stain[3], stain[1], HEIGHT - 0.03, stain[2], Color3.fromRGB(150, 124, 86), Enum.Material.SmoothPlastic, 0.35, 1.5)
+    end
+    local puddle = spot(shell, "Puddle", 3.4, -14, 0.14, 22, Color3.fromRGB(70, 80, 90), Enum.Material.Glass, 0.45)
+    puddle.Reflectance = 0.25
+    for _, dirt in { { 6, 30, 5 }, { -20, 46, 4 }, { 20, 52, 3.6 }, { -6, 10, 4.4 } } do
+        spot(shell, "FloorStain", dirt[3], dirt[1], 0.13, dirt[2], Color3.fromRGB(64, 56, 44), Enum.Material.SmoothPlastic, 0.45)
+    end
+    -- cobwebs in the back corners, up under the ceiling
+    for _, side in { -1, 1 } do
+        wear(roof, "Cobweb", Vector3.new(4, 4, 0.05),
+            CFrame.new(ORIGIN + Vector3.new(side * (halfWidth - 1.6), HEIGHT - 1.5, -2)) * CFrame.Angles(0, math.rad(side * 45), math.rad(45)),
+            Color3.fromRGB(230, 230, 226), Enum.Material.SmoothPlastic, 0.75, 1.5)
+    end
+end
+
+-- More of the run-down house, so levels 1-9 really look like a wreck: boarded windows on both
+-- sides of the door and on the side wall, a smashed pane, graffiti scrawls, ivy up the corner,
+-- an overflowing skip, a ceiling panel hanging down inside and weeds all along the walls.
+local function buildWreck(depth, halfWidth)
+    local front = depth + 0.03
+    local BOARD = Color3.fromRGB(120, 92, 62)
+    local function board(cframe, length, shade)
+        wear(shell, "Board", Vector3.new(length, 0.75, 0.25), cframe, BOARD:Lerp(Color3.new(0, 0, 0), shade or 0), Enum.Material.WoodPlanks)
+    end
+    -- the front right window: three boards; the side wall: two (the front left one: buildJunk)
+    for i, roll in { 12, -9, 4 } do
+        board(CFrame.new(ORIGIN + Vector3.new(12.5, 4.6 + i * 1.5, -(front + 0.12 + i * 0.04))) * CFrame.Angles(0, 0, math.rad(roll)), 8.5, i * 0.06)
+    end
+    for i, roll in { 10, -14 } do
+        board(CFrame.new(ORIGIN + Vector3.new(-halfWidth - 0.15 - i * 0.04, 5.5 + i * 1.4, -depth * 0.55)) * CFrame.Angles(math.rad(roll), math.rad(90), 0), 8, i * 0.08)
+    end
+    -- a smashed pane: a dark hole with shards left in the frame
+    wear(shell, "BrokenPane", Vector3.new(4.6, 4.6, 0.08), CFrame.new(ORIGIN + Vector3.new(-21, 6.4, -(depth - 0.28))), Color3.fromRGB(16, 16, 18), Enum.Material.SmoothPlastic, 0.15)
+    for _, shard in { { -22.6, 8.1, 35 }, { -19.4, 4.6, -30 }, { -22.9, 4.8, 60 }, { -19.2, 8.4, -55 } } do
+        wear(shell, "Shard", Vector3.new(1.4, 0.5, 0.06), CFrame.new(ORIGIN + Vector3.new(shard[1], shard[2], -(depth - 0.2))) * CFrame.Angles(0, 0, math.rad(shard[3])), Color3.fromRGB(170, 190, 200), Enum.Material.Glass, 0.3)
+    end
+    -- graffiti scrawls on the low wall right of the door
+    for i, mark in { { 6.5, 1.2, 25, Color3.fromRGB(230, 60, 150) }, { 8, 1.6, -35, Color3.fromRGB(230, 60, 150) }, { 9.6, 1.1, 40, Color3.fromRGB(60, 200, 90) }, { 11, 1.8, -20, Color3.fromRGB(60, 140, 230) }, { 12.4, 1.3, 55, Color3.fromRGB(60, 140, 230) } } do
+        wear(shell, "Graffiti", Vector3.new(0.35, 1.9 - (i % 2) * 0.4, 0.05), CFrame.new(ORIGIN + Vector3.new(mark[1], mark[2], -front)) * CFrame.Angles(0, 0, math.rad(mark[3])), mark[4], Enum.Material.SmoothPlastic)
+    end
+    -- ivy climbing the left front corner
+    local IVY = Color3.fromRGB(58, 104, 46)
+    for i = 0, 9 do
+        local x = -halfWidth + 1 + (i % 3) * 1.3 + math.sin(i) * 0.6
+        wear(shell, "Ivy", Vector3.new(2.2, 1.8, 0.2), CFrame.new(ORIGIN + Vector3.new(x, 0.9 + i * 1.05, -(front + 0.1))) * CFrame.Angles(0, 0, math.rad(i * 37)), IVY:Lerp(Color3.fromRGB(96, 130, 60), (i % 4) / 4), Enum.Material.Grass)
+    end
+    -- an overflowing skip by the left corner of the forecourt
+    local skip = CFrame.new(ORIGIN + Vector3.new(-halfWidth + 5, 1.6, -(depth + 5))) * CFrame.Angles(0, math.rad(8), 0)
+    wear(shell, "Skip", Vector3.new(7, 3.2, 3.6), skip, Color3.fromRGB(46, 96, 64), Enum.Material.CorrodedMetal)
+    wear(shell, "SkipLid", Vector3.new(7.2, 0.2, 2), skip * CFrame.new(0, 2.3, 1.8) * CFrame.Angles(math.rad(-50), 0, 0), Color3.fromRGB(36, 80, 52), Enum.Material.CorrodedMetal)
+    for i, bag in { { -2.2, 0.4 }, { 0.3, -0.5 }, { 2.4, 0.3 } } do
+        local part = wear(shell, "SkipBag", Vector3.new(2.2, 1.8, 2.2), skip * CFrame.new(bag[1], 2 + (i % 2) * 0.3, bag[2]), Color3.fromRGB(28, 30, 32), Enum.Material.Plastic)
+        part.Shape = Enum.PartType.Ball
+    end
+    -- inside: a ceiling panel come loose, the dark hole it left
+    wear(roof, "CeilingHole", Vector3.new(4, 0.05, 4), CFrame.new(ORIGIN + Vector3.new(10, HEIGHT - 0.05, -26)), Color3.fromRGB(20, 20, 22), Enum.Material.SmoothPlastic, nil, 1.5)
+    wear(roof, "LoosePanel", Vector3.new(4, 0.15, 4), CFrame.new(ORIGIN + Vector3.new(10, HEIGHT - 1.7, -27.6)) * CFrame.Angles(math.rad(-55), 0, math.rad(8)), Color3.fromRGB(190, 184, 170), Enum.Material.SmoothPlastic, nil, 1.5)
+    -- weeds all along the front and in the cracks of the forecourt
+    local WEED = Color3.fromRGB(96, 120, 52)
+    for x = -halfWidth + 2, halfWidth - 2, 3.2 do
+        if math.abs(x) > 5.5 then
+            wear(shell, "Weed", Vector3.new(1, 1.2 + (x % 3) * 0.3, 1), CFrame.new(ORIGIN + Vector3.new(x, 0.6, -(depth + 0.8))) * CFrame.Angles(0, math.rad(x * 29), 0), WEED, Enum.Material.Grass)
+        end
+    end
+    for _, weed in { { -9, 6 }, { 7, 8 }, { 15, 4 }, { -17, 9 } } do
+        wear(shell, "Weed", Vector3.new(1.4, 0.8, 1.4), CFrame.new(ORIGIN + Vector3.new(weed[1], 0.4, -(depth + weed[2]))), WEED:Lerp(Color3.fromRGB(140, 130, 60), 0.3), Enum.Material.Grass)
+    end
+end
+
+-- Repaired but not painted (levels 10-14): test patches of the chosen wall colour and roller
+-- strokes inside, masking tape across two windows, and the painters' ladder, buckets and drop
+-- cloth outside by the door.
+local function buildPainting(depth, walls)
+    local front = depth + 0.03
+    local function onFront(x, y, roll)
+        return CFrame.new(ORIGIN + Vector3.new(x, y, -front)) * CFrame.Angles(0, 0, math.rad(roll or 0))
+    end
+    for i, x in { 13.5, 16.4, 19.3 } do
+        wear(shell, "PaintPatch", Vector3.new(2.4, 2 + (i % 2) * 0.4, 0.06), onFront(x, 12, (i - 2) * 3), walls.Color, walls.Material)
+    end
+    -- roller strokes on the back wall, inside
+    for i, x in { -5, -1.6, 1.8 } do
+        wear(shell, "PaintStroke", Vector3.new(2.6, 5.5 - i * 0.6, 0.06), CFrame.new(ORIGIN + Vector3.new(x, 5 + i * 0.3, -1.03)), walls.Color, walls.Material)
+    end
+    -- masking tape crosses on two windows (Windows facade: glass from 3 to 10 high)
+    local TAPE = Color3.fromRGB(236, 222, 170)
+    for _, x in { -19, 18 } do
+        for _, roll in { 38, -38 } do
+            wear(shell, "Tape", Vector3.new(0.35, 8.2, 0.05), CFrame.new(ORIGIN + Vector3.new(x, 6.5, -(depth - 0.3))) * CFrame.Angles(0, 0, math.rad(roll)), TAPE, Enum.Material.Fabric)
+        end
+    end
+    -- the ladder against the wall left of the door
+    local foot, top = ORIGIN + Vector3.new(-14, 0, -(depth + 3.2)), ORIGIN + Vector3.new(-14, 11.5, -(depth + 0.4))
+    local along = CFrame.lookAt((foot + top) / 2, top)
+    local length = (top - foot).Magnitude
+    local ALU = Color3.fromRGB(186, 190, 196)
+    for _, side in { -1, 1 } do
+        wear(shell, "LadderRail", Vector3.new(0.3, 0.3, length), along * CFrame.new(side * 0.9, 0, 0), ALU, Enum.Material.Metal)
+    end
+    for i = 1, math.floor(length / 1.2) do
+        wear(shell, "LadderRung", Vector3.new(1.8, 0.2, 0.2), along * CFrame.new(0, 0, length / 2 - i * 1.2), ALU, Enum.Material.Metal)
+    end
+    -- drop cloth, buckets with a drip of the paint, a roller tray
+    wear(shell, "DropCloth", Vector3.new(7, 0.06, 4.5), CFrame.new(ORIGIN + Vector3.new(-11.5, 0.05, -(depth + 2.6))) * CFrame.Angles(0, math.rad(6), 0), Color3.fromRGB(214, 204, 182), Enum.Material.Fabric)
+    for i, x in { -11.4, -9.9 } do
+        local bucket = wear(shell, "PaintBucket", Vector3.new(1.4, 1.2, 1.2), CFrame.new(ORIGIN + Vector3.new(x, 0.75, -(depth + 1.8 + i * 0.5))) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(236, 236, 236), Enum.Material.SmoothPlastic)
+        bucket.Shape = Enum.PartType.Cylinder
+        wear(shell, "PaintDrip", Vector3.new(0.3, 0.8, 0.05), CFrame.new(ORIGIN + Vector3.new(x, 0.9, -(depth + 1.8 + i * 0.5 + 0.62))), walls.Color, walls.Material)
+    end
+    wear(shell, "RollerTray", Vector3.new(1.6, 0.25, 2.2), CFrame.new(ORIGIN + Vector3.new(-12.8, 0.2, -(depth + 3.4))), Color3.fromRGB(60, 64, 72), Enum.Material.SmoothPlastic)
+    wear(shell, "RollerPaint", Vector3.new(1.3, 0.05, 1.2), CFrame.new(ORIGIN + Vector3.new(-12.8, 0.34, -(depth + 3.7))), walls.Color, walls.Material)
+end
+
 -- One face of an upper storey: slab edge, glass and mullions (in the roof folder, so
 -- build mode can hide it).
 local function storeyFace(parent, x0, z0, x1, z1, y0, look, facade, storey)
@@ -311,158 +495,48 @@ local function companySign(parent, width, position, height, accent, storey)
     return label
 end
 
-local function ceilingLamps(size, y, storey)
+-- Lights in a grid under a ceiling at height y. kind: "Panel" (default), "Tube" (a bare
+-- fluorescent tube, the unpainted office) or "Bulb" (a bare bulb on a cord, the run-down one).
+-- No lamp over `hole` ({ X0, X1, Z0, Z1 } in studs, the atrium).
+local function ceilingLamps(size, y, storey, hole, kind)
     local halfWidth, depth = size.Width / 2, size.Depth
     local columns = math.max(1, math.floor(size.Width / LIGHT_SPACING))
     local rows = math.max(1, math.floor(depth / LIGHT_SPACING))
     for column = 1, columns do
         for row = 1, rows do
-            local position = ORIGIN + Vector3.new(-halfWidth + size.Width * (column - 0.5) / columns, y, -depth * (row - 0.5) / rows)
-            local lamp = block(roof, "Lamp", Vector3.new(4, 0.2, 1.4), position, Color3.fromRGB(255, 246, 224), Enum.Material.Neon, nil, storey)
-            lamp.CanCollide = false
-            ceilingLight(lamp)
-        end
-    end
-end
-
--- The staircase (HQCatalog.StairZone, studs from the centre line / back wall):
---   outer wall | flight B (left, from the landing up to the next floor) | centre wall |
---   flight A (right, from the front up to the landing); the landing runs along the back.
--- Every floor above the ground has a hole over flight B, where the stair comes up.
-local STAIR = {
-    X0 = HQCatalog.StairZone.X * CELL, -- -14
-    X1 = (HQCatalog.StairZone.X + HQCatalog.StairZone.W) * CELL, -- -4
-    Back = HQCatalog.StairZone.Z * CELL, -- 2
-    Landing = HQCatalog.StairZone.Z * CELL + 3, -- 5: the landing is Back..Landing
-    Front = (HQCatalog.StairZone.Z + HQCatalog.StairZone.D) * CELL - 1, -- 17: the flights end here
-    Wall = 0.6, -- outer wall thickness
-    Centre = 0.8, -- centre wall thickness
-}
-STAIR.BX0 = STAIR.X0 + STAIR.Wall -- flight B
-STAIR.BX1 = STAIR.X0 + STAIR.Wall + 4
-STAIR.AX0 = STAIR.BX1 + STAIR.Centre -- flight A
-STAIR.AX1 = STAIR.X1
-
--- A horizontal slab x0..x1, z0..z1 (studs, z from the back wall); with `holed` the stair
--- opening is left out (up to four pieces around it).
-local function slab(parent, name, x0, x1, z0, z1, y, thickness, color, material, storey, holed)
-    local pieces = { { x0, x1, z0, z1 } }
-    if holed then
-        local hx0, hx1, hz0, hz1 = STAIR.X0, STAIR.BX1, STAIR.Landing, STAIR.Front
-        pieces = {
-            { hx1, x1, z0, z1 }, -- right of the hole, full depth
-            { x0, hx0, z0, z1 }, -- left of the hole, full depth
-            { hx0, hx1, z0, hz0 }, -- behind it
-            { hx0, hx1, hz1, z1 }, -- in front of it
-        }
-    end
-    local parts = {}
-    for _, piece in pieces do
-        local px0, px1, pz0, pz1 = piece[1], piece[2], piece[3], piece[4]
-        if px1 - px0 > 0.05 and pz1 - pz0 > 0.05 then
-            table.insert(parts, block(parent, name, Vector3.new(px1 - px0, thickness, pz1 - pz0),
-                ORIGIN + Vector3.new((px0 + px1) / 2, y, -(pz0 + pz1) / 2), color, material, nil, storey))
-        end
-    end
-    return parts
-end
-
--- A sloped walkway from (x, y0, z0) to (x, y1, z1): an invisible ramp to walk on, the visible
--- steps on it and a soffit underneath. Heights from the ground floor, z from the back wall.
-local function flight(parent, x0, x1, za, ya, zb, yb, look, accent, storey, railSide)
-    local width = x1 - x0
-    local midX = (x0 + x1) / 2
-    local from = ORIGIN + Vector3.new(midX, ya, -za)
-    local to = ORIGIN + Vector3.new(midX, yb, -zb)
-    local length = (to - from).Magnitude
-    local along = CFrame.lookAt((from + to) / 2, to)
-    local ramp = block(parent, "StairRamp", Vector3.new(width, 0.4, length), Vector3.zero, look.Color, nil, 1, storey)
-    ramp.CFrame = along * CFrame.new(0, -0.2, 0)
-    ramp:SetAttribute("BaseTransparency", 1)
-    local soffit = block(parent, "StairSoffit", Vector3.new(width, 0.5, length), Vector3.zero, look.Color, look.Material, nil, storey)
-    soffit.CFrame = along * CFrame.new(0, -1.1, 0)
-    soffit.CanCollide = false
-    local steps = math.max(math.round(math.abs(yb - ya) / 0.8), 4)
-    local rise, run = (yb - ya) / steps, (zb - za) / steps
-    for i = 0, steps - 1 do
-        local top = ya + rise * (i + 1)
-        local zc = za + run * (i + 0.5)
-        local step = block(parent, "Step", Vector3.new(width, math.abs(rise) + 0.9, math.abs(run) + 0.02),
-            ORIGIN + Vector3.new(midX, top - (math.abs(rise) + 0.9) / 2, -zc), Color3.fromRGB(196, 190, 180), Enum.Material.Concrete, nil, storey)
-        step.CanCollide = false
-        local nose = block(parent, "StepNose", Vector3.new(width, 0.08, 0.3),
-            ORIGIN + Vector3.new(midX, top + 0.03, -(za + run * i + run * 0.1)), accent, Enum.Material.SmoothPlastic, nil, storey)
-        nose.CanCollide = false
-    end
-    -- handrail on the open side (railSide = which local X side, 1 or -1)
-    if railSide then
-        local rail = block(parent, "StairRail", Vector3.new(0.25, 0.25, length), Vector3.zero, accent, Enum.Material.Metal, nil, storey)
-        rail.CFrame = along * CFrame.new(railSide * (width / 2 - 0.15), 3, 0)
-        rail.CanCollide = false
-    end
-end
-
--- A glass hut over the stair opening on the roof terrace, open towards the street where
--- flight B comes up. y0: the roof's surface.
-local function buildStairHut(y0, storey)
-    local h = 8
-    local function at(x, y, z)
-        return ORIGIN + Vector3.new(x, y0 + y, -z)
-    end
-    local back, front = STAIR.Back - 0.6, STAIR.Front + 1
-    local x0, x1 = STAIR.X0 - 0.3, STAIR.X1 + 0.3
-    local function pane(size, x, z)
-        block(roof, "HutGlass", size, at(x, h / 2, z), GLASS, Enum.Material.Glass, 0.45, storey)
-    end
-    pane(Vector3.new(0.3, h, front - back), x0, (back + front) / 2)
-    pane(Vector3.new(0.3, h, front - back), x1, (back + front) / 2)
-    pane(Vector3.new(x1 - x0, h, 0.3), (x0 + x1) / 2, back)
-    pane(Vector3.new(x1 - STAIR.BX1, h, 0.3), (STAIR.BX1 + x1) / 2, front)
-    for _, corner in { { x0, back }, { x1, back }, { x0, front }, { x1, front }, { STAIR.BX1, front } } do
-        block(roof, "HutPost", Vector3.new(0.6, h, 0.6), at(corner[1], h / 2, corner[2]), FRAME, Enum.Material.Metal, nil, storey)
-    end
-    local cap = block(roof, "HutRoof", Vector3.new(x1 - x0 + 1.4, 0.6, front - back + 3), at((x0 + x1) / 2, h + 0.3, (back + front) / 2 + 1), FRAME, Enum.Material.Metal, nil, storey)
-    ceilingLight(cap, 14)
-end
-
--- The staircase: for every level below the top a flight up to the landing and one on to
--- the next; the top gets rails around its opening. `levels` counts the floors the stairs
--- reach: the storeys, plus the roof when there is a terrace (roofTop: the top is the roof,
--- with a glass hut over the opening).
-local function buildStairs(levels, walls, accent, roofTop)
-    if levels < 2 then
-        return
-    end
-    local frame = Color3.fromRGB(60, 64, 74)
-    local floors = levels
-    for storey = 1, floors do
-        local y0 = HQCatalog.floorY(storey)
-        local top = storey == floors
-        local height = if top then 3.4 else HQCatalog.floorY(storey + 1) - y0
-        -- outer wall (x0) and centre wall, rails on the top floor
-        block(roof, "StairWall", Vector3.new(STAIR.Wall, height, STAIR.Front - STAIR.Back),
-            ORIGIN + Vector3.new(STAIR.X0 + STAIR.Wall / 2, y0 + height / 2, -(STAIR.Back + STAIR.Front) / 2),
-            if top then frame else walls.Color, if top then Enum.Material.Metal else walls.Material, nil, storey)
-        block(roof, "StairWall", Vector3.new(STAIR.Centre, height, STAIR.Front - STAIR.Landing),
-            ORIGIN + Vector3.new(STAIR.BX1 + STAIR.Centre / 2, y0 + height / 2, -(STAIR.Landing + STAIR.Front) / 2),
-            if top then frame else walls.Color, if top then Enum.Material.Metal else walls.Material, nil, storey)
-        if storey >= 2 then
-            -- the opening of the stair coming up from below: a rail along its back edge
-            block(roof, "StairRail", Vector3.new(STAIR.BX1 - STAIR.BX0, 3.4, 0.3),
-                ORIGIN + Vector3.new((STAIR.BX0 + STAIR.BX1) / 2, y0 + 1.7, -(STAIR.Landing - 0.15)), frame, Enum.Material.Metal, nil, storey)
-        end
-        if not top then
-            local y1 = HQCatalog.floorY(storey + 1)
-            local mid = (y0 + y1) / 2
-            -- flight A: from the front of the zone up to the landing
-            flight(roof, STAIR.AX0, STAIR.AX1, STAIR.Front, y0, STAIR.Landing, mid, walls, accent, storey, -1)
-            -- the landing along the back wall
-            block(roof, "StairLanding", Vector3.new(STAIR.AX1 - STAIR.BX0, 0.6, STAIR.Landing - STAIR.Back),
-                ORIGIN + Vector3.new((STAIR.BX0 + STAIR.AX1) / 2, mid - 0.3, -(STAIR.Back + STAIR.Landing) / 2), Color3.fromRGB(196, 190, 180), Enum.Material.Concrete, nil, storey)
-            -- flight B: from the landing up to the next floor (it comes out at the front)
-            flight(roof, STAIR.BX0, STAIR.BX1, STAIR.Landing, mid, STAIR.Front, y1, walls, accent, storey)
-        elseif roofTop then
-            buildStairHut(y0, storey)
+            local x, z = -halfWidth + size.Width * (column - 0.5) / columns, depth * (row - 0.5) / rows
+            if hole and x > hole.X0 - 2 and x < hole.X1 + 2 and z > hole.Z0 - 1 and z < hole.Z1 + 1 then
+                continue
+            end
+            local position = ORIGIN + Vector3.new(x, y, -z)
+            if kind == "Bulb" then
+                -- every bulb hangs at its own height; one in three is dead
+                local drop = 1.6 + ((column * 7 + row * 3) % 4) * 0.5
+                local cord = block(roof, "BulbCord", Vector3.new(0.08, drop, 0.08), position - Vector3.new(0, drop / 2, 0), Color3.fromRGB(30, 30, 30), nil, nil, storey)
+                cord.CanCollide = false
+                local dead = (column + row * 2) % 3 == 0
+                local bulb = block(roof, "Bulb", Vector3.new(0.7, 0.7, 0.7), position - Vector3.new(0, drop + 0.3, 0),
+                    if dead then Color3.fromRGB(90, 88, 80) else Color3.fromRGB(255, 214, 150), if dead then Enum.Material.Glass else Enum.Material.Neon, nil, storey)
+                bulb.Shape = Enum.PartType.Ball
+                bulb.CanCollide = false
+                if not dead then
+                    local light = Instance.new("PointLight")
+                    light.Color = Color3.fromRGB(255, 200, 130)
+                    light.Range = 18
+                    light.Brightness = 0.9
+                    light.Shadows = false
+                    light.Parent = bulb
+                end
+            elseif kind == "Tube" then
+                local lamp = block(roof, "Lamp", Vector3.new(6, 0.25, 0.4), position - Vector3.new(0, 0.1, 0), Color3.fromRGB(226, 240, 255), Enum.Material.Neon, nil, storey)
+                lamp.CanCollide = false
+                ceilingLight(lamp, 22)
+                lamp:FindFirstChildOfClass("SurfaceLight").Color = Color3.fromRGB(220, 236, 255)
+            else
+                local lamp = block(roof, "Lamp", Vector3.new(4, 0.2, 1.4), position, Color3.fromRGB(255, 246, 224), Enum.Material.Neon, nil, storey)
+                lamp.CanCollide = false
+                ceilingLight(lamp)
+            end
         end
     end
 end
@@ -496,6 +570,173 @@ local function glow(part, color, range, brightness)
     light.Parent = part
 end
 
+-- The atrium and the open stairs ------------------------------------------------------------
+--[[
+    From the second storey on, the front of the office is an atrium: an open lobby behind the
+    front door, up through every storey (HQCatalog.Atrium, studs below). On the upper storeys it
+    is a hole in the floor with glass railings round it; on top there is a skylight, or the
+    roof terrace's stair hut once there is a terrace.
+
+    The stairs are straight, open flights on the left side of the atrium (HQCatalog.StairZone),
+    stacked one above the other: each rises from the front gallery of one storey (z = Foot)
+    back to the next storey (z = Top). Floating treads between two steel stringers, glass on
+    both sides, nothing closed in - so the lobby stays light and roomy. To go on up you walk
+    round the hole to the front gallery (AtriumKeep keeps that walkway free).
+]]
+local VOID = {
+    X0 = HQCatalog.Atrium.X * CELL, -- -18
+    X1 = (HQCatalog.Atrium.X + HQCatalog.Atrium.W) * CELL, -- 18
+    Z0 = HQCatalog.Atrium.Z * CELL, -- 30
+    Z1 = (HQCatalog.Atrium.Z + HQCatalog.Atrium.D) * CELL, -- 62
+}
+local STAIR = {
+    X0 = HQCatalog.StairZone.X * CELL, -- -18
+    X1 = (HQCatalog.StairZone.X + HQCatalog.StairZone.W) * CELL, -- -12
+    Top = VOID.Z0, -- a flight reaches the next storey here
+    Foot = VOID.Z1, -- and starts here, on the front gallery
+}
+-- The opening in the roof for the last flight up to the terrace: only as far forward as a
+-- walker's head needs it, the rest of the atrium has a solid roof under the deck.
+local ROOF_HOLE = { X0 = STAIR.X0, X1 = STAIR.X1, Z0 = STAIR.Top, Z1 = STAIR.Top + 14 }
+
+-- A horizontal slab x0..x1, z0..z1 (studs, z from the back wall) with an optional `hole`
+-- ({ X0, X1, Z0, Z1 }) left out: up to four pieces around it.
+local function slab(parent, name, x0, x1, z0, z1, y, thickness, color, material, storey, hole)
+    local pieces = { { x0, x1, z0, z1 } }
+    if hole then
+        local hx0, hx1, hz0, hz1 = hole.X0, hole.X1, hole.Z0, hole.Z1
+        pieces = {
+            { hx1, x1, z0, z1 }, -- right of the hole, full depth
+            { x0, hx0, z0, z1 }, -- left of the hole, full depth
+            { hx0, hx1, z0, hz0 }, -- behind it
+            { hx0, hx1, hz1, z1 }, -- in front of it
+        }
+    end
+    local parts = {}
+    for _, piece in pieces do
+        local px0, px1, pz0, pz1 = piece[1], piece[2], piece[3], piece[4]
+        if px1 - px0 > 0.05 and pz1 - pz0 > 0.05 then
+            table.insert(parts, block(parent, name, Vector3.new(px1 - px0, thickness, pz1 - pz0),
+                ORIGIN + Vector3.new((px0 + px1) / 2, y, -(pz0 + pz1) / 2), color, material, nil, storey))
+        end
+    end
+    return parts
+end
+
+-- What is left out of the slab on top of `storey` (nil = nothing): the atrium while there is a
+-- storey above, the stair opening under a roof terrace, the skylight on the top storey.
+local function ceilingHole(storey, floors, terrace)
+    if storey < floors then
+        return VOID
+    elseif terrace then
+        return ROOF_HOLE
+    elseif floors >= 2 then
+        return VOID
+    end
+    return nil
+end
+
+-- A glass railing on a floor at height y, from (x0, z0) to (x1, z1) (one of them equal).
+local function glassRail(x0, z0, x1, z1, y, storey)
+    local sx, sz = math.max(math.abs(x1 - x0), 0.25), math.max(math.abs(z1 - z0), 0.25)
+    local x, z = (x0 + x1) / 2, (z0 + z1) / 2
+    block(roof, "RailGlass", Vector3.new(sx, 3.2, sz), at(x, y + 1.6, z), GLASS, Enum.Material.Glass, 0.55, storey)
+    deco("RailTop", Vector3.new(math.max(sx, 0.4), 0.3, math.max(sz, 0.4)), x, y + 3.35, z, FRAME, Enum.Material.Metal, nil, storey)
+end
+
+-- One open flight from (Foot, y0) back to (Top, y1): an invisible ramp to walk on, floating
+-- treads on two steel stringers and a glass balustrade on both sides.
+local function openFlight(y0, y1, accent, storey)
+    local x0, x1 = STAIR.X0 + 0.3, STAIR.X1 - 0.3
+    local width, midX = x1 - x0, (x0 + x1) / 2
+    local from, to = at(midX, y0, STAIR.Foot), at(midX, y1, STAIR.Top)
+    local length = (to - from).Magnitude
+    local along = CFrame.lookAt((from + to) / 2, to)
+    local ramp = block(roof, "StairRamp", Vector3.new(width, 0.4, length), Vector3.zero, FRAME, nil, 1, storey)
+    ramp.CFrame = along * CFrame.new(0, -0.2, 0)
+    local steps = math.max(math.round((y1 - y0) / 0.8), 4)
+    local rise, run = (y1 - y0) / steps, (STAIR.Top - STAIR.Foot) / steps
+    for i = 0, steps - 1 do
+        local top = y0 + rise * (i + 1)
+        local z = STAIR.Foot + run * (i + 0.5)
+        local tread = deco("Tread", Vector3.new(width - 0.4, 0.4, math.abs(run) + 0.15), midX, top - 0.2, z, LIGHT_WOOD, Enum.Material.WoodPlanks, nil, storey)
+        tread.CastShadow = false
+        deco("TreadNose", Vector3.new(width - 0.4, 0.06, 0.25), midX, top + 0.01, STAIR.Foot + run * i + run * 0.12, accent, Enum.Material.SmoothPlastic, nil, storey)
+    end
+    for _, side in { -1, 1 } do
+        local stringer = deco("Stringer", Vector3.new(0.35, 1.3, length + 0.6), 0, 0, 0, FRAME, Enum.Material.Metal, nil, storey)
+        stringer.CFrame = along * CFrame.new(side * (width / 2 - 0.1), -0.55, 0)
+        local pane = block(roof, "StairGlass", Vector3.new(0.2, 3, length), Vector3.zero, GLASS, Enum.Material.Glass, 0.55, storey)
+        pane.CFrame = along * CFrame.new(side * (width / 2 + 0.05), 1.6, 0)
+        local rail = deco("StairRail", Vector3.new(0.3, 0.25, length), 0, 0, 0, FRAME, Enum.Material.Metal, nil, storey)
+        rail.CFrame = along * CFrame.new(side * (width / 2 + 0.05), 3.2, 0)
+    end
+end
+
+-- A glass hut over the stair opening on the roof terrace, open towards the back of the roof
+-- where the last flight comes out. y0: the roof's surface.
+local function buildStairHut(y0, storey)
+    local h = 8
+    local x0, x1 = ROOF_HOLE.X0 - 0.3, ROOF_HOLE.X1 + 0.3
+    local back, front = ROOF_HOLE.Z0 - 0.4, ROOF_HOLE.Z1 + 0.3
+    local function pane(size, x, z)
+        block(roof, "HutGlass", size, at(x, y0 + h / 2, z), GLASS, Enum.Material.Glass, 0.45, storey)
+    end
+    pane(Vector3.new(0.3, h, front - back), x0, (back + front) / 2)
+    pane(Vector3.new(0.3, h, front - back), x1, (back + front) / 2)
+    pane(Vector3.new(x1 - x0, h, 0.3), (x0 + x1) / 2, front)
+    for _, corner in { { x0, back }, { x1, back }, { x0, front }, { x1, front } } do
+        block(roof, "HutPost", Vector3.new(0.6, h, 0.6), at(corner[1], y0 + h / 2, corner[2]), FRAME, Enum.Material.Metal, nil, storey)
+    end
+    local cap = block(roof, "HutRoof", Vector3.new(x1 - x0 + 1.4, 0.6, front - back + 3), at((x0 + x1) / 2, y0 + h + 0.3, (back + front) / 2 - 1), FRAME, Enum.Material.Metal, nil, storey)
+    ceilingLight(cap, 14)
+end
+
+-- The flights (one per storey up, and one to the roof terrace), the railings round the atrium
+-- on every upper storey, the skylight over it and big pendant lights hanging down the void.
+local function buildAtrium(floors, terrace, accent)
+    local flights = floors - 1 + (if terrace then 1 else 0)
+    if flights < 1 then
+        return
+    end
+    for storey = 1, flights do
+        openFlight(HQCatalog.floorY(storey), HQCatalog.floorY(storey + 1), accent, storey)
+    end
+    for storey = 2, floors do
+        local y = HQCatalog.floorY(storey)
+        local up = storey < floors or terrace -- a flight starts on this storey's front gallery
+        glassRail(STAIR.X1, VOID.Z0, VOID.X1, VOID.Z0, y, storey) -- back edge, right of the flight that comes up
+        glassRail(VOID.X1, VOID.Z0, VOID.X1, VOID.Z1, y, storey) -- right edge
+        glassRail(VOID.X0, VOID.Z0, VOID.X0, VOID.Z1, y, storey) -- the walkway past the stairs
+        glassRail(if up then STAIR.X1 else VOID.X0, VOID.Z1, VOID.X1, VOID.Z1, y, storey) -- front gallery
+    end
+    local top = HQCatalog.floorY(floors + 1)
+    if floors >= 2 and not terrace then
+        -- the skylight: glass you can stand on, in a steel grid
+        local s = floors + 0.5
+        block(roof, "Skylight", Vector3.new(VOID.X1 - VOID.X0, 0.3, VOID.Z1 - VOID.Z0), at(0, top - 0.15, (VOID.Z0 + VOID.Z1) / 2), Color3.fromRGB(190, 220, 240), Enum.Material.Glass, 0.5, s)
+        for x = VOID.X0, VOID.X1, 6 do
+            deco("SkylightBar", Vector3.new(0.4, 0.5, VOID.Z1 - VOID.Z0), x, top - 0.1, (VOID.Z0 + VOID.Z1) / 2, FRAME, Enum.Material.Metal, nil, s)
+        end
+        for z = VOID.Z0, VOID.Z1, 5.5 do
+            deco("SkylightBar", Vector3.new(VOID.X1 - VOID.X0, 0.5, 0.4), 0, top - 0.1, z, FRAME, Enum.Material.Metal, nil, s)
+        end
+    elseif terrace then
+        buildStairHut(top, floors + 0.5)
+    end
+    -- pendants of different lengths over the lobby, clear of the stairs
+    if floors >= 2 then
+        local s = floors + 0.5
+        local ceiling = top - SLAB
+        for index, spot in { { -2, 38, 0.55 }, { 7, 46, 0.7 }, { 1, 55, 0.45 }, { 12, 56, 0.6 } } do
+            local bottom = HQCatalog.floorY(2) + (ceiling - HQCatalog.floorY(2)) * (1 - spot[3]) - (if index == 2 then 3 else 0)
+            deco("PendantCord", Vector3.new(0.12, ceiling - bottom, 0.12), spot[1], (ceiling + bottom) / 2, spot[2], FRAME, Enum.Material.Metal, nil, s)
+            local globe = ball(deco("Pendant", Vector3.new(2.6, 2.6, 2.6), spot[1], bottom - 1.2, spot[2], Color3.fromRGB(255, 240, 210), Enum.Material.Neon, 0.1, s))
+            glow(globe, Color3.fromRGB(255, 226, 180), 26, 1.3)
+        end
+    end
+end
+
 -- Storeys 2..floors on top of the ground floor, then the roof: a terrace once RoofTerrace is
 -- reached (buildTower), else a parapet; machinery at the back and the lit company name.
 local function buildUpperFloors(size, floors, level, walls, floorLook, roofLook, facade, accent)
@@ -510,11 +751,12 @@ local function buildUpperFloors(size, floors, level, walls, floorLook, roofLook,
         storeyFace(roof, x0, z0, x0, z1, y, walls, facade, storey)
         storeyFace(roof, x1, z0, x1, z1, y, walls, facade, storey)
         -- the floor of this storey (on the slab below it) and the slab above it
-        for _, carpet in slab(roof, "UpperFloor", -halfWidth + 0.6, halfWidth - 0.6, 0.6, depth - 0.6, y + 0.04, 0.08, floorLook.Color, floorLook.Material, storey - 0.5, true) do
+        for _, carpet in slab(roof, "UpperFloor", -halfWidth + 0.6, halfWidth - 0.6, 0.6, depth - 0.6, y + 0.04, 0.08, floorLook.Color, floorLook.Material, storey - 0.5, VOID) do
             carpet.CanCollide = false
         end
-        slab(roof, "Slab", -halfWidth - 0.3, halfWidth + 0.3, -0.3, depth + 0.3, y + STOREY + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, storey + 0.5, storey < floors or terrace)
-        ceilingLamps(size, y + STOREY - 0.15, storey + 0.5)
+        local hole = ceilingHole(storey, floors, terrace)
+        slab(roof, "Slab", -halfWidth - 0.3, halfWidth + 0.3, -0.3, depth + 0.3, y + STOREY + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, storey + 0.5, hole)
+        ceilingLamps(size, y + STOREY - 0.15, storey + 0.5, if hole then VOID else nil)
     end
 
     local top = HQCatalog.floorY(floors + 1)
@@ -533,7 +775,7 @@ local function buildUpperFloors(size, floors, level, walls, floorLook, roofLook,
     if floors < 2 and not terrace then
         return
     end
-    -- Air units by the back wall on the garage side: clear of the stair hut (x < -4) and the
+    -- Air units by the back wall on the garage side: clear of the atrium (z >= 30) and the
     -- terrace on the front half.
     local span = halfWidth - 10
     local units = math.clamp(math.floor(span / 8), 1, 4)
@@ -706,13 +948,14 @@ local function buildBalconies(size, floors)
 end
 
 -- RoofTerrace: a deck over the front half, glass railings round the whole roof, planters with
--- bushes and two lamps along the front. (The stairs and their hut: buildStairs.)
+-- bushes and two lamps along the front. (The stairs and their hut: buildAtrium.)
 local function buildTerrace(size, floors, top)
     local halfWidth, depth = size.Width / 2, size.Depth
     local s = floors + 0.5
     local from, to = depth * TERRACE_FROM, depth - 0.8
-    -- only 0.05 above the roof, so HQExterior's roof pieces may still stand on it
-    block(roof, "Deck", Vector3.new(size.Width - 1.6, 0.3, to - from), at(0, top - 0.1, (from + to) / 2), Color3.fromRGB(156, 112, 74), Enum.Material.WoodPlanks, nil, s)
+    -- only 0.05 above the roof, so HQExterior's roof pieces may still stand on it; open over
+    -- the last flight of stairs
+    slab(roof, "Deck", -halfWidth + 0.8, halfWidth - 0.8, from, to, top - 0.1, 0.3, Color3.fromRGB(156, 112, 74), Enum.Material.WoodPlanks, s, ROOF_HOLE)
     local e = 0.5
     local function railing(sx, sz, x, z)
         block(roof, "RailGlass", Vector3.new(sx, 3.2, sz), at(x, top + 1.6, z), GLASS, Enum.Material.Glass, 0.55, s)
@@ -808,7 +1051,7 @@ end
 local function buildLounge(size, floors, accent, top)
     local halfWidth, depth = size.Width / 2, size.Depth
     local s = floors + 0.5
-    local x, z = -halfWidth * 0.42, depth * 0.78
+    local x, z = -halfWidth * 0.58, depth * 0.78
     local SOFA, WOOD = Color3.fromRGB(236, 232, 224), Color3.fromRGB(150, 104, 66)
     deco("LoungeRug", Vector3.new(12, 0.06, 8), x, top + 0.09, z, accent:Lerp(Color3.new(0, 0, 0), 0.35), Enum.Material.Fabric, nil, s)
     block(roof, "LoungeSofa", Vector3.new(10, 1.2, 2.4), at(x, top + 0.6, z - 3), SOFA, Enum.Material.Fabric, nil, s)
@@ -820,7 +1063,7 @@ local function buildLounge(size, floors, accent, top)
     end
     block(roof, "LoungeTable", Vector3.new(4, 0.3, 2.4), at(x + 0.5, top + 1.1, z), WOOD, Enum.Material.WoodPlanks, nil, s)
     deco("LoungeTableLeg", Vector3.new(1, 0.95, 1), x + 0.5, top + 0.48, z, FRAME, Enum.Material.Metal, nil, s)
-    local bx, bz = 0, depth * 0.62
+    local bx, bz = 4, depth * 0.62 -- right of the stair hut
     block(roof, "Bar", Vector3.new(9, 3.4, 1.6), at(bx, top + 1.7, bz), WOOD, Enum.Material.WoodPlanks, nil, s)
     deco("BarTop", Vector3.new(9.6, 0.2, 2.2), bx, top + 3.5, bz, Color3.fromRGB(240, 238, 232), Enum.Material.Marble, nil, s)
     deco("BarNeon", Vector3.new(9, 0.25, 0.1), bx, top + 0.6, bz + 0.85, accent, Enum.Material.Neon, nil, s)
@@ -883,15 +1126,23 @@ end
 local function buildEntrance(depth)
     local door = HQCatalog.DoorCells * CELL
     local width = door * 2 + 6
-    local canopy = block(shell, "Canopy", Vector3.new(width, 0.5, 6), ORIGIN + Vector3.new(0, DOOR_HEIGHT + 0.05, -depth - 3), Color3.fromRGB(40, 44, 54), Enum.Material.Metal)
+    -- the run-down house has a rusty frame with no glass left in it and no light
+    local old = condition == "Rundown"
+    local frame = if old then Color3.fromRGB(110, 70, 46) else Color3.fromRGB(40, 44, 54)
+    local canopy = block(shell, "Canopy", Vector3.new(width, 0.5, 6), ORIGIN + Vector3.new(0, DOOR_HEIGHT + 0.05, -depth - 3), frame, if old then Enum.Material.CorrodedMetal else Enum.Material.Metal)
     canopy.CanCollide = false
-    local glass = block(shell, "CanopyGlass", Vector3.new(width - 1, 0.2, 5), ORIGIN + Vector3.new(0, DOOR_HEIGHT + 0.4, -depth - 3), GLASS, Enum.Material.Glass, 0.4)
-    glass.CanCollide = false
+    if not old then
+        local glass = block(shell, "CanopyGlass", Vector3.new(width - 1, 0.2, 5), ORIGIN + Vector3.new(0, DOOR_HEIGHT + 0.4, -depth - 3), GLASS, Enum.Material.Glass, 0.4)
+        glass.CanCollide = false
+    end
     for _, side in { -1, 1 } do
-        block(shell, "Post", Vector3.new(0.5, DOOR_HEIGHT, 0.5), ORIGIN + Vector3.new(side * (width / 2 - 0.6), DOOR_HEIGHT / 2, -depth - 5.6), Color3.fromRGB(40, 44, 54), Enum.Material.Metal)
+        block(shell, "Post", Vector3.new(0.5, DOOR_HEIGHT, 0.5), ORIGIN + Vector3.new(side * (width / 2 - 0.6), DOOR_HEIGHT / 2, -depth - 5.6), frame, if old then Enum.Material.CorrodedMetal else Enum.Material.Metal)
     end
     local mat = block(shell, "DoorMat", Vector3.new(door * 2, 0.1, 3), ORIGIN + Vector3.new(0, 0.15, -depth - 1.6), Color3.fromRGB(40, 40, 46), Enum.Material.Fabric)
     mat.CanCollide = false
+    if old then
+        return
+    end
     local light = Instance.new("SurfaceLight")
     light.Face = Enum.NormalId.Bottom
     light.Brightness = 1.4
@@ -980,11 +1231,19 @@ end
 local function buildShell(stage, layoutId, style, level, isRundown)
     shell:ClearAllChildren()
     signLabel = nil
-    rundown = isRundown == true
+    condition = HQCatalog.conditionFor(level)
     local size = HQCatalog.Stages[stage]
     local halfWidth, depth = size.Width / 2, size.Depth
     local walls, floor, roofLook = pick(style, "Walls"), pick(style, "Floor"), pick(style, "Roof")
     local facade = pick(style, "Facade") -- Glass is the default (index 1)
+    if condition ~= "Fresh" then
+        -- the old house keeps its punched windows until the renovation brings the chosen facade
+        for _, option in HQCatalog.Styles.Facade do
+            if option.Id == "Windows" then
+                facade = option
+            end
+        end
+    end
     local yardLook, accent = pick(style, "Yard"), pick(style, "Accent").Color
     local frontKind = facade.Front or "Glass"
     local sideKind = facade.Side or "Glass"
@@ -1007,9 +1266,9 @@ local function buildShell(stage, layoutId, style, level, isRundown)
     wall(door, depth - inset, halfWidth, depth - inset, frontKind, walls, nil, facade)
     wall(-door, depth - inset, door, depth - inset, "Solid", walls, DOOR_HEIGHT)
     buildPartitions(layoutId, HQLayout.bounds(stage), walls)
-    if rundown then
+    -- the broken sign until the first repair (guide), then the company's own sign
+    if isRundown == true then
         buildBrokenSign(depth)
-        buildJunk(depth)
     else
         buildSign(depth, accent)
     end
@@ -1020,12 +1279,22 @@ local function buildShell(stage, layoutId, style, level, isRundown)
     roof = Instance.new("Folder")
     roof.Name = "Roof"
     roof.Parent = shell
-    -- with a roof terrace the stairs go on up through the roof
+    if condition == "Rundown" then
+        buildJunk(depth)
+        buildWear(depth, halfWidth)
+        buildWreck(depth, halfWidth)
+    elseif condition == "Unpainted" then
+        buildPainting(depth, walls)
+    end
+    -- with more storeys the atrium goes up through the ceiling; with a roof terrace the stairs
+    -- go on up through the roof
     local terrace = HQCatalog.hasTower(level, "RoofTerrace")
-    slab(roof, "Roof", -halfWidth - 0.75, halfWidth + 0.75, -0.75, depth + 0.75, HEIGHT + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, 1.5, floors >= 2 or terrace)
-    ceilingLamps(size, HEIGHT - 0.15, 1.5)
+    local hole = ceilingHole(1, floors, terrace)
+    slab(roof, "Roof", -halfWidth - 0.75, halfWidth + 0.75, -0.75, depth + 0.75, HEIGHT + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, 1.5, hole)
+    local lampKind = if condition == "Rundown" then "Bulb" elseif not HQCatalog.hasTower(level, "NewLights") then "Tube" else nil
+    ceilingLamps(size, HEIGHT - 0.15, 1.5, if hole then VOID else nil, lampKind)
     buildUpperFloors(size, floors, level, walls, floor, roofLook, facade, accent)
-    buildStairs(floors + (if terrace then 1 else 0), walls, accent, terrace)
+    buildAtrium(floors, terrace, accent)
     buildTower(size, floors, level, accent)
     self.setViewFloor(viewFloor)
 end
@@ -1092,7 +1361,6 @@ local function render()
     if key ~= shellKey then
         shellKey = key
         buildShell(stage, hq.Layout, hq.Style, level, isRundown)
-        rundown = false -- only the shell is grimy: upper storeys / items built later are not
         place(shell)
     end
     syncItems(hq, company and company.Name or "")

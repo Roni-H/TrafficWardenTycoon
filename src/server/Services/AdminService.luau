@@ -3,6 +3,7 @@
     AdminService - test commands typed in the chat (Config.Admin.Commands):
         /money      adds Config.Admin.MoneyAmount
         /maxlevel   raises the player to the highest level
+        /level n    sets the level to n (testing the HQ stages)
         /codes      opens the redeem code tool (Client AdminCodesController, CodeService)
 
     Only for the place owner, Config.Admin.UserIds and everyone in Studio. The check is on the
@@ -72,7 +73,16 @@ function HANDLERS.MaxLevel(player)
     return Locale.token("reason.top_level")
 end
 
-local function run(name, source)
+-- "/level 20": the number after the command, checked here (the chat text is the player's).
+function HANDLERS.Level(player, text)
+    local level = tonumber(string.match(text or "", "^%S+%s+(%d+)"))
+    if not level or not ProgressionService.setLevel(player, level) then
+        return Locale.token("reason.invalid")
+    end
+    return Locale.token("admin.level", { level = math.clamp(level, 1, Config.Progression.MaxLevel) })
+end
+
+local function run(name, source, text)
     local player = Players:GetPlayerByUserId(source.UserId)
     if not player or not isAdmin(player) then
         return
@@ -82,7 +92,7 @@ local function run(name, source)
         return
     end
     lastUse[player] = now
-    local message = HANDLERS[name](player)
+    local message = HANDLERS[name](player, text)
     if message then
         print(string.format("[AdminService] %s used %s", player.Name, name))
         Remotes.get("Notify"):FireClient(player, message)
@@ -95,8 +105,8 @@ function AdminService.start()
         command.Name = "Admin" .. name
         command.PrimaryAlias = alias
         command.AutocompleteVisible = false
-        command.Triggered:Connect(function(source)
-            run(name, source)
+        command.Triggered:Connect(function(source, text)
+            run(name, source, text)
         end)
         command.Parent = TextChatService
     end

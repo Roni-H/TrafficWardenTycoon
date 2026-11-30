@@ -244,6 +244,7 @@ return {
     ["kick.serverFull"] = "Este servidor está cheio. Entre novamente para encontrar um com vaga.",
     ["admin.money"] = "Dinheiro adicionado: {amount}",
     ["admin.max_level"] = "Nível máximo alcançado",
+    ["admin.level"] = "Nível definido: {level}",
     ["prompt.inspect"] = "Inspecionar",
     ["prompt.computer"] = "Usar computador",
     ["prompt.computer_object"] = "Gestão da empresa",

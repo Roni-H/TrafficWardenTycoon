@@ -28,9 +28,9 @@ likaiset ikkunat, laudat ikkunassa, laatikoita ja jätesäkkejä oven vieressä)
    $50 (`Config.Intro.RepairCost`) → uusi yrityskyltti ilmestyy heti, kipinät, ääni ja
    "OPEN FOR BUSINESS!" (oppaan askel Repair, `RepairController`).
 
-Rähjäisyys ei ole oma tallennuskenttä: toimisto näyttää rähjäiseltä niin kauan kuin opas on
-askelissa 1–3 (`Shared/Onboarding`), joten vanhat tallennukset näyttävät aina normaalilta.
-Rähjäisyys näkyy vain pelaajalle itselleen; muut pelaajat näkevät tavallisen toimiston.
+Rikkinäinen kyltti ei ole oma tallennuskenttä: se roikkuu niin kauan kuin opas on askelissa
+1–3 (`Shared/Onboarding`). Muu rähjäisyys (romut, laudat, lika) kuuluu tasoihin 1–9 (ks. Toimisto).
+Kyltti näkyy rikkinäisenä vain pelaajalle itselleen; tasojen mukainen kunto näkyy kaikille.
 
 ## Ydinsilmukka (30 sekuntia)
 
@@ -75,12 +75,30 @@ päätöksen jälkeen.
 
 ## Toimisto (HQ Park, 6 tonttia)
 
-- Rakennus täyttää suurimman osan tontista (56 x 64 → 80 x 72) ja kasvaa ylöspäin: enintään
-  **6 kerrosta** (tasoilla 1, 5, 10, 18, 27, 38), jokainen kerros sisustettava. Kerrosten välillä
-  U-portaat takaseinällä (kävellään); kattoterassin jälkeen portaat jatkuvat katolle lasikoppiin.
-- **Torni kehittyy tasoittain** (HQCatalog.Tower, piirto HQRendererCore.buildTower): teräsrunko (2),
-  kattoterassi (3), valkoiset kerroslaatat (6), valaistu pergola (8), neonviiva (12), lasiparvekkeet
-  (16), LED-pylväät (22), kattopuutarha (30), lounge + baari (34), kattoallas (44). Näkyy
+- Rakennus täyttää suurimman osan tontista (56 x 64 → 80 x 72) ja kasvaa ylöspäin hitaasti
+  (12/2026, ennen tasolla 8 oli jo lasitorni): **1 kerros tasoon 20 asti, 2. kerros tasolla 20,
+  3. kerros tasolla 30, kattoterassi tasolla 40**. Jokainen kerros sisustettava.
+- **Kunto** (`HQCatalog.conditionFor`): tasot 1–9 sedän **rähjäinen talo** (likaiset seinät,
+  ruskeat ikkunat, vanhat pienet ikkunat julkisivutyylistä riippumatta, laudoitetut ikkunat,
+  rikkinäinen ikkuna, graffitit, köynnös kulmassa, ylitäysi roskalava, katosta roikkuva levy,
+  ruosteraidat, halkeamat, roikkuva räystäskouru, vesiläikät katossa ja lätäkkö, hämähäkinseitit,
+  romut ovella, paljaat hehkulamput). Tasot 10–14 **korjattu mutta maalaamaton** (pohjamaali,
+  raidalliset ikkunat, maalarin tikkaat/purkit/suojapeite oven vieressä, valitun värin
+  koeläiskät, teippiristit ikkunoissa, loisteputket tasoon 13). Tasosta 15 maalattu ja puhdas:
+  valitut seinät ja julkisivu näkyvät (siksi Brick/Blue-seinät ja Midnight/Neon-julkisivu
+  aukeavat vasta 15/16).
+- **Atrium** (tasosta 20): oven takana iso avoin aula (36 x 32 nastaa) läpi kaikkien kerrosten,
+  yläkerrokset ovat gallerioita sen ympärillä, kattoikkuna ylhäällä ja
+  isot riippuvalot. Avoimet portaat (leijuvat askelmat, lasikaiteet) atriumin vasemmalla
+  laidalla, päällekkäin: jokainen lento nousee kerroksen etugallerialta seuraavaan kerrokseen.
+  Ylemmissä kerroksissa aukon ja käytävän (`HQCatalog.AtriumKeep`) päälle ei rakenneta,
+  pohjakerroksessa portaiden kohdalle (`StairZone`) vasta kun portaat ovat olemassa. Vanha
+  suljettu U-porraskuilu poistettiin (ahdas). Kun kerrosmäärä muuttuu (taso 20/30, ylennys),
+  `HQService` siirtää tielle jääneet esineet vapaaseen paikkaan tai hyvittää ne.
+- **Rakennus kehittyy tasoittain** (HQCatalog.Tower, piirto HQRendererCore): siivous (10), uudet
+  valot (13), remontti (15), teräsrunko (17), atrium (20), valkoiset kerroslaatat (22),
+  lasiparvekkeet (25), LED-pylväät (28), kattoterassi + lasikoppi portaille (40), valaistu pergola
+  (42), neonviiva (44), kattopuutarha (46), lounge + baari (48), kattoallas (50). Näkyy
   Upgrades-valikossa ja tasonnousun listassa. Pergolan jälkeen katon koristeet (HQExterior) ovat
   pergolan päällä.
 - Rakennuksen edessä on kivetty etupiha (tason koristeet), kadun vieressä pieni **piha**

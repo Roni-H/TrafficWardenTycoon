@@ -312,6 +312,23 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
       palaava pelaaja ei näe introa eikä rähjäistä toimistoa; skip-nappi; puhelimen näyttö
 - [ ] Tarkista ettei key art -kuvan Lamborghini-logo kaada moderointia (`rbxassetid://85461314420473`)
 
+## Tehty 1.12.2026 – HQ kasvaa tasojen mukaan – koodi tehty, playtest Rojon kanssa vielä tekemättä
+
+- [x] **Päämaja oli liian hieno tasolla 8**: kerrokset 20 / 30, kattoterassi 40 (ennen 5, 10, 18,
+      27, 38 ja terassi tasolla 3). Kunto `HQCatalog.conditionFor`: 1–9 rähjäinen talo, 10–14
+      maalaamaton, 15+ valmis. Uudet Tower-vaiheet Cleanup (10), NewLights (13), Renovation (15),
+      Atrium (20); vanhat siirretty myöhemmäksi. Tekstit 8 kielellä (`hq.ext.*`, `hq.reason.atrium`)
+- [x] **Ahdas porraskuilu pois**: avoin atrium oven takana + avoimet lasikaiteiset portaat,
+      kattoikkuna, riippuvalot; terassilla lasikoppi portaille (`HQRendererCore.buildAtrium`)
+- [x] `HQService` LAYOUT_VERSION 6 + `hq.LayoutFloors`: esineet tarkistetaan aina kun kerrosmäärä
+      muuttuu (myös LevelUp-tapahtumassa), tielle jääneet siirretään tai hyvitetään
+- [x] Admin-komento **`/level n`** (`AdminService`, `ProgressionService.setLevel`) tasojen testaukseen
+- [x] **Playtest Studiossa 1.12.2026**: taso 8 rähjäinen (ulkoa + sisältä), 13 maalaamaton, 20 kaksi
+      kerrosta + atrium, 40 kolme kerrosta + terassi; kaikki kolme porraslentoa käveltiin ylös
+      katolle asti (Humanoid:MoveTo), ei virheitä Outputissa
+- [ ] Vielä testaamatta: rakennustilan kerrosvalitsin tasoilla 20/30, vanhan tallennuksen
+      yläkerran esineiden siirto, puhelimen näyttö atriumissa
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. Max Players = 6 (kriittinen, ks. Vaihe 4)

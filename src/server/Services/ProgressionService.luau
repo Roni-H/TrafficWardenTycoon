@@ -76,6 +76,23 @@ function ProgressionService.setMaxLevel(player): boolean
     return true
 end
 
+-- Admin command (/level n): straight to `level`. Going up runs the normal level-ups (rewards,
+-- HQ checks); going down just sets it, like a promotion does, without banners.
+function ProgressionService.setLevel(player, level: number): boolean
+    local data = DataService.get(player)
+    if not data then
+        return false
+    end
+    level = math.clamp(math.floor(level), 1, Progression.MaxLevel)
+    if level > data.Level then
+        return ProgressionService.addLevels(player, level - data.Level) > 0
+    end
+    data.Level = level
+    data.XP = 0
+    GameEvents.fire("ProgressChanged", player)
+    return true
+end
+
 -- Promotion (RebirthService): back to level 1. No LevelUp banners.
 function ProgressionService.resetForRebirth(player)
     local data = DataService.get(player)

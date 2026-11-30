@@ -77,12 +77,17 @@ end
 
 -- The building got smaller (it grows up now), a staircase, a side door, a smaller yard: once
 -- per save, move every item that no longer fits to a free spot (any floor), or refund it in full.
-local LAYOUT_VERSION = 5 -- 4: the staircase replaced the lift, 5: the yard starts further out (12/2026)
+-- Also every time the storey count changes (hq.LayoutFloors): the open stairs take ground-floor
+-- cells at level 20, and a rebirth takes the upper storeys away.
+local LAYOUT_VERSION = 6 -- 4: the staircase replaced the lift, 5: the yard starts further out,
+-- 6: 3 storeys (20 / 30), open stairs in an atrium instead of the U-stair (12/2026)
 local function fixIndoorItems(player, hq, level)
-    if hq.LayoutV == LAYOUT_VERSION then
+    local floors = HQLayout.floorsFor(level)
+    if hq.LayoutV == LAYOUT_VERSION and hq.LayoutFloors == floors then
         return false
     end
     hq.LayoutV = LAYOUT_VERSION
+    hq.LayoutFloors = floors
     local moved = false
     local index = 1
     while index <= #hq.Items do
@@ -390,6 +395,15 @@ function HQService.start()
             end
         end
         return effects
+    end)
+
+    -- A new storey (level 20 / 30) brings the open stairs into the ground floor: move what
+    -- stands there right away instead of on the next build action.
+    GameEvents.on("LevelUp", function(player)
+        local data = DataService.get(player)
+        if data and data.HQ and fixOutdoorItems(player, data.HQ, data.Level) then
+            changed(player)
+        end
     end)
 
     Remotes.getFunction("HQAction").OnServerInvoke = onAction

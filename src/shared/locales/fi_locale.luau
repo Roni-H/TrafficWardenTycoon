@@ -254,6 +254,7 @@ return {
     ["kick.serverFull"] = "Tämä palvelin on täynnä. Liity uudelleen, jotta pääset palvelimelle jossa on tilaa.",
     ["admin.money"] = "Rahaa lisätty: {amount}",
     ["admin.max_level"] = "Nostettu korkeimmalle tasolle",
+    ["admin.level"] = "Taso asetettu: {level}",
     ["prompt.inspect"] = "Tarkasta",
     ["prompt.computer"] = "Käytä tietokonetta",
     ["prompt.computer_object"] = "Yrityksen hallinta",

@@ -244,6 +244,7 @@ return {
     ["kick.serverFull"] = "Server ini penuh. Silakan masuk lagi untuk menemukan server dengan tempat kosong.",
     ["admin.money"] = "Uang ditambahkan: {amount}",
     ["admin.max_level"] = "Naik ke level maksimal",
+    ["admin.level"] = "Level diatur ke {level}",
     ["prompt.inspect"] = "Periksa",
     ["prompt.computer"] = "Pakai komputer",
     ["prompt.computer_object"] = "Manajemen perusahaan",

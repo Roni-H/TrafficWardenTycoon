@@ -244,6 +244,7 @@ return {
     ["kick.serverFull"] = "Dieser Server ist voll. Bitte tritt erneut bei, um einen mit Platz zu finden.",
     ["admin.money"] = "Geld hinzugefügt: {amount}",
     ["admin.max_level"] = "Höchstes Level erreicht",
+    ["admin.level"] = "Level gesetzt: {level}",
     ["prompt.inspect"] = "Prüfen",
     ["prompt.computer"] = "Computer benutzen",
     ["prompt.computer_object"] = "Firmenverwaltung",

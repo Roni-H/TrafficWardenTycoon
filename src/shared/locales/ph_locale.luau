@@ -244,6 +244,7 @@ return {
     ["kick.serverFull"] = "Puno na ang server na ito. Sumali ulit para makahanap ng server na may bakante.",
     ["admin.money"] = "Nadagdag na pera: {amount}",
     ["admin.max_level"] = "Naabot ang pinakamataas na level",
+    ["admin.level"] = "Level itinakda sa {level}",
     ["prompt.inspect"] = "Suriin",
     ["prompt.computer"] = "Gamitin ang computer",
     ["prompt.computer_object"] = "Pamamahala ng kompanya",

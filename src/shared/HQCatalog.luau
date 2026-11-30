@@ -11,12 +11,12 @@
     item's front faces the street at rotation 0. shape: "Ball", "Cyl" (an upright cylinder:
     size = diameter, height, diameter) or "Sign" (a block with the company name on its front).
 
-    Floors: the building has up to 6 storeys (HQCatalog.Floors) and a front yard. An item's
-    F is its floor: 1..6 inside, 0 = the yard (items with Yard = true). Old saves have no F:
+    Floors: the building has up to 3 storeys (HQCatalog.Floors) and a front yard. An item's
+    F is its floor: 1..3 inside, 0 = the yard (items with Yard = true). Old saves have no F:
     that is floor 1. Flat items (rugs, lawns) lie on the floor and may go under furniture.
 
-    Tower: what the building itself gains on the way up (steel frame, roof terrace, pergola,
-    balconies, a rooftop pool ...), drawn by Client/HQ/HQRendererCore. Texts hq.ext.<Id>.
+    Tower: what the building itself gains on the way up (clean-up, paint, steel frame, atrium,
+    roof terrace, a rooftop pool ...), drawn by Client/HQ/HQRendererCore. Texts hq.ext.<Id>.
 
     Names are texts: hq.item.<id>, hq.desc.<id> and hq.effect.<id> (items with Effects),
     hq.category.<Id>, hq.layout.<Id>, hq.style.<key> and hq.look.<Id>.
@@ -57,31 +57,50 @@ HQCatalog.Stages = {
 }
 
 -- Storeys the player can furnish. Every storey has the footprint of the current stage.
--- Unlock levels only ever move down, so a floor an old save furnished is still open.
+-- 12/2026: the office opened a storey at 5, 10, 18, 27 and 38 and looked like a glass tower
+-- at level 8. Now it is one storey until 20, the second at 20, the third at 30 and the roof
+-- terrace at 40 (Tower). HQService checks the items again whenever the storey count changes,
+-- so anything on a storey that is not there (any more) moves to a free spot or is refunded.
 HQCatalog.Floors = {
     { UnlockLevel = 1 },
-    { UnlockLevel = 5 },
-    { UnlockLevel = 10 },
-    { UnlockLevel = 18 },
-    { UnlockLevel = 27 },
-    { UnlockLevel = 38 },
+    { UnlockLevel = 20 },
+    { UnlockLevel = 30 },
 }
 
 -- The building's own milestones (on top of the floors and stages): each one changes how the
--- whole tower looks. HQRendererCore draws them; the Upgrades menu and the level-up list show
--- them next to the HQExterior features (texts hq.ext.<Id>).
+-- whole building looks. HQRendererCore draws them; the Upgrades menu and the level-up list
+-- show them next to the HQExterior features (texts hq.ext.<Id>). Before Cleanup the office is
+-- the uncle's run-down house, before Renovation it is repaired but not painted
+-- (HQCatalog.conditionFor).
 HQCatalog.Tower = {
-    { Level = 2, Id = "SteelFrame" }, -- dark steel columns up the corners and the facade
-    { Level = 3, Id = "RoofTerrace" }, -- the stairs go on up to a deck with glass railings
-    { Level = 6, Id = "WhiteBands" }, -- white slab edges at every floor
-    { Level = 8, Id = "Pergola" }, -- a lit canopy over the roof terrace
-    { Level = 12, Id = "PergolaNeon" }, -- a neon line in the brand colour along the canopy
-    { Level = 16, Id = "Balconies" }, -- glass balconies on the upper floors
-    { Level = 22, Id = "LedColumns" }, -- LED strips up the front columns
-    { Level = 30, Id = "SkyGarden" }, -- trees and hedges on the roof
-    { Level = 34, Id = "RoofLounge" }, -- sofas and a bar under the canopy
-    { Level = 44, Id = "RoofPool" }, -- a rooftop pool with loungers
+    { Level = 10, Id = "Cleanup" }, -- the junk, boards, stains and cracks are gone
+    { Level = 13, Id = "NewLights" }, -- panel lights instead of bare bulbs and tubes
+    { Level = 15, Id = "Renovation" }, -- walls painted, windows washed, the chosen facade
+    { Level = 17, Id = "SteelFrame" }, -- dark steel columns up the corners and the facade
+    { Level = 20, Id = "Atrium" }, -- an open lobby up through the storeys, with open stairs
+    { Level = 22, Id = "WhiteBands" }, -- white slab edges at every floor
+    { Level = 25, Id = "Balconies" }, -- glass balconies on the upper floors
+    { Level = 28, Id = "LedColumns" }, -- LED strips up the front columns
+    { Level = 40, Id = "RoofTerrace" }, -- the stairs go on up to a deck with glass railings
+    { Level = 42, Id = "Pergola" }, -- a lit canopy over the roof terrace
+    { Level = 44, Id = "PergolaNeon" }, -- a neon line in the brand colour along the canopy
+    { Level = 46, Id = "SkyGarden" }, -- trees and hedges on the roof
+    { Level = 48, Id = "RoofLounge" }, -- sofas and a bar under the canopy
+    { Level = 50, Id = "RoofPool" }, -- a rooftop pool with loungers
 }
+
+-- How worn the building looks: "Rundown" (the uncle's old house: grime, brown windows, a
+-- boarded window, stains, junk, bare bulbs), "Unpainted" (repaired, but bare primer walls,
+-- streaky windows and the painters' gear outside) or "Fresh" (painted, clean, the facade style
+-- the player chose).
+function HQCatalog.conditionFor(level: number): string
+    if not HQCatalog.hasTower(level, "Cleanup") then
+        return "Rundown"
+    elseif not HQCatalog.hasTower(level, "Renovation") then
+        return "Unpainted"
+    end
+    return "Fresh"
+end
 
 -- true when the tower milestone `id` is reached at `level`.
 function HQCatalog.hasTower(level: number, id: string): boolean
@@ -117,10 +136,20 @@ end
 -- the player moved it: build mode moves and turns it like an item (Items.ComputerDesk, saved
 -- as hq.Computer = { X, Z, R }). It is never bought or sold and stays on the ground floor.
 HQCatalog.ComputerZone = { X = -4, Z = 9, W = 8, D = 7 }
--- The staircase between the storeys (a U-shaped stair: up the right flight from the front,
--- a landing at the back, on up the left flight) stands by the back wall on every floor.
--- Cells; nothing is built here. Studs: x -14..-4, z 2..18 from the back wall.
-HQCatalog.StairZone = { X = -7, Z = 1, W = 5, D = 8 }
+-- The open stairs (once there is a second storey): straight flights stacked one above the
+-- other on the left side of the atrium, each rising from the front gallery of one storey back
+-- to the next storey. Cells; on the ground floor nothing is built here once the stairs exist
+-- (z 15..30 is the flight, 31..32 the space at its foot). Studs: x -18..-12, z 30..66.
+-- Until 12/2026 a walled U-stair stood by the back wall (x -7, z 1, 5 x 8 cells): it made the
+-- office feel cramped.
+HQCatalog.StairZone = { X = -9, Z = 15, W = 3, D = 18 }
+-- The atrium: an open lobby behind the front door, up through every storey to a skylight (to
+-- the roof once there is a terrace). It is big on purpose: the upper storeys are galleries
+-- round it, so the ground floor stays open to the top. On the upper storeys Atrium is a hole
+-- in the floor with glass railings round it; nothing is built in AtriumKeep there (the hole,
+-- plus the walkway past the stairs to the front gallery). Void in studs: x -18..18, z 30..62.
+HQCatalog.Atrium = { X = -9, Z = 15, W = 18, D = 16 }
+HQCatalog.AtriumKeep = { X = -12, Z = 14, W = 21, D = 19 }
 -- The side door in the +X wall (the garage side): cells Z .. Z + D - 1 next to that wall.
 HQCatalog.SideDoor = { Z = 4, D = 4 }
 -- The front yard by the street (cells, inclusive): z 86..104 studs from the back wall. It is
@@ -176,9 +205,9 @@ HQCatalog.Styles = {
     Walls = {
         { Id = "White", Color = RGB(232, 234, 238), Material = M.SmoothPlastic, UnlockLevel = 1 },
         { Id = "Concrete", Color = RGB(160, 162, 168), Material = M.Concrete, UnlockLevel = 1 },
-        { Id = "Brick", Color = RGB(168, 92, 74), Material = M.Brick, UnlockLevel = 9 },
-        { Id = "Blue", Color = RGB(52, 84, 140), Material = M.SmoothPlastic, UnlockLevel = 9 },
-        { Id = "Yellow", Color = RGB(236, 196, 84), Material = M.SmoothPlastic, UnlockLevel = 14 },
+        { Id = "Brick", Color = RGB(168, 92, 74), Material = M.Brick, UnlockLevel = 15 },
+        { Id = "Blue", Color = RGB(52, 84, 140), Material = M.SmoothPlastic, UnlockLevel = 15 },
+        { Id = "Yellow", Color = RGB(236, 196, 84), Material = M.SmoothPlastic, UnlockLevel = 16 },
         { Id = "Wood", Color = RGB(150, 108, 72), Material = M.WoodPlanks, UnlockLevel = 21 },
         { Id = "Black", Color = RGB(44, 46, 54), Material = M.SmoothPlastic, UnlockLevel = 29 },
         { Id = "Marble", Color = RGB(226, 222, 214), Material = M.Marble, UnlockLevel = 39 },
@@ -207,9 +236,9 @@ HQCatalog.Styles = {
             Mullion = 0.7, Spacing = 6, Band = { 1.4, 11.6 } },
         { Id = "Windows", UnlockLevel = 1, Front = "Windows", Side = "Windows", GlassColor = RGB(150, 196, 224), GlassTransparency = 0.45,
             Mullion = 0.9, Spacing = 7.5, Band = { 2.4, 10.2 } },
-        { Id = "Midnight", UnlockLevel = 5, Front = "Glass", Side = "Glass", GlassColor = RGB(34, 40, 58), GlassTransparency = 0.15,
+        { Id = "Midnight", UnlockLevel = 15, Front = "Glass", Side = "Glass", GlassColor = RGB(34, 40, 58), GlassTransparency = 0.15,
             Mullion = 0.5, MullionColor = RGB(20, 22, 28), Spacing = 5, Band = { 1, 11.8 }, Trim = RGB(255, 196, 61) },
-        { Id = "Neon", UnlockLevel = 12, Front = "Glass", Side = "Glass", GlassColor = RGB(70, 110, 160), GlassTransparency = 0.25,
+        { Id = "Neon", UnlockLevel = 16, Front = "Glass", Side = "Glass", GlassColor = RGB(70, 110, 160), GlassTransparency = 0.25,
             Mullion = 0.5, MullionColor = RGB(30, 34, 44), Spacing = 6, Band = { 1.2, 11.6 }, Trim = RGB(60, 230, 255) },
         { Id = "Emerald", UnlockLevel = 18, Front = "Glass", Side = "Windows", GlassColor = RGB(70, 160, 130), GlassTransparency = 0.3,
             Mullion = 0.6, MullionColor = RGB(236, 238, 242), Spacing = 4.5, Band = { 1.4, 11.4 }, Fins = true },
