@@ -48,7 +48,7 @@ return {
     ["shop.get_store"] = "🛒 Tindahan",
     ["shop.get_parkour"] = "🏙️ Gantimpala ng Sky Runner",
     ["shop.get_code"] = "🎟️ Mag-redeem ng code",
-    ["upgrades.tab.Pet"] = "🐾  Mga Pet",
+    ["upgrades.tab.Pet"] = "\u{1F436}  Mga Pet",
     ["upgrades.pets"] = "MGA PET",
     ["upgrades.pets_desc"] = "Sinusundan ka ng pet kahit saan at nagbibigay ng maliit na bonus habang kasama mo. Isang pet lang sa isang pagkakataon.",
     ["upgrades.auras"] = "MGA AURA",

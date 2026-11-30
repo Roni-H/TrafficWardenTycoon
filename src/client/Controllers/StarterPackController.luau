@@ -70,57 +70,60 @@ function StarterPackController.start()
         })
     end
 
-    local card = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(720, 480), BackgroundColor3 = Color3.new(1, 1, 1), Parent = holder })
-    Ui.corner(card, 30)
-    Ui.new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(46, 30, 90), Color3.fromRGB(18, 16, 40)), Rotation = 90, Parent = card })
-    local cardStroke = Ui.stroke(card, GOLD, 4)
-    local closeButton = Ui.button(card, "X", function()
+    -- bright shop look (Computer/ShopKit "Bright theme"): a golden card with a dark outline
+    local Kit = Ui.Kit
+    local B = Kit.Bright
+    local WHITE = Color3.new(1, 1, 1)
+    local card = Ui.new("Frame", { Name = "Card", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(720, 480), BackgroundColor3 = WHITE, Active = true, Parent = holder })
+    Ui.corner(card, 28)
+    Ui.new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(246, 188, 44), Color3.fromRGB(218, 98, 14)), Rotation = 90, Parent = card })
+    Kit.ink(card, 4)
+    Kit.pattern(card, { Transparency = 0.8 })
+    -- it can always be closed (Roblox rules: no forced purchases)
+    Kit.closeX(card, function()
         StarterPackController.close()
-    end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 16), Size = UDim2.fromOffset(48, 48), TextSize = 20 })
-    closeButton.Name = "Close"
+    end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 14), ZIndex = 5 })
 
-    local ribbon = Ui.text(card, L("starter.once"), 15, {
+    local _, ribbonLabel = Kit.ribbon(card, L("starter.once"), B.Red, {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0.5, 0, 0, 0),
-        Size = UDim2.fromOffset(230, 36),
-        BackgroundColor3 = Color3.fromRGB(230, 50, 80),
-        BackgroundTransparency = 0,
-        Font = Enum.Font.GothamBlack,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        TextWrapped = false,
-        ZIndex = 3,
+        Size = UDim2.fromOffset(0, 36),
+        Rotation = -3,
     })
-    Ui.corner(ribbon, 18)
-    local title = Ui.text(card, "\u{2B50} " .. L("starter.title") .. " \u{2B50}", 44, { Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 0, 56), Font = Enum.Font.GothamBlack, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-    Ui.new("UIStroke", { Color = GOLD_DEEP, Thickness = 3, Parent = title })
-    Ui.text(card, L("starter.subtitle"), 16, { Position = UDim2.fromOffset(40, 92), Size = UDim2.new(1, -80, 0, 22), TextColor3 = Color3.fromRGB(220, 210, 255), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+    ribbonLabel.Size = UDim2.fromOffset(0, 36)
+    ribbonLabel.TextSize = 17
+    local title = Kit.fitText(Kit.title(card, "\u{2B50} " .. L("starter.title") .. " \u{2B50}", 44, { Position = UDim2.fromOffset(70, 30), Size = UDim2.new(1, -140, 0, 56), TextXAlignment = Enum.TextXAlignment.Center }), 20)
+    Ui.fit(Ui.text(card, L("starter.subtitle"), 17, { Position = UDim2.fromOffset(40, 92), Size = UDim2.new(1, -80, 0, 24), Font = Enum.Font.GothamBold, TextColor3 = B.Ink, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false }))
 
     local tiles = Ui.new("Frame", { Position = UDim2.fromOffset(36, 128), Size = UDim2.new(1, -72, 0, 200), BackgroundTransparency = 1, Parent = card })
     local tileList = Ui.list(tiles, 16, Enum.FillDirection.Horizontal)
     tileList.HorizontalAlignment = Enum.HorizontalAlignment.Center
     local tileLabels = {}
     for index, spec in {
-        { Icon = "\u{1F4B0}", Key = "starter.item_money", Color = Color3.fromRGB(80, 230, 120) },
-        { Icon = "\u{1F3CE}\u{FE0F}", Key = "starter.item_car", Color = Color3.fromRGB(255, 110, 200) },
-        { Icon = "\u{26A1}", Key = "starter.item_boost", Color = GOLD },
+        { Art = "cash", Key = "starter.item_money", Color = B.Lime },
+        { Art = "car", Key = "starter.item_car", Color = B.Pink },
+        { Art = "bolt", Key = "starter.item_boost", Color = B.Cyan },
     } do
-        local tile = Ui.new("Frame", { Size = UDim2.fromOffset(200, 200), BackgroundColor3 = Color3.fromRGB(30, 26, 60), LayoutOrder = index, Parent = tiles })
-        Ui.corner(tile, 22)
-        Ui.stroke(tile, spec.Color, 2.5)
-        local icon = Ui.text(tile, spec.Icon, 70, { Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 90), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        icon.Name = "Icon"
-        local big = Ui.text(tile, "", 24, { Position = UDim2.fromOffset(8, 110), Size = UDim2.new(1, -16, 0, 30), Font = Enum.Font.GothamBlack, TextColor3 = spec.Color, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        Ui.fit(big)
-        local small = Ui.text(tile, "", 13, { Position = UDim2.fromOffset(10, 142), Size = UDim2.new(1, -20, 0, 48), TextColor3 = Color3.fromRGB(200, 195, 230), TextXAlignment = Enum.TextXAlignment.Center })
+        local tile = Kit.brightCard(tiles, spec.Color, { Name = "Tile" .. index, Size = UDim2.fromOffset(200, 200), LayoutOrder = index })
+        Kit.sunburst(tile, { Position = UDim2.new(0.5, 0, 0, 58), Size = UDim2.fromOffset(260, 260), SizeConstraint = Enum.SizeConstraint.RelativeXY, Strength = 0.28 })
+        local icon = Kit.icon(tile, spec.Art, 92, { Name = "Icon", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12) })
+        if index == 2 then
+            -- the real Starter Racer instead of a drawing (Computer/ShopKit, a still picture)
+            local view = Kit.carView(tile, "StarterRacer", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 0, 106) })
+            if view then
+                icon.Visible = false
+            end
+        end
+        local big = Kit.fitText(Kit.title(tile, "", 24, { Position = UDim2.fromOffset(8, 110), Size = UDim2.new(1, -16, 0, 30), TextXAlignment = Enum.TextXAlignment.Center }), 13)
+        local small = Kit.note(tile, "", 15, { Position = UDim2.fromOffset(10, 142), Size = UDim2.new(1, -20, 0, 50), TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top })
+        Ui.new("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 11, Parent = small })
+        small.TextScaled = true
         tileLabels[index] = { Big = big, Small = small, Icon = icon }
     end
 
-    local buy = Ui.button(card, "", function()
+    local buy = Kit.chunky(card, "", B.Green, function()
         StarterPackController.buy()
-    end, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -30), Size = UDim2.fromOffset(380, 76), TextSize = 28, BackgroundColor3 = Color3.fromRGB(40, 200, 100), TextColor3 = Color3.new(1, 1, 1) })
-    buy.Name = "Buy"
-    buy.Font = Enum.Font.GothamBlack
-    local buyStroke = Ui.stroke(buy, Color3.fromRGB(180, 255, 200), 3)
+    end, { Name = "Buy", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -30), Size = UDim2.fromOffset(380, 76), TextSize = 32 })
 
     local function render()
         local pack = ClientState.get("StarterPack")
@@ -153,8 +156,6 @@ function StarterPackController.start()
         t += dt
         rays.Rotation = (rays.Rotation + dt * 12) % 360
         buy.Size = UDim2.fromOffset(380 + math.sin(t * 5) * 10, 76 + math.sin(t * 5) * 3)
-        buyStroke.Transparency = (math.sin(t * 5) + 1) * 0.3
-        cardStroke.Color = GOLD:Lerp(Color3.new(1, 1, 1), (math.sin(t * 3) + 1) * 0.2)
         for index, tile in tileLabels do
             tile.Icon.Rotation = math.sin(t * 2.4 + index) * 8
         end
@@ -196,7 +197,12 @@ function StarterPackController.start()
 
     local function fit()
         local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-        scale.Scale = math.clamp(math.min((viewport.X - 24) / 760, (viewport.Y - 24) / 540), 0.45, 1.15)
+        -- phones: use the whole height, and keep the captions at a readable size
+        local margin = if viewport.Y < Ui.Kit.CompactHeight then 0 else 24
+        local height = if viewport.Y < Ui.Kit.CompactHeight then 496 else 540 -- the card is 480 tall
+        scale.Scale = math.clamp(math.min((viewport.X - 24) / 760, (viewport.Y - margin) / height), 0.45, 1.15)
+        Ui.Kit.textScale(holder, if scale.Scale < 0.95 then 1 else scale.Scale)
+        Ui.Kit.readable(holder, scale.Scale)
     end
     function StarterPackController.open()
         if gui.Enabled then

@@ -47,12 +47,15 @@ end
 
 function TasksController.start()
     local T = Ui.Theme
+    local Kit = Ui.Kit -- Computer/ShopKit
     local window = Window.new({
         Name = "TasksMenu",
         Title = K("tasks.title"),
         Subtitle = K("tasks.subtitle"),
         Icon = "\u{1F4CB}",
+        Art = "clipboard",
         Accent = Color3.fromRGB(255, 196, 61),
+        Header = Color3.fromRGB(255, 160, 36),
         Size = Vector2.new(880, 680),
         OpenKey = "TasksOpen",
     })
@@ -60,44 +63,51 @@ function TasksController.start()
     Ui.padding(scroll, 20, 24)
 
     -- Next goal card
-    local goalCard = Ui.card(scroll, { LayoutOrder = 1 })
-    Ui.text(goalCard, K("hud.next_goal"), 12, { Font = Enum.Font.GothamBlack, TextColor3 = T.Accent, LayoutOrder = 1 })
-    local goalTitle = Ui.text(goalCard, "", 17, { Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 2 })
-    local goalValue = Ui.text(goalCard, "", 13, { TextColor3 = T.SubText, LayoutOrder = 3 })
-    local _, goalFill = Ui.bar(goalCard, 0, T.Accent, { Size = UDim2.new(1, 0, 0, 8), LayoutOrder = 4 })
+    -- bright shop look (Computer/ShopKit "Bright theme")
+    local B = Kit.Bright
+    local goalCard = Kit.panel(scroll, { Name = "Goal", LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y })
+    Ui.padding(goalCard, 12, 16)
+    Ui.list(goalCard, 6)
+    Ui.text(goalCard, K("hud.next_goal"), 14, { Font = Enum.Font.GothamBlack, TextColor3 = B.PanelSub, LayoutOrder = 1 })
+    local goalTitle = Ui.fit(Ui.text(goalCard, "", 20, { Font = Kit.Font.Display, TextColor3 = B.PanelInk, TextWrapped = false, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 2 }))
+    local goalValue = Ui.text(goalCard, "", 15, { TextColor3 = B.PanelSub, Font = Enum.Font.GothamBold, LayoutOrder = 3 })
+    local _, goalFill = Kit.meter(goalCard, 0, B.Orange, { LayoutOrder = 4 })
 
     -- Tabs
-    local tabBar = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), LayoutOrder = 2, Parent = scroll })
-    Ui.list(tabBar, 8, Enum.FillDirection.Horizontal)
-    local timer = Ui.text(tabBar, "", 12, {
-        Size = UDim2.fromOffset(220, 40),
-        TextColor3 = T.SubText,
+    local pages = {}
+    local current = TABS[1]
+    local render
+    local tabs = Kit.tabs(scroll, {
+        Ids = TABS,
+        Accent = T.Accent,
+        Order = 2,
+        Text = function(id)
+            return K("tasks.tab." .. id)
+        end,
+        OnSelect = function(id)
+            current = id
+            for tabId, page in pages do
+                page.Visible = tabId == id
+            end
+            Kit.slideIn(pages[id])
+            if render then
+                render()
+            end
+        end,
+    })
+    local tabBar = tabs.Frame
+    local timer = Ui.text(tabBar, "", 14, {
+        Size = UDim2.fromOffset(240, 40),
+        TextColor3 = B.Soft,
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Right,
         TextWrapped = false,
         LayoutOrder = 10,
     })
-    local pages, tabButtons = {}, {}
-    local current = TABS[1]
-    local render
     local function showTab(id)
-        current = id
-        for tabId, page in pages do
-            page.Visible = tabId == id
-        end
-        for tabId, button in tabButtons do
-            local active = tabId == id
-            button.BackgroundColor3 = if active then T.AmberBg else T.Tile
-            button.TextColor3 = if active then T.Accent else T.SubText
-        end
-        if render then
-            render()
-        end
+        tabs.select(id)
     end
-    for index, id in TABS do
-        tabButtons[id] = Ui.smallButton(tabBar, K("tasks.tab." .. id), nil, function()
-            showTab(id)
-        end, { LayoutOrder = index })
+    for _, id in TABS do
         local page = Ui.new("Frame", {
             BackgroundTransparency = 1,
             Size = UDim2.new(1, 0, 0, 0),
@@ -129,57 +139,46 @@ function TasksController.start()
     end
 
     local function row(parent, entry, order)
-        local frame = Ui.new("Frame", {
-            BackgroundColor3 = if entry.Done then T.GreenBg else T.Card,
-            BorderSizePixel = 0,
-            Size = UDim2.new(1, 0, 0, 74),
+        -- done = green, pinned = orange, the rest cyan
+        local frame = Kit.brightCard(parent, if entry.Done then B.Green elseif entry.IsPinned then B.Orange else B.Cyan, {
+            Size = UDim2.new(1, 0, 0, 80),
             LayoutOrder = order,
-            Parent = parent,
         })
-        Ui.corner(frame, 14)
-        Ui.stroke(frame, if entry.Done then T.Green:Lerp(T.Card, 0.4) elseif entry.IsPinned then T.Accent else T.CardStroke)
         Ui.padding(frame, 10, 14)
-        Ui.fit(Ui.text(frame, Locale.format("{icon}  {title}", { icon = entry.Icon or (if entry.Done then "\u{2705}" else "\u{1F3AF}"), title = entry.Title }), 15, {
-            Size = UDim2.new(1, -230, 0, 20),
-            Font = Enum.Font.GothamBold,
-            TextWrapped = false,
-        }))
-        Ui.text(frame, if entry.Done then "\u{2713}" else Format.number and Format.number(entry.Progress) .. " / " .. Format.number(entry.Goal) or (entry.Progress .. " / " .. entry.Goal), 14, {
+        Kit.fitText(Kit.title(frame, Locale.format("{icon}  {title}", { icon = entry.Icon or (if entry.Done then "\u{2705}" else "\u{1F3AF}"), title = entry.Title }), 17, {
+            Size = UDim2.new(1, -300, 0, 22),
+        }), 12)
+        Kit.title(frame, if entry.Done then "\u{2713}" else Format.number and Format.number(entry.Progress) .. " / " .. Format.number(entry.Goal) or (entry.Progress .. " / " .. entry.Goal), 15, {
             AnchorPoint = Vector2.new(1, 0),
             Position = UDim2.new(1, -170, 0, 0),
-            Size = UDim2.fromOffset(120, 20),
-            Font = Enum.Font.GothamBlack,
-            TextColor3 = if entry.Done then T.Green else T.SubText,
+            Size = UDim2.fromOffset(120, 22),
             TextXAlignment = Enum.TextXAlignment.Right,
-            TextWrapped = false,
         })
-        local _, fill = Ui.bar(frame, if entry.Done then 1 else entry.Progress / math.max(entry.Goal, 1), if entry.Done then T.Green else T.Accent, {
-            Position = UDim2.fromOffset(0, 28),
-            Size = UDim2.new(1, -170, 0, 8),
+        Kit.meter(frame, if entry.Done then 1 else entry.Progress / math.max(entry.Goal, 1), B.Yellow, {
+            Position = UDim2.fromOffset(0, 27),
+            Size = UDim2.new(1, -170, 0, 11),
         })
-        _ = fill
-        local rewards = Ui.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, -170, 0, 22), Parent = frame })
-        Ui.list(rewards, 6, Enum.FillDirection.Horizontal)
+        local rewards = Ui.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, -170, 0, 24), Parent = frame })
+        Ui.list(rewards, 8, Enum.FillDirection.Horizontal)
         if (entry.Reward or 0) > 0 then
-            Ui.badge(rewards, "+" .. Format.money(entry.Reward), "good", { LayoutOrder = 1 })
+            Kit.ribbon(rewards, "+" .. Format.money(entry.Reward), B.GreenDeep, { LayoutOrder = 1, Rotation = 0, Size = UDim2.fromOffset(0, 24) })
         end
         if (entry.Xp or 0) > 0 then
-            local xp = Ui.badge(rewards, "+" .. entry.Xp .. " XP", "none", { LayoutOrder = 2 })
-            xp.TextColor3 = PURPLE
-            xp.BackgroundColor3 = PURPLE_BG
+            Kit.ribbon(rewards, "+" .. entry.Xp .. " XP", B.Purple, { LayoutOrder = 2, Rotation = 0, Size = UDim2.fromOffset(0, 24) })
         end
-        local pinButton = Ui.smallButton(frame, if entry.IsPinned then "\u{1F4CC} " .. L("tasks.unpin") else "\u{1F4CC} " .. L("tasks.pin"), if entry.IsPinned then "warn" else nil, function()
+        local pinButton = Kit.chunky(frame, if entry.IsPinned then "\u{1F4CC} " .. L("tasks.unpin") else "\u{1F4CC} " .. L("tasks.pin"), if entry.IsPinned then B.Red else B.Blue, function()
             pin(entry.Id)
         end, {
+            Name = "Pin",
             AnchorPoint = Vector2.new(1, 0.5),
             Position = UDim2.new(1, 0, 0.5, 0),
-            AutomaticSize = Enum.AutomaticSize.None,
-            Size = UDim2.fromOffset(150, 40),
+            Size = UDim2.fromOffset(150, 46),
+            TextSize = 17,
             Visible = not entry.Done,
         })
-        Ui.fit(pinButton)
+        _ = pinButton
         if entry.Done then
-            Ui.badge(frame, L("tasks.done"), "good", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0) })
+            Kit.ribbon(frame, L("tasks.done"), B.GreenDeep, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Rotation = -4 })
         end
         return frame
     end
@@ -213,7 +212,7 @@ function TasksController.start()
                         done += 1
                     end
                 end
-                Ui.text(page, L("tasks.achieved", { n = done, total = #list }), 13, { TextColor3 = T.SubText, Font = Enum.Font.GothamBold, LayoutOrder = 0 })
+                Kit.note(page, L("tasks.achieved", { n = done, total = #list }), 15, { LayoutOrder = 0 })
             end
             for index, entry in list do
                 -- achievements: open ones first, then the finished ones

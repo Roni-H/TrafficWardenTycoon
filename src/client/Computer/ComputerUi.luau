@@ -15,6 +15,8 @@ local CUi = setmetatable({}, { __index = Ui })
 local T = Ui.Theme
 
 CUi.Accent = T.Accent
+-- Shop design system (tokens, tabs, price button, item cards): see Computer/ShopKit.
+CUi.Kit = require(script.Parent:WaitForChild("ShopKit"))
 
 -- Desktop buttons are never smaller than 42 px / 15 pt, whatever a section asks for.
 function CUi.button(parent, text, onClick, props)

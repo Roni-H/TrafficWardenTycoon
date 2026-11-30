@@ -51,7 +51,7 @@ return {
     ["shop.get_store"] = "\u{1F6D2} Kauppa",
     ["shop.get_parkour"] = "\u{1F3D9}\u{FE0F} Sky Runner -palkinto",
     ["shop.get_code"] = "\u{1F39F}\u{FE0F} Lunasta koodi",
-    ["upgrades.tab.Pet"] = "\u{1F43E}  Lemmikit",
+    ["upgrades.tab.Pet"] = "\u{1F436}  Lemmikit",
     ["upgrades.pets"] = "LEMMIKIT",
     ["upgrades.pets_desc"] = "Lemmikki seuraa sinua kaikkialle ja antaa pienen bonuksen, kun se on mukana. Yksi lemmikki kerrallaan.",
     ["upgrades.auras"] = "AURAT",

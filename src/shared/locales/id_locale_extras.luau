@@ -48,7 +48,7 @@ return {
     ["shop.get_store"] = "🛒 Toko",
     ["shop.get_parkour"] = "🏙️ Hadiah Sky Runner",
     ["shop.get_code"] = "🎟️ Tukar kode",
-    ["upgrades.tab.Pet"] = "🐾  Pet",
+    ["upgrades.tab.Pet"] = "\u{1F436}  Pet",
     ["upgrades.pets"] = "PET",
     ["upgrades.pets_desc"] = "Pet mengikutimu ke mana pun dan memberi bonus kecil selama aktif. Satu pet sekaligus.",
     ["upgrades.auras"] = "AURA",

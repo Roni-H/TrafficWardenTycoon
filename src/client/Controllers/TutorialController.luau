@@ -25,6 +25,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Computer"):WaitForChild("ComputerUi"))
+local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local Sfx = require(Util:WaitForChild("Sfx"))
@@ -82,49 +83,48 @@ function TutorialController.start()
         Position = UDim2.new(0.5, 0, 0, 86),
         Size = UDim2.fromOffset(CARD_WIDTH, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = T.Surface,
         BackgroundTransparency = 0.04,
-        BorderSizePixel = 0,
         Parent = gui,
     })
-    Ui.corner(card, 16)
-    local stroke = Ui.stroke(card, T.Accent, 1.5)
+    local stroke = Kit.surface(card, T.Accent, 16, 0.82)
+    stroke.Color = T.Accent
     local scale = Ui.new("UIScale", { Parent = card })
     Ui.padding(card, 12, 14)
 
     local icon = Ui.new("Frame", {
         Position = UDim2.fromOffset(0, 0),
-        Size = UDim2.fromOffset(36, 36),
-        BackgroundColor3 = T.AccentDeep,
+        Size = UDim2.fromOffset(38, 38),
+        BackgroundColor3 = Color3.new(1, 1, 1),
         BorderSizePixel = 0,
         Parent = card,
     })
     Ui.corner(icon, 12)
-    local iconLabel = Ui.text(icon, "", 19, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-    local stepLabel = Ui.text(card, "", 11, {
-        Position = UDim2.fromOffset(46, 0),
-        Size = UDim2.new(1, -140, 0, 14),
-        Font = Enum.Font.GothamBold,
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(T.Accent, T.AccentDeep), Parent = icon })
+    local iconLabel = Ui.text(icon, "", 20, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+    local stepLabel = Ui.text(card, "", 13, {
+        Position = UDim2.fromOffset(48, 0),
+        Size = UDim2.new(1, -150, 0, 16),
+        Font = Kit.Font.Display,
         TextColor3 = T.Accent,
         TextWrapped = false,
     })
-    local titleLabel = Ui.text(card, "", 15, {
-        Position = UDim2.fromOffset(46, 15),
-        Size = UDim2.new(1, -46, 0, 21),
-        Font = Enum.Font.GothamBold,
+    local titleLabel = Ui.text(card, "", 17, {
+        Position = UDim2.fromOffset(48, 16),
+        Size = UDim2.new(1, -48, 0, 22),
+        Font = Kit.Font.Display,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
-    local bodyLabel = Ui.text(card, "", 12, {
-        Position = UDim2.fromOffset(46, 39),
-        Size = UDim2.new(1, -46, 0, 0),
+    local bodyLabel = Ui.text(card, "", 14, {
+        Position = UDim2.fromOffset(48, 42),
+        Size = UDim2.new(1, -48, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        TextColor3 = T.SubText,
+        TextColor3 = Kit.Ink.Caption,
     })
     -- step dots under the text
     local dots = Ui.new("Frame", {
-        Position = UDim2.new(0, 46, 0, 0),
-        Size = UDim2.new(1, -46, 0, 5),
+        Position = UDim2.new(0, 48, 0, 0),
+        Size = UDim2.new(1, -48, 0, 6),
         BackgroundTransparency = 1,
         Parent = card,
     })
@@ -144,13 +144,13 @@ function TutorialController.start()
     end
     -- the dots sit below the body text, wherever it ends
     local function placeDots()
-        dots.Position = UDim2.fromOffset(46, 39 + bodyLabel.AbsoluteSize.Y / math.max(scale.Scale, 0.01) + 8)
+        dots.Position = UDim2.fromOffset(48, 42 + bodyLabel.AbsoluteSize.Y / math.max(scale.Scale, 0.01) + 8)
     end
     bodyLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeDots)
     local spacer = Ui.new("Frame", { Name = "Spacer", BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1), Parent = card })
     local collapsed = false
     local function placeSpacer()
-        spacer.Position = UDim2.fromOffset(0, if collapsed then 36 else dots.Position.Y.Offset + 5)
+        spacer.Position = UDim2.fromOffset(0, if collapsed then 38 else dots.Position.Y.Offset + 6)
     end
     dots:GetPropertyChangedSignal("Position"):Connect(placeSpacer)
 
@@ -167,18 +167,18 @@ function TutorialController.start()
     local skip = Ui.new("TextButton", {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, 0, 0, -2),
-        Size = UDim2.fromOffset(0, 22),
+        Size = UDim2.fromOffset(0, 24),
         AutomaticSize = Enum.AutomaticSize.X,
         BackgroundColor3 = T.Tile,
         AutoButtonColor = false,
         Font = Enum.Font.GothamBold,
         Text = "",
-        TextSize = 11,
-        TextColor3 = T.Muted,
+        TextSize = 13,
+        TextColor3 = Kit.Ink.Caption,
         Parent = card,
     })
     Locale.bind(skip, "Text", K("tutorial.skip"))
-    Ui.corner(skip, 11)
+    Ui.corner(skip, 12)
     Ui.padding(skip, 0, 10)
     local confirmSkip = false
     skip.Activated:Connect(function()
@@ -189,7 +189,7 @@ function TutorialController.start()
             task.delay(3, function()
                 confirmSkip = false
                 Locale.bind(skip, "Text", K("tutorial.skip"))
-                skip.TextColor3 = T.Muted
+                skip.TextColor3 = Kit.Ink.Caption
             end)
             return
         end
@@ -282,11 +282,12 @@ function TutorialController.start()
     beam.Parent = anchor
 
     -- "STEP DONE! +XP +$" pop under the card when the server pays a step
-    local rewardLabel = Ui.text(gui, "", 20, {
+    local rewardLabel = Ui.text(gui, "", 22, {
         Name = "Reward",
         AnchorPoint = Vector2.new(0.5, 0),
-        Size = UDim2.fromOffset(CARD_WIDTH, 28),
-        Font = Enum.Font.GothamBlack,
+        Size = UDim2.fromOffset(CARD_WIDTH + 80, 30),
+        ZIndex = 5,
+        Font = Kit.Font.Display,
         TextColor3 = Color3.fromRGB(80, 230, 120),
         TextStrokeTransparency = 0.2,
         TextXAlignment = Enum.TextXAlignment.Center,
@@ -298,8 +299,10 @@ function TutorialController.start()
     local lastRewardSerial = nil
     local function popReward(reward)
         Locale.bind(rewardLabel, "Text", K("tutorial.reward", { xp = reward.Xp or 0, money = Format.money(reward.Money or 0) }))
-        local y = card.Position.Y.Offset + card.AbsoluteSize.Y / math.max(scale.Scale, 0.01) * scale.Scale + 6
-        rewardLabel.Position = UDim2.new(0.5, 0, 0, y)
+        -- under the card as it is now (it has just grown back to full size for the new step)
+        local x = card.AbsolutePosition.X + card.AbsoluteSize.X / 2
+        local y = card.AbsolutePosition.Y + card.AbsoluteSize.Y + 8
+        rewardLabel.Position = UDim2.fromOffset(x, y)
         rewardLabel.Visible = true
         rewardLabel.TextTransparency = 0
         rewardLabel.TextStrokeTransparency = 0.2
@@ -307,7 +310,7 @@ function TutorialController.start()
         Anim.tween(rewardScale, 0.4, { Scale = 1.1 }, Enum.EasingStyle.Back)
         Sfx.play("Cash")
         task.delay(1.8, function()
-            Anim.tween(rewardLabel, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1, Position = UDim2.new(0.5, 0, 0, y - 18) })
+            Anim.tween(rewardLabel, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1, Position = UDim2.fromOffset(x, y - 18) })
         end)
     end
 
@@ -376,7 +379,7 @@ function TutorialController.start()
         local reward = tutorial.Reward
         local serial = reward and reward.Serial or 0
         if lastRewardSerial ~= nil and serial ~= lastRewardSerial and reward then
-            task.defer(popReward, reward)
+            task.delay(0.55, popReward, reward) -- after the card's own bounce
         end
         lastRewardSerial = serial
         local index = tutorial.Step
@@ -626,17 +629,20 @@ function TutorialController.start()
                 local tablet = playerGui and playerGui:FindFirstChild("PropertyTablet")
                 local hammer = "\u{1F528}"
                 if tablet and tablet.Enabled then
+                    -- (a build button that can be paid for carries TutorialBuy = true, see ShopKit;
+                    -- the old look is still accepted: hammer text in green)
                     for _, button in tablet:GetDescendants() do
-                        if button:IsA("TextButton") and string.sub(button.Text, 1, #hammer) == hammer and onScreen(button) then
+                        if button:IsA("TextButton") and onScreen(button) then
                             local green = button.TextColor3
-                            if green.G > green.R and green.G > 0.6 then
+                            if button:GetAttribute("TutorialBuy") == true
+                                or (string.sub(button.Text, 1, #hammer) == hammer and green.G > green.R and green.G > 0.6) then
                                 return button, K("tutorial.spot.build")
                             end
                         end
                     end
                     -- nothing to build on this tab: point at the Decor tab
                     local tab = tablet:FindFirstChild("Tab_Decor", true)
-                    if tab and onScreen(tab) and tab.TextColor3 ~= Color3.fromRGB(18, 20, 26) then
+                    if tab and onScreen(tab) and tab.TextColor3 ~= Color3.fromRGB(18, 20, 26) and tab:GetAttribute("Selected") ~= true then
                         return tab, K("tutorial.spot.store")
                     end
                 end
@@ -658,11 +664,14 @@ function TutorialController.start()
                 local screen = Workspace.CurrentCamera.ViewportSize
                 if computer and computer.Enabled then
                     for _, button in computer:GetDescendants() do
-                        if button:IsA("TextButton") and string.sub(button.Text, 1, #wanted) == wanted and onScreen(button)
+                        -- a price button that can be paid for carries TutorialBuy = true (ShopKit);
+                        -- the old look is still accepted: "Buy ..." in green text
+                        if button:IsA("TextButton") and onScreen(button)
                             and button.AbsolutePosition.Y > 0
                             and button.AbsolutePosition.Y + button.AbsoluteSize.Y < screen.Y - 20 then
                             local green = button.TextColor3
-                            if green.G > green.R and green.G > 0.6 then
+                            if button:GetAttribute("TutorialBuy") == true
+                                or (string.sub(button.Text, 1, #wanted) == wanted and green.G > green.R and green.G > 0.6) then
                                 return button, K("tutorial.spot.buy")
                             end
                         end
@@ -733,7 +742,7 @@ function TutorialController.start()
 
     -- On phones and tablets the card is smaller and the skip text shorter.
     if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
-        bodyLabel.TextSize = 11
+        bodyLabel.TextSize = 13
     end
 end
 

@@ -165,43 +165,70 @@ local function wear(parent, name, size, cframe, color, material, anchorPart, sha
     return part
 end
 
-local function addVest(folder, torso, look)
+local function rounded(part)
+    local mesh = Instance.new("SpecialMesh")
+    mesh.MeshType = Enum.MeshType.Sphere
+    mesh.Parent = part
+    return part
+end
+
+local DARK = Color3.fromRGB(22, 24, 32)
+local SILVER = Color3.fromRGB(200, 204, 214)
+local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- a cylinder standing up
+
+-- Hi-vis vest: panels, two reflective bands and braces over the shoulders (the "H" of real
+-- hi-vis), zip, badge, pocket with a ticket book, radio, and on the hips a belt with the
+-- ticket machine. Higher tiers add a tie, epaulettes, gold and (VIP) an aiguillette; Neon
+-- makes the reflective trim glow.
+local function addVest(folder, torso, look, lower)
     local s = torso.Size
     local cf = torso.CFrame
-    local height = s.Y * 0.82
-    local y = -s.Y * 0.06
-    local reflective = Enum.Material.Foil
+    local height = s.Y * 0.86
+    local y = -s.Y * 0.05
+    local front, back = -s.Z / 2, s.Z / 2
+    local reflective = if look.Neon then Enum.Material.Neon else Enum.Material.Foil
+    local shade = look.Vest:Lerp(Color3.new(0, 0, 0), 0.22)
     -- front, back and sides
-    wear(folder, "VestFront", Vector3.new(s.X * 1.02, height, 0.14), cf * CFrame.new(0, y, -s.Z / 2 - 0.07), look.Vest, Enum.Material.Fabric, torso)
-    local back = wear(folder, "VestBack", Vector3.new(s.X * 1.02, height, 0.14), cf * CFrame.new(0, y, s.Z / 2 + 0.07), look.Vest, Enum.Material.Fabric, torso)
+    wear(folder, "VestFront", Vector3.new(s.X * 1.02, height, 0.14), cf * CFrame.new(0, y, front - 0.07), look.Vest, Enum.Material.Fabric, torso)
+    local backPanel = wear(folder, "VestBack", Vector3.new(s.X * 1.02, height, 0.14), cf * CFrame.new(0, y, back + 0.07), look.Vest, Enum.Material.Fabric, torso)
     for _, side in { -1, 1 } do
         wear(folder, "VestSide", Vector3.new(0.14, height, s.Z + 0.28), cf * CFrame.new(side * (s.X / 2 + 0.07), y, 0), look.Vest, Enum.Material.Fabric, torso)
         -- shoulder straps
         wear(folder, "VestStrap", Vector3.new(s.X * 0.26, 0.14, s.Z + 0.28), cf * CFrame.new(side * s.X * 0.3, y + height / 2, 0), look.Vest, Enum.Material.Fabric, torso)
+        -- reflective braces over the shoulders, front and back
+        wear(folder, "Reflective", Vector3.new(s.X * 0.11, height * 0.5, 0.06), cf * CFrame.new(side * s.X * 0.31, y + height * 0.27, front - 0.15), look.Trim, reflective, torso)
+        wear(folder, "Reflective", Vector3.new(s.X * 0.11, height * 0.5, 0.06), cf * CFrame.new(side * s.X * 0.31, y + height * 0.27, back + 0.15), look.Trim, reflective, torso)
     end
     -- two reflective bands all the way round
-    for _, band in { -0.28, 0.02 } do
+    for _, band in { -0.3, 0 } do
         local by = y + height * band
-        wear(folder, "Reflective", Vector3.new(s.X * 1.04, s.Y * 0.07, 0.06), cf * CFrame.new(0, by, -s.Z / 2 - 0.15), look.Trim, reflective, torso)
-        wear(folder, "Reflective", Vector3.new(s.X * 1.04, s.Y * 0.07, 0.06), cf * CFrame.new(0, by, s.Z / 2 + 0.15), look.Trim, reflective, torso)
+        wear(folder, "Reflective", Vector3.new(s.X * 1.04, s.Y * 0.08, 0.06), cf * CFrame.new(0, by, front - 0.15), look.Trim, reflective, torso)
+        wear(folder, "Reflective", Vector3.new(s.X * 1.04, s.Y * 0.08, 0.06), cf * CFrame.new(0, by, back + 0.15), look.Trim, reflective, torso)
         for _, side in { -1, 1 } do
-            wear(folder, "Reflective", Vector3.new(0.06, s.Y * 0.07, s.Z + 0.32), cf * CFrame.new(side * (s.X / 2 + 0.15), by, 0), look.Trim, reflective, torso)
+            wear(folder, "Reflective", Vector3.new(0.06, s.Y * 0.08, s.Z + 0.32), cf * CFrame.new(side * (s.X / 2 + 0.15), by, 0), look.Trim, reflective, torso)
         end
     end
+    -- zip down the front
+    wear(folder, "Zip", Vector3.new(0.07, height, 0.05), cf * CFrame.new(0, y, front - 0.15), DARK, Enum.Material.SmoothPlastic, torso)
+    wear(folder, "ZipPull", Vector3.new(0.11, 0.15, 0.05), cf * CFrame.new(0, y + height * 0.12, front - 0.18), SILVER, Enum.Material.Metal, torso)
     -- badge on the chest
-    local badge = wear(folder, "Badge", Vector3.new(0.32, 0.38, 0.06), cf * CFrame.new(-s.X * 0.24, y + height * 0.3, -s.Z / 2 - 0.16), GOLD, Enum.Material.Metal, torso)
-    badge.Reflectance = 0.2
+    local badge = wear(folder, "Badge", Vector3.new(0.3, 0.34, 0.06), cf * CFrame.new(-s.X * 0.16, y + height * 0.28, front - 0.17), GOLD, Enum.Material.Metal, torso)
+    badge.Reflectance = 0.25
+    wear(folder, "BadgeStar", Vector3.new(0.14, 0.14, 0.03), cf * CFrame.new(-s.X * 0.16, y + height * 0.28, front - 0.21) * CFrame.Angles(0, 0, math.rad(45)), DARK, Enum.Material.Metal, torso)
+    -- pocket with the ticket book
+    wear(folder, "Pocket", Vector3.new(s.X * 0.28, height * 0.2, 0.05), cf * CFrame.new(s.X * 0.22, y - height * 0.16, front - 0.15), shade, Enum.Material.Fabric, torso)
+    wear(folder, "TicketBook", Vector3.new(s.X * 0.2, height * 0.1, 0.05), cf * CFrame.new(s.X * 0.22, y - height * 0.07, front - 0.17), Color3.fromRGB(250, 250, 245), Enum.Material.SmoothPlastic, torso)
     -- "PARKING WARDEN" on the back
     local gui = Instance.new("SurfaceGui")
     gui.Face = Enum.NormalId.Back
     gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
     gui.PixelsPerStud = 50
     gui.LightInfluence = 0.6
-    gui.Parent = back
+    gui.Parent = backPanel
     local label = Instance.new("TextLabel")
     label.BackgroundTransparency = 1
-    label.Position = UDim2.fromScale(0.05, 0.36)
-    label.Size = UDim2.fromScale(0.9, 0.24)
+    label.Position = UDim2.fromScale(0.05, 0.56)
+    label.Size = UDim2.fromScale(0.9, 0.2)
     label.Font = Enum.Font.GothamBlack
     label.TextScaled = true
     local _, _, brightness = look.Vest:ToHSV()
@@ -211,8 +238,15 @@ local function addVest(folder, torso, look)
     label.Text = Locale.get("gear.vest_text")
     label.Parent = gui
     if look.Radio then
-        wear(folder, "Radio", Vector3.new(0.28, 0.5, 0.18), cf * CFrame.new(s.X * 0.3, y + height * 0.28, -s.Z / 2 - 0.2), Color3.fromRGB(20, 20, 24), Enum.Material.SmoothPlastic, torso)
-        wear(folder, "Antenna", Vector3.new(0.06, 0.4, 0.06), cf * CFrame.new(s.X * 0.36, y + height * 0.28 + 0.42, -s.Z / 2 - 0.2), Color3.fromRGB(20, 20, 24), Enum.Material.SmoothPlastic, torso)
+        wear(folder, "Radio", Vector3.new(0.28, 0.46, 0.18), cf * CFrame.new(s.X * 0.31, y + height * 0.34, front - 0.22), DARK, Enum.Material.SmoothPlastic, torso)
+        wear(folder, "Antenna", Vector3.new(0.06, 0.38, 0.06), cf * CFrame.new(s.X * 0.38, y + height * 0.34 + 0.4, front - 0.22), DARK, Enum.Material.SmoothPlastic, torso)
+        wear(folder, "RadioLamp", Vector3.new(0.08, 0.08, 0.04), cf * CFrame.new(s.X * 0.27, y + height * 0.34 + 0.12, front - 0.32), Color3.fromRGB(90, 255, 130), Enum.Material.Neon, torso)
+    end
+    if look.Hat == "Peaked" then
+        -- officers wear a tie
+        local tieColor = if brightness > 0.55 then DARK else look.Trim:Lerp(Color3.new(0, 0, 0), 0.3)
+        wear(folder, "TieKnot", Vector3.new(0.18, 0.13, 0.06), cf * CFrame.new(0, y + height * 0.44, front - 0.19), tieColor, Enum.Material.Fabric, torso)
+        wear(folder, "Tie", Vector3.new(0.12, height * 0.22, 0.05), cf * CFrame.new(0, y + height * 0.31, front - 0.19), tieColor, Enum.Material.Fabric, torso)
     end
     if look.Epaulettes then
         for _, side in { -1, 1 } do
@@ -220,8 +254,24 @@ local function addVest(folder, torso, look)
             if look.Gold then
                 wear(folder, "EpauletteTrim", Vector3.new(s.X * 0.25, 0.04, 0.08), ep.CFrame * CFrame.new(0, 0.06, -s.Z * 0.3), GOLD, Enum.Material.Metal, torso)
                 wear(folder, "EpauletteTrim", Vector3.new(s.X * 0.25, 0.04, 0.08), ep.CFrame * CFrame.new(0, 0.06, s.Z * 0.3), GOLD, Enum.Material.Metal, torso)
+                wear(folder, "EpauletteStar", Vector3.new(0.14, 0.05, 0.14), ep.CFrame * CFrame.new(0, 0.07, 0) * CFrame.Angles(0, math.rad(45), 0), GOLD, Enum.Material.Metal, torso)
             end
         end
+    end
+    if look.Vip and look.Gold then
+        -- aiguillette: a golden cord from the shoulder across the chest
+        for index, angle in { 28, 44 } do
+            wear(folder, "Cord", Vector3.new(0.06, height * 0.5, 0.05), cf * CFrame.new(-s.X * 0.3, y + height * 0.2, front - 0.2) * CFrame.Angles(0, 0, math.rad(-angle)) * CFrame.new(0, -height * 0.05 * index, 0), GOLD, Enum.Material.Metal, torso)
+        end
+    end
+    if lower then
+        -- belt with the ticket machine on the hip
+        local ls, lcf = lower.Size, lower.CFrame
+        wear(folder, "Belt", Vector3.new(ls.X + 0.14, math.min(0.26, ls.Y * 0.8), ls.Z + 0.14), lcf * CFrame.new(0, ls.Y * 0.1, 0), DARK, Enum.Material.SmoothPlastic, lower)
+        wear(folder, "Buckle", Vector3.new(0.3, 0.22, 0.06), lcf * CFrame.new(0, ls.Y * 0.1, -ls.Z / 2 - 0.08), if look.Gold then GOLD else SILVER, Enum.Material.Metal, lower)
+        wear(folder, "TicketMachine", Vector3.new(0.2, 0.46, 0.38), lcf * CFrame.new(ls.X / 2 + 0.16, -0.04, -0.04), Color3.fromRGB(36, 40, 54), Enum.Material.SmoothPlastic, lower)
+        wear(folder, "TicketMachineScreen", Vector3.new(0.03, 0.14, 0.22), lcf * CFrame.new(ls.X / 2 + 0.27, 0.08, -0.04), Color3.fromRGB(90, 230, 255), Enum.Material.Neon, lower)
+        wear(folder, "TicketSlip", Vector3.new(0.03, 0.16, 0.16), lcf * CFrame.new(ls.X / 2 + 0.27, -0.2, -0.04), Color3.fromRGB(250, 250, 245), Enum.Material.SmoothPlastic, lower)
     end
 end
 
@@ -230,26 +280,40 @@ local function addHat(folder, head, look)
     local w = math.max(s.X, s.Z)
     local cf = head.CFrame
     local top = s.Y / 2
+    -- the hat band takes the brighter of the vest and trim colours, so the hat belongs to the vest
+    local _, _, vestValue = look.Vest:ToHSV()
+    local _, _, trimValue = look.Trim:ToHSV()
+    local bandColor = if vestValue >= trimValue then look.Vest else look.Trim
+    local bandMaterial = if look.Neon then Enum.Material.Neon else Enum.Material.Fabric
     if look.Hat == "Cap" then
-        -- crown (a short cylinder standing up) and a visor at the front
-        wear(folder, "CapCrown", Vector3.new(s.Y * 0.42, w * 1.04, w * 1.04), cf * CFrame.new(0, top - s.Y * 0.04, 0) * CFrame.Angles(0, 0, math.rad(90)), look.HatColor, Enum.Material.Fabric, head, Enum.PartType.Cylinder)
-        wear(folder, "CapTop", Vector3.new(w * 0.98, s.Y * 0.06, w * 0.98), cf * CFrame.new(0, top + s.Y * 0.17, 0), look.HatColor, Enum.Material.Fabric, head)
-        wear(folder, "CapVisor", Vector3.new(w * 0.86, 0.08, w * 0.48), cf * CFrame.new(0, top - s.Y * 0.2, -w * 0.62) * CFrame.Angles(math.rad(-8), 0, 0), look.HatColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.SmoothPlastic, head)
-        wear(folder, "CapBadge", Vector3.new(0.26, 0.24, 0.05), cf * CFrame.new(0, top + s.Y * 0.02, -w * 0.53), GOLD, Enum.Material.Metal, head)
+        -- baseball cap: a round crown, a rounded visor, a coloured band, a button and a badge
+        rounded(wear(folder, "CapCrown", Vector3.new(w * 1.1, s.Y * 0.8, w * 1.12), cf * CFrame.new(0, top - s.Y * 0.12, 0), look.HatColor, Enum.Material.Fabric, head))
+        wear(folder, "CapBand", Vector3.new(s.Y * 0.1, w * 1.1, w * 1.1), cf * CFrame.new(0, top - s.Y * 0.13, 0) * UPRIGHT, bandColor, bandMaterial, head, Enum.PartType.Cylinder)
+        wear(folder, "CapVisor", Vector3.new(0.08, w * 0.98, w * 0.98), cf * CFrame.new(0, top - s.Y * 0.2, -w * 0.4) * CFrame.Angles(math.rad(-8), 0, 0) * UPRIGHT, look.HatColor:Lerp(Color3.new(0, 0, 0), 0.3), Enum.Material.SmoothPlastic, head, Enum.PartType.Cylinder)
+        wear(folder, "CapButton", Vector3.new(0.16, 0.16, 0.16), cf * CFrame.new(0, top + s.Y * 0.28, 0), look.HatColor:Lerp(Color3.new(0, 0, 0), 0.3), Enum.Material.Fabric, head, Enum.PartType.Ball)
+        local badge = wear(folder, "CapBadge", Vector3.new(0.28, 0.26, 0.06), cf * CFrame.new(0, top + s.Y * 0.06, -w * 0.52) * CFrame.Angles(math.rad(14), 0, 0), GOLD, Enum.Material.Metal, head)
+        badge.Reflectance = 0.25
     else
-        -- peaked cap: band, wide flat top, black peak, gold badge (and cord)
-        wear(folder, "HatBand", Vector3.new(s.Y * 0.3, w * 1.06, w * 1.06), cf * CFrame.new(0, top - s.Y * 0.08, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(20, 22, 28), Enum.Material.Fabric, head, Enum.PartType.Cylinder)
-        wear(folder, "HatTop", Vector3.new(s.Y * 0.2, w * 1.32, w * 1.32), cf * CFrame.new(0, top + s.Y * 0.14, 0) * CFrame.Angles(0, 0, math.rad(90)), look.HatColor, Enum.Material.Fabric, head, Enum.PartType.Cylinder)
-        wear(folder, "HatPeak", Vector3.new(w * 0.9, 0.08, w * 0.42), cf * CFrame.new(0, top - s.Y * 0.2, -w * 0.62) * CFrame.Angles(math.rad(-14), 0, 0), Color3.fromRGB(14, 14, 18), Enum.Material.SmoothPlastic, head)
-        local badge = wear(folder, "HatBadge", Vector3.new(0.34, 0.3, 0.06), cf * CFrame.new(0, top + s.Y * 0.02, -w * 0.56), GOLD, Enum.Material.Metal, head)
+        -- peaked cap: band with a coloured stripe, wide top raised at the front, glossy peak,
+        -- gold badge (and cord)
+        wear(folder, "HatBand", Vector3.new(s.Y * 0.3, w * 1.06, w * 1.06), cf * CFrame.new(0, top - s.Y * 0.08, 0) * UPRIGHT, DARK, Enum.Material.Fabric, head, Enum.PartType.Cylinder)
+        wear(folder, "HatStripe", Vector3.new(s.Y * 0.1, w * 1.09, w * 1.09), cf * CFrame.new(0, top - s.Y * 0.08, 0) * UPRIGHT, bandColor, bandMaterial, head, Enum.PartType.Cylinder)
+        local tilt = CFrame.Angles(math.rad(7), 0, 0)
+        wear(folder, "HatTop", Vector3.new(s.Y * 0.2, w * 1.36, w * 1.36), cf * CFrame.new(0, top + s.Y * 0.16, 0) * tilt * UPRIGHT, look.HatColor, Enum.Material.Fabric, head, Enum.PartType.Cylinder)
+        wear(folder, "HatPiping", Vector3.new(s.Y * 0.05, w * 1.39, w * 1.39), cf * CFrame.new(0, top + s.Y * 0.16, 0) * tilt * UPRIGHT, if look.Gold then GOLD else DARK, if look.Gold then Enum.Material.Metal else Enum.Material.Fabric, head, Enum.PartType.Cylinder)
+        local peak = wear(folder, "HatPeak", Vector3.new(0.08, w * 0.98, w * 0.98), cf * CFrame.new(0, top - s.Y * 0.2, -w * 0.38) * CFrame.Angles(math.rad(-12), 0, 0) * UPRIGHT, Color3.fromRGB(14, 14, 18), Enum.Material.SmoothPlastic, head, Enum.PartType.Cylinder)
+        peak.Reflectance = 0.15
+        local badge = wear(folder, "HatBadge", Vector3.new(0.34, 0.32, 0.06), cf * CFrame.new(0, top + s.Y * 0.04, -w * 0.56), GOLD, Enum.Material.Metal, head)
         badge.Reflectance = 0.25
         if look.Gold then
-            wear(folder, "HatCord", Vector3.new(w * 0.95, 0.07, 0.06), cf * CFrame.new(0, top - s.Y * 0.12, -w * 0.55), GOLD, Enum.Material.Metal, head)
+            wear(folder, "HatCord", Vector3.new(w * 0.95, 0.07, 0.06), cf * CFrame.new(0, top - s.Y * 0.14, -w * 0.55), GOLD, Enum.Material.Metal, head)
         end
     end
     if look.Shades then
+        local lensColor = if look.Neon then look.Trim else Color3.fromRGB(12, 12, 16)
         for _, side in { -1, 1 } do
-            wear(folder, "Lens", Vector3.new(s.X * 0.3, s.Y * 0.16, 0.05), cf * CFrame.new(side * s.X * 0.2, s.Y * 0.08, -s.Z / 2 - 0.04), Color3.fromRGB(12, 12, 16), Enum.Material.Glass, head)
+            wear(folder, "Lens", Vector3.new(s.X * 0.32, s.Y * 0.18, 0.05), cf * CFrame.new(side * s.X * 0.2, s.Y * 0.08, -s.Z / 2 - 0.04), lensColor, if look.Neon then Enum.Material.Neon else Enum.Material.Glass, head)
+            wear(folder, "Arm", Vector3.new(0.04, 0.04, s.Z * 0.5), cf * CFrame.new(side * (s.X / 2 + 0.01), s.Y * 0.12, -s.Z * 0.25), GOLD, Enum.Material.Metal, head)
         end
         wear(folder, "Bridge", Vector3.new(s.X * 0.16, 0.05, 0.05), cf * CFrame.new(0, s.Y * 0.12, -s.Z / 2 - 0.04), GOLD, Enum.Material.Metal, head)
     end
@@ -295,7 +359,7 @@ applyUniform = function(player, character)
     local folder = Instance.new("Folder")
     folder.Name = "WardenUniform"
     hideHats(character, folder)
-    addVest(folder, torso, look)
+    addVest(folder, torso, look, character:FindFirstChild("LowerTorso"))
     addHat(folder, head, look)
     folder.Parent = character
 end
@@ -308,7 +372,7 @@ applyTrail = function(player, character)
         return
     end
     for _, old in root:GetChildren() do
-        if old.Name == "WardenTrail" or old.Name == "WardenTrailA" or old.Name == "WardenTrailB" then
+        if string.sub(old.Name, 1, 11) == "WardenTrail" then
             old:Destroy()
         end
     end
@@ -317,31 +381,63 @@ applyTrail = function(player, character)
     if not look or look.None or not look.Colors then
         return
     end
-    local a0 = Instance.new("Attachment")
-    a0.Name = "WardenTrailA"
-    a0.Position = Vector3.new(0, 0.9, 0.4)
-    a0.Parent = root
-    local a1 = Instance.new("Attachment")
-    a1.Name = "WardenTrailB"
-    a1.Position = Vector3.new(0, -1.1, 0.4)
-    a1.Parent = root
-    local keypoints = {}
+    -- Flair (Shared/Gear): 1 = ribbon, 2 = + sparkles, 3 = longer, wider and more sparkles
+    local flair = look.Flair or 1
+    local keypoints, bright = {}, {}
     for index, color in look.Colors do
-        table.insert(keypoints, ColorSequenceKeypoint.new((index - 1) / math.max(#look.Colors - 1, 1), color))
+        local at = (index - 1) / math.max(#look.Colors - 1, 1)
+        table.insert(keypoints, ColorSequenceKeypoint.new(at, color))
+        table.insert(bright, ColorSequenceKeypoint.new(at, color:Lerp(Color3.new(1, 1, 1), 0.6)))
     end
-    local trail = Instance.new("Trail")
-    trail.Name = "WardenTrail"
-    trail.Attachment0 = a0
-    trail.Attachment1 = a1
-    trail.Color = ColorSequence.new(keypoints)
-    trail.Lifetime = 0.55
-    trail.MinLength = 0.05
-    trail.LightEmission = 0.9
-    trail.LightInfluence = 0
-    trail.FaceCamera = true
-    trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
-    trail.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.2) })
-    trail.Parent = root
+    local function point(name, y)
+        local attachment = Instance.new("Attachment")
+        attachment.Name = name
+        attachment.Position = Vector3.new(0, y, 0.45)
+        attachment.Parent = root
+        return attachment
+    end
+    local function ribbon(name, top, bottom, life)
+        local trail = Instance.new("Trail")
+        trail.Name = name
+        trail.Attachment0 = point(name .. "A", top)
+        trail.Attachment1 = point(name .. "B", bottom)
+        trail.Lifetime = life
+        trail.MinLength = 0.05
+        trail.LightEmission = 1
+        trail.LightInfluence = 0
+        trail.FaceCamera = true
+        trail.Parent = root
+        return trail
+    end
+    local life = 0.5 + flair * 0.14
+    -- a wide soft ribbon in the trail's colours ...
+    local glow = ribbon("WardenTrail", 1 + flair * 0.12, -1.4 - flair * 0.14, life)
+    glow.Color = ColorSequence.new(keypoints)
+    glow.Brightness = 1.6
+    glow.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.5, 0.55), NumberSequenceKeypoint.new(1, 1) })
+    glow.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.6, 0.7), NumberSequenceKeypoint.new(1, 0.1) })
+    -- ... and a thin hot core
+    local core = ribbon("WardenTrailCore", 0.3, -0.5, life * 0.75)
+    core.Color = ColorSequence.new(bright)
+    core.Brightness = 2.5
+    core.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.7, 0.4), NumberSequenceKeypoint.new(1, 1) })
+    core.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) })
+    if flair >= 2 then
+        local sparks = Instance.new("ParticleEmitter")
+        sparks.Name = "WardenTrailSparks"
+        sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        sparks.Color = ColorSequence.new(bright)
+        sparks.Rate = if flair >= 3 then 10 else 6
+        sparks.Lifetime = NumberRange.new(0.5, 0.9)
+        sparks.Speed = NumberRange.new(0.4, 1.4)
+        sparks.SpreadAngle = Vector2.new(180, 180)
+        sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.45), NumberSequenceKeypoint.new(1, 0) })
+        sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+        sparks.RotSpeed = NumberRange.new(-120, 120)
+        sparks.LightEmission = 1
+        sparks.LightInfluence = 0
+        sparks.Parent = point("WardenTrailSparksAt", -0.3)
+    end
 end
 
 -- Patrol car ---------------------------------------------------------------------------
@@ -436,22 +532,37 @@ local function paintParts(car, kind)
     return list
 end
 
+-- A soft light pool under the car and a neon strip round the sills. Returns the neon parts.
 local function underglow(car, color, brightness)
-    local old = car:FindFirstChild("Underglow")
-    if old then
-        old:Destroy()
+    for _, old in car:GetChildren() do
+        if old.Name == "Underglow" or old.Name == "UnderglowStrip" then
+            old:Destroy()
+        end
     end
     local half = car:GetAttribute("HalfWidth") or 3.1
-    local length = (car:GetAttribute("RearZ") or 7) - (car:GetAttribute("FrontZ") or -7)
-    local part = kitPart(car, car.Chassis, "Underglow", Vector3.new(half * 2 - 1.4, 0.1, length - 3), CFrame.new(0, (car:GetAttribute("BottomY") or -1) - 0.08, 0), color, Enum.Material.Neon)
-    part.Transparency = 0.3
+    local length = (car:GetAttribute("RearZ") or 7) - (car:GetAttribute("FrontZ") or -7) - 2.6
+    local width = half * 2 - 1
+    local y = (car:GetAttribute("BottomY") or -1) - 0.06
+    local parts = {}
+    local plate = kitPart(car, car.Chassis, "Underglow", Vector3.new(width, 0.06, length), CFrame.new(0, y, 0), color, Enum.Material.Neon)
+    plate.Transparency = 0.75
+    table.insert(parts, plate)
     local light = Instance.new("SurfaceLight")
     light.Face = Enum.NormalId.Bottom
     light.Color = color
-    light.Range = 10
+    light.Range = 12
+    light.Angle = 150
     light.Brightness = brightness
-    light.Parent = part
-    return part
+    light.Shadows = false
+    light.Parent = plate
+    for _, side in { -1, 1 } do
+        -- along the sill, where it is seen from the side in daylight too
+        local sill = kitPart(car, car.Chassis, "UnderglowStrip", Vector3.new(0.1, 0.14, length), CFrame.new(side * (half + 0.03), y + 0.16, 0), color, Enum.Material.Neon)
+        local cross = kitPart(car, car.Chassis, "UnderglowStrip", Vector3.new(width, 0.14, 0.16), CFrame.new(0, y, side * length / 2), color, Enum.Material.Neon)
+        table.insert(parts, sill)
+        table.insert(parts, cross)
+    end
+    return parts
 end
 
 -- The owner's paint, rims and underglow (Gear.Paints / Rims / Glows) on the body panels.
@@ -468,19 +579,57 @@ local function customizeCar(car, player)
                 CollectionService:AddTag(part, "RarityRainbow")
             end
         end
+        if paint.Accent then -- two-tone paints
+            for _, part in paintParts(car, "Accent") do
+                part.Color = paint.Accent
+            end
+        end
     end
     local rims = Gear.equippedIn(equipped, "Rims")
     if rims and not rims.Stock then
+        -- a rim design: rim, spokes, hub cap and (Lip) a ring of light round the rim
         for _, part in paintParts(car, "Rim") do
-            part.Color = rims.Color
-            part.Material = MATERIALS[rims.Material] or Enum.Material.Metal
+            local spoke = part.Name == "Spoke"
+            part.Color = if spoke and rims.Spoke then rims.Spoke else rims.Color
+            part.Material = MATERIALS[(if spoke then rims.SpokeMaterial else nil) or rims.Material] or Enum.Material.Metal
+            part.Reflectance = rims.Reflectance or 0
+        end
+        local radius = car:GetAttribute("WheelRadius") or 1.2
+        for _, tyre in car:GetChildren() do
+            if tyre:IsA("BasePart") and CollectionService:HasTag(tyre, "CarWheel") then
+                local hub = tyre:FindFirstChild("Hub")
+                if hub and rims.Hub then
+                    hub.Color = rims.Hub
+                    hub.Material = MATERIALS[rims.HubMaterial or ""] or Enum.Material.Metal
+                end
+                if rims.Lip then
+                    local lip = Instance.new("Part")
+                    lip.Name = "RimLip"
+                    lip.Shape = Enum.PartType.Cylinder
+                    lip.Size = Vector3.new(tyre.Size.X + 0.05, radius * 1.36, radius * 1.36)
+                    lip.CFrame = tyre.CFrame
+                    lip.Color = rims.Lip
+                    lip.Material = Enum.Material.Neon
+                    lip.CanCollide = false
+                    lip.CanTouch = false
+                    lip.CanQuery = false
+                    lip.Massless = true
+                    lip.CastShadow = false
+                    local weld = Instance.new("WeldConstraint")
+                    weld.Part0 = tyre
+                    weld.Part1 = lip
+                    weld.Parent = lip
+                    lip.Parent = tyre
+                end
+            end
         end
     end
     local glow = Gear.equippedIn(equipped, "Glow")
     if glow and not glow.None then
-        local part = underglow(car, glow.Color, 3)
-        if glow.Rainbow then
-            CollectionService:AddTag(part, "RarityRainbow")
+        for _, part in underglow(car, glow.Color, 3) do
+            if glow.Rainbow then
+                CollectionService:AddTag(part, "RarityRainbow")
+            end
         end
     end
 end

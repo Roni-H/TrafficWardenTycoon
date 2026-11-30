@@ -92,6 +92,7 @@ function AdminCodesController.start()
 
     local window = Window.new({
         Name = "AdminCodes",
+        Dark = true, -- an admin tool: its content keeps the dark theme (Util/Window)
         Title = K("admin.codes.title"),
         Subtitle = K("admin.codes.subtitle"),
         Icon = "\u{1F39F}\u{FE0F}",

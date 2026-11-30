@@ -364,7 +364,7 @@ local function buildBar()
         Size = UDim2.fromOffset(24, 24),
         BackgroundColor3 = T.Text,
         BackgroundTransparency = 0,
-        Font = Enum.Font.GothamBlack,
+        Font = Enum.Font.FredokaOne,
         TextColor3 = T.Background,
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,

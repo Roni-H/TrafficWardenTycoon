@@ -74,23 +74,24 @@ function EventController.start()
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
     })
-    local title = Ui.text(banner, "", 14, {
-        Position = UDim2.fromOffset(50, 8),
+    local title = Ui.text(banner, "", 15, {
+        Position = UDim2.fromOffset(50, 7),
         Size = UDim2.new(1, -110, 0, 18),
-        Font = Enum.Font.GothamBold,
+        Font = Enum.Font.FredokaOne,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
-    local detail = Ui.text(banner, "", 11, {
-        Position = UDim2.fromOffset(50, 30),
-        Size = UDim2.new(1, -60, 0, 24),
-        TextColor3 = T.SubText,
+    local detail = Ui.text(banner, "", 13, {
+        Position = UDim2.fromOffset(50, 28),
+        Size = UDim2.new(1, -60, 0, 28),
+        TextColor3 = Color3.fromRGB(186, 194, 211),
     })
+    Ui.fit(detail)
     local timer = Ui.text(banner, "", 14, {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, -10, 0, 8),
         Size = UDim2.fromOffset(52, 18),
-        Font = Enum.Font.GothamBold,
+        Font = Enum.Font.FredokaOne,
         TextColor3 = T.Accent,
         TextXAlignment = Enum.TextXAlignment.Right,
         TextWrapped = false,

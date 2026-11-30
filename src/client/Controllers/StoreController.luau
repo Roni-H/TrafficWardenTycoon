@@ -51,37 +51,29 @@ local RGB = Color3.fromRGB
 local WHITE = Color3.new(1, 1, 1)
 
 local FAMILY = "rbxasset://fonts/families/GothamSSm.json"
-local TITLE_FONT = Font.new(FAMILY, Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
+local Kit = require(script.Parent.Parent:WaitForChild("Computer"):WaitForChild("ShopKit"))
+local TITLE_FONT = Font.fromEnum(Enum.Font.FredokaOne) -- the display font of every shop (Computer/ShopKit)
 local BOLD_FONT = Font.new(FAMILY, Enum.FontWeight.Bold)
 local HEAVY_FONT = Font.new(FAMILY, Enum.FontWeight.Heavy)
 
-local SECTION_COLOR = RGB(100, 160, 255)
-local ROW_BG = RGB(24, 28, 38)
-local ROW_STROKE = RGB(46, 53, 68)
+-- Bright shop look (Computer/ShopKit "Bright theme")
+local B = Kit.Bright
+local SECTION_COLOR = B.Cyan
+local PACK_COLORS = { Blue = B.Cyan, Red = B.Red, Gold = B.Orange, Purple = B.Purple }
+local TAG_COLORS = { best = B.Red, exclusive = B.Purple, new = B.Green, bestseller = B.Orange, all5 = B.Pink, forever = B.Gold }
+local GOOD_TEXT = RGB(196, 255, 150) -- "running now" on a coloured card
 
-local PACK_THEMES = {
-    Blue = { Top = RGB(34, 74, 156), Bottom = RGB(10, 22, 58), Stroke = RGB(96, 156, 255), Circle = RGB(70, 120, 210), Dark = RGB(10, 24, 60) },
-    Red = { Top = RGB(150, 28, 40), Bottom = RGB(58, 8, 14), Stroke = RGB(255, 96, 106), Circle = RGB(200, 50, 60), Dark = RGB(60, 8, 14) },
-    Gold = { Top = RGB(150, 106, 22), Bottom = RGB(58, 38, 6), Stroke = RGB(255, 205, 80), Circle = RGB(200, 150, 50), Dark = RGB(50, 34, 6) },
-    Purple = { Top = RGB(110, 50, 170), Bottom = RGB(36, 14, 66), Stroke = RGB(220, 150, 255), Circle = RGB(160, 90, 220), Dark = RGB(40, 14, 70) },
-}
-
-local BUTTON_STYLES = {
-    green = { Bg = RGB(36, 170, 86), Stroke = RGB(120, 230, 150), Text = WHITE },
-    gold = { Bg = RGB(255, 200, 70), Stroke = RGB(255, 236, 160), Text = RGB(70, 45, 0) },
-    blue = { Bg = RGB(86, 126, 250), Stroke = RGB(150, 180, 255), Text = WHITE },
-    row = { Bg = RGB(40, 210, 120), Stroke = RGB(40, 210, 120), Text = RGB(8, 30, 16) },
-}
-
--- the icon and colour of a row by what it gives
+-- the icon and colour of a row by what it gives (Art = an icon drawn by Kit.icon)
 local KIND_LOOK = {
-    Money = { Icon = "\u{1F4B5}", Color = RGB(255, 205, 60) },
-    Staff = { Icon = "\u{1F465}", Color = RGB(170, 110, 255) },
-    Walk = { Icon = "\u{1F3C3}", Color = RGB(255, 140, 50) },
-    Luck = { Icon = "\u{1F340}", Color = RGB(62, 218, 134) },
-    Xp = { Icon = "\u{2B50}", Color = RGB(60, 200, 230) },
+    Money = { Icon = "\u{1F4B5}", Art = "cash", Color = B.Orange },
+    Staff = { Icon = "\u{1F465}", Color = B.Pink },
+    Walk = { Icon = "\u{1F3C3}", Color = B.Red },
+    Luck = { Icon = "\u{1F340}", Art = "clover", Color = B.Purple },
+    Xp = { Icon = "\u{2B50}", Color = B.Gold },
 }
-local CASH_LOOK = { Icon = "$", Color = RGB(40, 210, 120) }
+local CASH_LOOK = { Icon = "$", Art = "cash", Color = B.Cyan }
+-- drawn art for icons that are words or common emoji
+local ART_OF = { CAR = "car", LVL = "arrow", VIP = "crown", ["\u{1F4B5}"] = "cash", ["\u{1F3CE}\u{FE0F}"] = "car", ["\u{1F451}"] = "crown", ["\u{1F340}"] = "clover", ["\u{2B06}\u{FE0F}"] = "arrow", ["\u{26A1}"] = "bolt" }
 
 local StoreController = {}
 
@@ -123,7 +115,9 @@ function StoreController.start()
         Title = K("store.title"),
         Subtitle = K("store.subtitle"),
         Icon = "\u{1F6D2}",
+        Art = "bag",
         Accent = SECTION_COLOR,
+        Header = B.Orange,
         Size = Vector2.new(900, 820),
         OpenKey = "StoreOpen",
     })
@@ -160,9 +154,8 @@ function StoreController.start()
     end
 
     -- layout ------------------------------------------------------------------------------
-    local tabBar = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 68), Parent = window.Content })
-    Ui.padding(tabBar, 12, 24)
-    Ui.list(tabBar, 10, Enum.FillDirection.Horizontal).VerticalAlignment = Enum.VerticalAlignment.Center
+    local tabBar = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 72), Parent = window.Content })
+    Ui.padding(tabBar, 10, 22)
 
     local scroll = Ui.scroll(window.Content, { Position = UDim2.fromOffset(0, 68), Size = UDim2.new(1, 0, 1, -68) })
     Ui.padding(scroll, 8, 24)
@@ -201,48 +194,57 @@ function StoreController.start()
         end
         return frame
     end
-    local function pill(parent, text, bg, fg, stroke, props)
-        local badge = Ui.new("TextLabel", {
-            BackgroundColor3 = bg,
-            BorderSizePixel = 0,
-            Size = UDim2.fromOffset(0, 26),
-            AutomaticSize = Enum.AutomaticSize.X,
-            TextSize = 12,
-            TextColor3 = fg,
-            Text = "",
-            ZIndex = 3,
-            Parent = parent,
-        })
-        badge.FontFace = HEAVY_FONT
-        Ui.corner(badge, 13)
-        Ui.padding(badge, 0, 14)
-        if stroke then
-            Ui.stroke(badge, stroke, 2)
-        end
-        for key, value in props or {} do
-            badge[key] = value
-        end
+    -- tilted tag ("BEST VALUE"); text: a locale key or a function
+    local function ribbon(parent, text, color, props)
+        local tag, tagLabel = Kit.ribbon(parent, "", color, props)
         live(function()
-            badge.Text = U(if type(text) == "function" then text() else L(text))
+            tagLabel.Text = U(if type(text) == "function" then text() else L(text))
         end)
-        return badge
+        return tag
+    end
+    local function fitText(textLabel, min)
+        Ui.new("UITextSizeConstraint", { MaxTextSize = textLabel.TextSize, MinTextSize = min or 12, Parent = textLabel })
+        textLabel.TextScaled = true
+        return textLabel
+    end
+    -- item art: a drawn icon, a word on a gold seal ("2x") or an emoji; `rays` adds a sunburst
+    local function artBox(parent, icon, art, size, rays, props)
+        local holder = Ui.new("Frame", { Name = "Art", BackgroundTransparency = 1, Size = UDim2.fromOffset(size, size), Parent = parent })
+        for key, value in props or {} do
+            holder[key] = value
+        end
+        if rays then
+            Kit.sunburst(holder, { Size = UDim2.fromScale(1.9, 1.9), Strength = 0.24, Spin = if rays == "spin" then 36 else nil })
+        end
+        local name = art or ART_OF[icon or ""]
+        if name then
+            Kit.icon(holder, name, size, { Size = UDim2.fromScale(1, 1), Rotation = -6 })
+        elseif icon and #icon <= 3 then
+            Kit.icon(holder, "seal", size, { Size = UDim2.fromScale(1, 1) })
+            Kit.title(holder, icon, math.floor(size * 0.36), { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Rotation = -6, ZIndex = 6 })
+        else
+            Ui.text(holder, icon or "", math.floor(size * 0.7), { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, Rotation = -6 })
+        end
+        return holder
     end
 
     -- sections and tabs
+    local rowParent -- the two-column grid the next row card goes into
     local sectionHeaders = {}
     local function sectionHeader(id)
+        rowParent = nil
         local frame = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = nextOrder(), Parent = scroll })
-        label(frame, function()
-            return U(L("store.section." .. id))
-        end, 17, { FontFace = TITLE_FONT, TextColor3 = SECTION_COLOR, Size = UDim2.new(1, 0, 0, 26), TextWrapped = false })
-        Ui.new("Frame", { Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = SECTION_COLOR, BackgroundTransparency = 0.6, BorderSizePixel = 0, Parent = frame })
+        local text = Kit.title(frame, "", 22, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
+        live(function()
+            text.Text = "\u{2013}  " .. U(L("store.section." .. id)) .. "  \u{2013}"
+        end)
         sectionHeaders[id] = frame
     end
 
     -- buttons -------------------------------------------------------------------------------
     local buyRemote = Remotes.getFunction("StoreBuy")
     local busy = false
-    local function buy(id)
+    local function buy(id, source)
         if busy then
             return
         end
@@ -255,66 +257,71 @@ function StoreController.start()
             elseif result.reason then
                 window.toast(result.reason, if result.ok then "good" else "bad")
             end
+            if ok and type(result) == "table" and result.ok and not result.prompted and source then
+                Ui.Kit.success(source)
+            end
         end)
     end
 
+    -- the green price button: "R$ 199", the free claim's countdown or "OWNED"
     local function buyButton(parent, item, styleId, wide, props)
-        local style = BUTTON_STYLES[styleId]
-        local button = Ui.new("TextButton", {
-            BackgroundColor3 = style.Bg,
-            BorderSizePixel = 0,
-            AutoButtonColor = true,
-            Text = "",
-            TextSize = if wide then 20 else 18,
-            TextColor3 = style.Text,
-            ZIndex = 2,
-            Parent = parent,
-        })
-        button.FontFace = HEAVY_FONT
-        Ui.corner(button, 14)
-        local stroke = Ui.stroke(button, style.Stroke, 2)
+        local button = Kit.chunky(parent, "", B.Green, nil, { TextSize = if wide then 26 else 22, ZIndex = 2 })
         for key, value in props or {} do
             button[key] = value
         end
         button.Activated:Connect(function()
             Anim.pop(button)
-            buy(item.Id)
+            buy(item.Id, button)
         end)
         live(function()
             local owned = (item.IsPass and store.Passes and store.Passes[item.Id] == true)
                 or Monetization.itemsOwned(item, ClientState.get("Owned"))
             local text
             if owned then
-                text = "\u{2713}  " .. L("store.owned_short")
+                text = "\u{2713} " .. L("store.owned_short")
             elseif item.Free then
                 local left = (store.FreeIn or 0) - elapsed()
                 text = if left > 0 then clock(left) else L("store.free")
-            elseif wide then
-                text = L("store.buy") .. "    R$ " .. item.Robux
             else
                 text = "R$ " .. item.Robux
             end
             button.Text = U(text)
-            button.BackgroundColor3 = if owned then T.Tile else style.Bg
-            button.TextColor3 = if owned then T.Green else style.Text
-            stroke.Color = if owned then T.Green else style.Stroke
+            if owned then
+                Kit.chunkyColor(button, WHITE, B.GreenDeep)
+                button.Edge.PriceStroke.Color = B.GreenDeep
+            else
+                Kit.chunkyColor(button, B.Green)
+            end
         end)
         return button
     end
 
-    -- the round icon and text of one thing in a pack / the VIP card
-    local function perkRow(parent, icon, text, theme, index)
-        local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), LayoutOrder = index, Parent = parent })
-        local ring = circle(row, 50, theme.Dark)
-        Ui.stroke(ring, theme.Stroke, 2.5)
-        local glyph = label(ring, icon, if #icon > 3 then 22 else 13, { FontFace = HEAVY_FONT, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        glyph.TextColor3 = WHITE
-        outline(label(row, text, 19, {
-            Position = UDim2.fromOffset(64, 0),
-            Size = UDim2.new(1, -64, 1, 0),
-            TextWrapped = false,
-            FontFace = HEAVY_FONT,
-        }), RGB(10, 12, 20), 2).TextYAlignment = Enum.TextYAlignment.Center
+    -- one thing in a pack / the VIP card: its art with a short text under it
+    local function perkTile(parent, icon, text, count, index)
+        local tile = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1 / count, -6, 1, 0), LayoutOrder = index, Parent = parent })
+        Ui.new("UISizeConstraint", { MaxSize = Vector2.new(180, math.huge), Parent = tile })
+        artBox(tile, icon, nil, 66, false, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0) })
+        local caption = fitText(Kit.title(tile, "", 16, {
+            Position = UDim2.fromOffset(0, 68),
+            Size = UDim2.new(1, 0, 0, 38),
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            TextYAlignment = Enum.TextYAlignment.Top,
+        }), 11)
+        live(function()
+            caption.Text = text()
+        end)
+    end
+    local function perkStrip(parent, perks, props)
+        local strip = Ui.new("Frame", { Name = "Perks", BackgroundTransparency = 1, Parent = parent })
+        for key, value in props do
+            strip[key] = value
+        end
+        Ui.list(strip, 6, Enum.FillDirection.Horizontal)
+        for index, perk in perks do
+            perkTile(strip, perk.Icon, perk.Text, math.max(#perks, 3), index)
+        end
+        return strip
     end
 
     local function perksOf(item)
@@ -358,52 +365,45 @@ function StoreController.start()
 
     -- cards ---------------------------------------------------------------------------------
 
+    local featuredDone = false
     local function packCard(item)
-        local theme = PACK_THEMES[item.Theme] or PACK_THEMES.Blue
-        local packPerks = perksOf(item)
-        local extra = math.max(#packPerks - 3, 0) * 58 -- more than three perks: a taller card
-        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 290 + extra), BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = nextOrder(), Parent = scroll })
-        gradient(frame, theme.Top, theme.Bottom)
-        Ui.corner(frame, 24)
-        Ui.stroke(frame, theme.Stroke, 3)
-        circle(frame, 440, theme.Circle, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -150, 0.5, 0), BackgroundTransparency = 0.45 })
-        outline(label(frame, function()
-            return U(L(itemName(item)))
-        end, 44, { FontFace = TITLE_FONT, Position = UDim2.fromOffset(28, 22), Size = UDim2.new(0.62, 0, 0, 54), TextWrapped = false }), RGB(10, 12, 24), 3)
-        local perks = Ui.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(28, 92), Size = UDim2.new(0.56, 0, 0, 180 + extra), Parent = frame })
-        Ui.list(perks, 8)
-        for index, perk in packPerks do
-            perkRow(perks, perk.Icon, perk.Text, theme, index)
+        rowParent = nil
+        local first = not featuredDone -- the first pack is the featured offer: it moves a little
+        featuredDone = true
+        local frame = Kit.brightCard(scroll, PACK_COLORS[item.Theme] or B.Cyan, { Name = "Pack_" .. item.Id, Size = UDim2.new(1, 0, 0, 178), LayoutOrder = nextOrder() })
+        local title = fitText(Kit.title(frame, "", 32, { Position = UDim2.fromOffset(20, 8), Size = UDim2.new(1, -280, 0, 40) }), 18)
+        live(function()
+            title.Text = U(L(itemName(item)))
+        end)
+        perkStrip(frame, perksOf(item), { Position = UDim2.fromOffset(12, 58), Size = UDim2.new(1, -264, 0, 104) })
+        local art = artBox(frame, item.Art or "\u{1F4B5}", nil, 92, if first then "spin" else true, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -128, 0, 58) })
+        if first then
+            Kit.pulse(art, 0.07, 0.8)
         end
         if item.Tag then
-            pill(frame, "store.tag." .. item.Tag, theme.Dark, WHITE, theme.Stroke, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 22), TextSize = 13 })
+            ribbon(frame, "store.tag." .. item.Tag, TAG_COLORS[item.Tag], { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8) })
         end
-        local art = label(frame, item.Art or "\u{1F4B5}", 110, {
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(1, -170, 0.43, 0),
-            Size = UDim2.fromOffset(200, 150),
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextWrapped = false,
-        })
-        art.Rotation = -8
-        buyButton(frame, item, "green", true, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -22), Size = UDim2.fromOffset(220, 62) })
+        buyButton(frame, item, "green", true, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -14), Size = UDim2.fromOffset(226, 56) })
     end
 
+    -- a game pass as a wide card: art, name, what it does, the price
+    local function passCard(pass, color)
+        rowParent = nil
+        local frame = Kit.brightCard(scroll, color, { Name = "Pass_" .. pass.Id, Size = UDim2.new(1, 0, 0, 132), LayoutOrder = nextOrder() })
+        artBox(frame, pass.Icon, nil, 96, true, { Position = UDim2.fromOffset(16, 18) })
+        local title = fitText(Kit.title(frame, "", 28, { Position = UDim2.fromOffset(128, 10), Size = UDim2.new(1, -370, 0, 36) }), 16)
+        live(function()
+            title.Text = U(L(itemName(pass)))
+        end)
+        local desc = fitText(Kit.note(frame, "", 15, { Position = UDim2.fromOffset(128, 50), Size = UDim2.new(1, -370, 0, 70), TextYAlignment = Enum.TextYAlignment.Top }), 12)
+        live(function()
+            desc.Text = L(itemDesc(pass))
+        end)
+        ribbon(frame, "store.tag.forever", B.Gold, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8) })
+        buyButton(frame, pass, "gold", true, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -14), Size = UDim2.fromOffset(210, 56) })
+    end
     local function heroCard(pass)
-        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 160), BorderSizePixel = 0, LayoutOrder = nextOrder(), Parent = scroll })
-        gradient(frame, RGB(124, 88, 12), RGB(56, 38, 6))
-        Ui.corner(frame, 22)
-        Ui.stroke(frame, RGB(255, 205, 80), 3)
-        local coin = circle(frame, 112, RGB(228, 168, 36), { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 26, 0.5, 0) })
-        Ui.stroke(coin, RGB(255, 222, 120), 5)
-        label(coin, pass.Icon, 40, { FontFace = TITLE_FONT, Size = UDim2.fromScale(1, 1), TextColor3 = RGB(96, 62, 0), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        outline(label(frame, function()
-            return U(L(itemName(pass)))
-        end, 32, { FontFace = TITLE_FONT, TextColor3 = RGB(255, 226, 150), Position = UDim2.fromOffset(162, 30), Size = UDim2.new(1, -420, 0, 40), TextWrapped = false }), RGB(40, 26, 0), 2)
-        label(frame, function()
-            return L(itemDesc(pass))
-        end, 14, { Position = UDim2.fromOffset(162, 76), Size = UDim2.new(1, -420, 0, 56), TextYAlignment = Enum.TextYAlignment.Top })
-        buyButton(frame, pass, "gold", true, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -24, 0.5, 0), Size = UDim2.fromOffset(210, 62) })
+        passCard(pass, B.Gold)
     end
 
     -- the VIP car: a model from ReplicatedStorage.StorePreviews, or its icon
@@ -412,7 +412,10 @@ function StoreController.start()
         local previews = ReplicatedStorage:FindFirstChild("StorePreviews")
         local source = previews and (previews:FindFirstChild(car.Super or "") or previews:FindFirstChild(car.Id))
         if not source or not source:IsA("Model") then
-            label(parent, "\u{1F3CE}\u{FE0F}", 130, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+            -- no turning model: the still picture of the car (Assets.CarPreviews), or an icon
+            if not Kit.carView(parent, car.Id) then
+                label(parent, "\u{1F3CE}\u{FE0F}", 130, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+            end
             return
         end
         local viewport = Ui.new("ViewportFrame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -24), Ambient = RGB(170, 170, 190), LightColor = WHITE, Parent = parent })
@@ -455,83 +458,66 @@ function StoreController.start()
         end)
         label(parent, function()
             return U(L("store.drag"))
-        end, 12, { FontFace = HEAVY_FONT, TextColor3 = RGB(255, 220, 140), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.new(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Center })
+        end, 13, { FontFace = HEAVY_FONT, TextColor3 = RGB(255, 220, 140), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.new(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Center })
     end
 
     local function vipCard(pass)
-        local theme = { Dark = RGB(30, 22, 64), Stroke = RGB(255, 205, 80) }
-        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 340), BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = nextOrder(), Parent = scroll })
-        gradient(frame, RGB(74, 54, 146), RGB(28, 22, 70))
-        Ui.corner(frame, 24)
-        Ui.stroke(frame, theme.Stroke, 3)
-        circle(frame, 460, RGB(130, 100, 180), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -170, 0.5, 0), BackgroundTransparency = 0.6 })
-        outline(label(frame, function()
-            return U(L(itemName(pass)))
-        end, 44, { FontFace = TITLE_FONT, TextColor3 = RGB(255, 236, 190), Position = UDim2.fromOffset(28, 22), Size = UDim2.new(0, 290, 0, 54), TextWrapped = false }), RGB(20, 12, 40), 3)
-        pill(frame, "store.tag.forever", theme.Dark, RGB(255, 220, 120), theme.Stroke, { Position = UDim2.fromOffset(330, 36) })
-        local perks = Ui.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(28, 92), Size = UDim2.new(0.5, 0, 0, 170), Parent = frame })
-        Ui.list(perks, 8)
+        rowParent = nil
+        local frame = Kit.brightCard(scroll, B.Purple, { Name = "Pass_" .. pass.Id, Size = UDim2.new(1, 0, 0, 236), LayoutOrder = nextOrder() })
+        Kit.sunburst(frame, { Position = UDim2.new(0.78, 0, 0.5, 0), Size = UDim2.fromOffset(460, 460), SizeConstraint = Enum.SizeConstraint.RelativeXY, Strength = 0.22 })
+        local title = fitText(Kit.title(frame, "", 34, { Position = UDim2.fromOffset(20, 8), Size = UDim2.new(0.5, -20, 0, 42) }), 18)
+        live(function()
+            title.Text = U(L(itemName(pass)))
+        end)
+        ribbon(frame, "store.tag.forever", B.Gold, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8) })
         local car = Gear.byId[pass.Car]
-        perkRow(perks, "CAR", function()
-            return U(L("gear." .. pass.Car))
-        end, theme, 1)
-        perkRow(perks, "\u{1F4B5}", function()
-            return U(L("store.VIP.perk_income", { n = math.floor((pass.Money - 1) * 100 + 0.5) }))
-        end, theme, 2)
-        perkRow(perks, "VIP", function()
-            return U(L("store.VIP.perk_tag"))
-        end, theme, 3)
-        buyButton(frame, pass, "gold", true, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 28, 1, -22), Size = UDim2.fromOffset(240, 62) })
-        local holder = Ui.new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 6), Size = UDim2.new(0.48, 0, 0, 260), Parent = frame })
+        perkStrip(frame, {
+            { Icon = "CAR", Text = function()
+                return U(L("gear." .. pass.Car))
+            end },
+            { Icon = "\u{1F4B5}", Text = function()
+                return U(L("store.VIP.perk_income", { n = math.floor((pass.Money - 1) * 100 + 0.5) }))
+            end },
+            { Icon = "VIP", Text = function()
+                return U(L("store.VIP.perk_tag"))
+            end },
+        }, { Position = UDim2.fromOffset(12, 58), Size = UDim2.new(0.56, -12, 0, 104) })
+        buyButton(frame, pass, "gold", true, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -14), Size = UDim2.fromOffset(240, 54) })
+        local holder = Ui.new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 12), Size = UDim2.new(0.42, 0, 0, 190), Parent = frame })
         if car then
             carPreview(holder, car)
         end
     end
 
     local function wideCard(pass)
-        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 118), BorderSizePixel = 0, LayoutOrder = nextOrder(), Parent = scroll })
-        gradient(frame, RGB(42, 74, 156), RGB(14, 28, 70))
-        Ui.corner(frame, 22)
-        Ui.stroke(frame, RGB(100, 150, 255), 2)
-        local chip = Ui.chip(frame, pass.Icon, 76, pass.Color, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 22, 0.5, 0) })
-        chip.BackgroundColor3 = pass.Color
-        outline(label(frame, function()
-            return U(L(itemName(pass)))
-        end, 26, { FontFace = TITLE_FONT, Position = UDim2.fromOffset(118, 26), Size = UDim2.new(1, -340, 0, 32), TextWrapped = false }), RGB(8, 16, 40), 2)
-        label(frame, function()
-            return L(itemDesc(pass))
-        end, 15, { TextColor3 = RGB(220, 228, 245), Position = UDim2.fromOffset(118, 64), Size = UDim2.new(1, -340, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
-        buyButton(frame, pass, "blue", true, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -22, 0.5, 0), Size = UDim2.fromOffset(190, 58) })
+        passCard(pass, pass.Color)
     end
 
-    -- a list row: icon chip, name, description (or the running boost), price, optional tag
-    local function row(item, look, name, desc, tag)
-        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 98), BackgroundColor3 = ROW_BG, BorderSizePixel = 0, LayoutOrder = nextOrder(), Parent = scroll })
-        Ui.corner(frame, 18)
-        Ui.stroke(frame, ROW_STROKE, 1)
-        local chip, glyph = Ui.chip(frame, look.Icon, 62, look.Color, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 18, 0.5, 0) })
-        chip.BackgroundColor3 = look.Color
-        if look.Icon == "$" then
-            glyph.TextColor3 = RGB(8, 30, 16)
-            glyph.FontFace = HEAVY_FONT
-            glyph.TextSize = 34
-        end
-        label(frame, name, 19, { FontFace = HEAVY_FONT, Position = UDim2.fromOffset(96, 22), Size = UDim2.new(1, -310, 0, 26), TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
-        local descLabel = label(frame, "", 14, { TextColor3 = T.SubText, Position = UDim2.fromOffset(96, 52), Size = UDim2.new(1, -310, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
+    -- a card in the two-column grid: name, art, description (or the running boost), price, tag
+    local function row(item, look, name, desc, tag, worth)
+        rowParent = rowParent or Ui.grid(scroll, 2, 150, 12, { LayoutOrder = nextOrder() })
+        local frame = Kit.brightCard(rowParent, look.Color, { Name = "Item_" .. item.Id, LayoutOrder = nextOrder() })
+        local title = fitText(Kit.title(frame, "", 20, { Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 28), TextXAlignment = Enum.TextXAlignment.Center }), 13)
+        live(function()
+            title.Text = name()
+        end)
+        artBox(frame, look.Icon, look.Art, 86, true, { Position = UDim2.fromOffset(12, 44) })
+        local descLabel = fitText(Kit.note(frame, "", 15, { Position = UDim2.fromOffset(108, 38), Size = UDim2.new(1, -120, 0, if worth then 30 else 48), TextYAlignment = Enum.TextYAlignment.Top }), 12)
         live(function()
             local text, active = desc()
             descLabel.Text = text
-            descLabel.TextColor3 = if active then T.Green else T.SubText
+            descLabel.TextColor3 = if active then GOOD_TEXT else WHITE
         end)
-        local button = buyButton(frame, item, "row", false, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -18, 0.5, 6), Size = UDim2.fromOffset(170, 50) })
+        if worth then
+            -- what the same cash costs in the smallest pack, crossed out
+            local worthLabel = Kit.note(frame, "", 14, { Name = "Worth", Position = UDim2.fromOffset(108, 68), Size = UDim2.new(1, -120, 0, 18), RichText = true, TextColor3 = RGB(255, 236, 150), TextWrapped = false })
+            live(function()
+                worthLabel.Text = L("store.worth", { amount = "<s>R$ " .. worth .. "</s>" })
+            end)
+        end
+        buyButton(frame, item, "row", false, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 108, 1, -10), Size = UDim2.new(1, -120, 0, 50) })
         if tag then
-            local gold = tag == "store.tag.forever"
-            local badge = pill(button, tag, if gold then RGB(255, 200, 60) else RGB(255, 84, 104), if gold then RGB(50, 32, 0) else WHITE, nil, {
-                AnchorPoint = Vector2.new(1, 1),
-                Position = UDim2.new(1, -8, 0, 8),
-                Size = UDim2.fromOffset(0, 22),
-                TextSize = 11,
-            })
+            local badge = ribbon(frame, tag, TAG_COLORS[string.match(if type(tag) == "string" then tag else "", "store%.tag%.(%w+)") or ""] or B.Red, { Position = UDim2.fromOffset(6, 114), Rotation = -6 })
             if type(tag) == "function" then
                 live(function()
                     badge.Visible = tag() ~= ""
@@ -564,73 +550,77 @@ function StoreController.start()
         if not gear then
             return
         end
+        rowParent = nil
         local isPet = gear.Slot == "Pet"
-        local tierColor = if isPet then Gear.PetTiers[gear.Tier] or SECTION_COLOR else gear.Colors[1]
-        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 150), BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = nextOrder(), Parent = scroll })
-        gradient(frame, tierColor:Lerp(RGB(12, 14, 22), 0.62), RGB(14, 16, 26), 0)
-        Ui.corner(frame, 22)
-        Ui.stroke(frame, tierColor, 2)
-        local stage = Ui.new("Frame", { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(122, 122), BackgroundColor3 = tierColor:Lerp(RGB(0, 0, 0), 0.55), BorderSizePixel = 0, Parent = frame })
-        Ui.corner(stage, 18)
-        Ui.stroke(stage, tierColor:Lerp(WHITE, 0.2), 2)
+        local tierColor = Kit.vivid(if isPet then Gear.PetTiers[gear.Tier] or SECTION_COLOR else gear.Colors[1])
+        local frame = Kit.brightCard(scroll, tierColor, { Name = "Pet_" .. item.Id, Size = UDim2.new(1, 0, 0, 144), LayoutOrder = nextOrder() })
+        local stage = Ui.new("Frame", { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(116, 116), BackgroundColor3 = WHITE, BorderSizePixel = 0, ClipsDescendants = true, Parent = frame })
+        Ui.corner(stage, 16)
+        Kit.fill(stage, tierColor:Lerp(WHITE, 0.2), true)
+        Kit.ink(stage, 2.5)
+        Kit.sunburst(stage, { Strength = 0.3 })
         if isPet then
             PetPreview.new(stage, gear.Id)
         else
-            label(stage, gear.Icon, 64, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+            -- the aura drawn in its own colours round a warden (Util/CosmeticArt)
+            require(Util:WaitForChild("CosmeticArt")).aura(stage, gear, { Size = UDim2.fromScale(1, 1) })
         end
-        outline(label(frame, function()
-            return U(L("gear." .. gear.Id))
-        end, 26, { FontFace = TITLE_FONT, Position = UDim2.fromOffset(154, 20), Size = UDim2.new(1, -400, 0, 32), TextWrapped = false }), RGB(8, 10, 20), 2)
-        pill(frame, function()
+        local title = fitText(Kit.title(frame, "", 26, { Position = UDim2.fromOffset(146, 8), Size = UDim2.new(1, -380, 0, 34) }), 16)
+        live(function()
+            title.Text = U(L("gear." .. gear.Id))
+        end)
+        ribbon(frame, function()
             return if isPet then L("pet.tier." .. gear.Tier) else L("pet.aura")
-        end, tierColor:Lerp(RGB(0, 0, 0), 0.4), WHITE, tierColor, { Position = UDim2.fromOffset(154, 58), TextSize = 12 })
-        label(frame, function()
+        end, tierColor:Lerp(Color3.new(0, 0, 0), 0.25), { Position = UDim2.fromOffset(146, 46), Rotation = 0 })
+        local bonus = fitText(Kit.note(frame, "", 15, { TextColor3 = GOOD_TEXT, Position = UDim2.fromOffset(146, 80), Size = UDim2.new(1, -380, 0, 22), TextWrapped = false }), 12)
+        live(function()
             if isPet and gear.Bonus then
-                return L("pet.bonus", { n = math.floor(gear.Bonus.Value * 100 + 0.5), stat = K("pet.stat." .. gear.Bonus.Stat) })
+                bonus.Text = L("pet.bonus", { n = math.floor(gear.Bonus.Value * 100 + 0.5), stat = K("pet.stat." .. gear.Bonus.Stat) })
                     .. "  \u{b7}  " .. L(if gear.Flying then "pet.flies" else "pet.walks")
+            else
+                bonus.Text = L("pet.aura_desc")
             end
-            return L("pet.aura_desc")
-        end, 15, { FontFace = HEAVY_FONT, TextColor3 = T.Green, Position = UDim2.fromOffset(154, 92), Size = UDim2.new(1, -400, 0, 22), TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
-        label(frame, function()
-            return L("store." .. item.Id .. ".desc")
-        end, 13, { TextColor3 = T.SubText, Position = UDim2.fromOffset(154, 116), Size = UDim2.new(1, -400, 0, 22), TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
-        local button = buyButton(frame, item, "row", false, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Size = UDim2.fromOffset(190, 58) })
+        end)
+        local desc = fitText(Kit.note(frame, "", 14, { Position = UDim2.fromOffset(146, 106), Size = UDim2.new(1, -380, 0, 24), TextWrapped = false }), 12)
+        live(function()
+            desc.Text = L("store." .. item.Id .. ".desc")
+        end)
+        buyButton(frame, item, "row", false, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -14), Size = UDim2.fromOffset(200, 56) })
         if item.Tag then
-            pill(button, "store.tag." .. item.Tag, RGB(255, 84, 104), WHITE, nil, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(0, 22), TextSize = 11 })
+            ribbon(frame, "store.tag." .. item.Tag, TAG_COLORS[item.Tag], { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10) })
         end
     end
 
     -- the redeem code box
     local redeemRemote = Remotes.getFunction("RedeemCode")
     local function codesCard()
-        local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 176), BorderSizePixel = 0, LayoutOrder = nextOrder(), Parent = scroll })
-        gradient(frame, RGB(20, 92, 84), RGB(10, 30, 40))
-        Ui.corner(frame, 22)
-        Ui.stroke(frame, RGB(90, 240, 200), 2)
-        local chip = Ui.chip(frame, "\u{1F39F}\u{FE0F}", 70, RGB(40, 200, 160), { Position = UDim2.fromOffset(22, 22) })
-        chip.BackgroundColor3 = RGB(40, 200, 160)
-        outline(label(frame, function()
-            return U(L("code.title"))
-        end, 26, { FontFace = TITLE_FONT, Position = UDim2.fromOffset(110, 24), Size = UDim2.new(1, -130, 0, 32), TextWrapped = false }), RGB(4, 20, 20), 2)
-        label(frame, function()
-            return L("code.desc")
-        end, 14, { TextColor3 = RGB(200, 236, 228), Position = UDim2.fromOffset(110, 58), Size = UDim2.new(1, -130, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
+        rowParent = nil
+        local frame = Kit.brightCard(scroll, RGB(26, 196, 170), { Name = "Codes", Size = UDim2.new(1, 0, 0, 176), LayoutOrder = nextOrder() })
+        artBox(frame, nil, "gift", 78, true, { Position = UDim2.fromOffset(18, 12) })
+        local codeTitle = Kit.title(frame, "", 26, { Position = UDim2.fromOffset(110, 12), Size = UDim2.new(1, -130, 0, 34) })
+        live(function()
+            codeTitle.Text = U(L("code.title"))
+        end)
+        local codeDesc = fitText(Kit.note(frame, "", 15, { Position = UDim2.fromOffset(110, 48), Size = UDim2.new(1, -130, 0, 44), TextYAlignment = Enum.TextYAlignment.Top }), 12)
+        live(function()
+            codeDesc.Text = L("code.desc")
+        end)
         local box = Ui.new("TextBox", {
-            Position = UDim2.fromOffset(22, 106),
-            Size = UDim2.new(1, -250, 0, 52),
-            BackgroundColor3 = RGB(8, 22, 26),
+            Position = UDim2.fromOffset(18, 106),
+            Size = UDim2.new(1, -250, 0, 54),
+            BackgroundColor3 = WHITE,
             BorderSizePixel = 0,
             ClearTextOnFocus = false,
             Text = "",
-            PlaceholderColor3 = RGB(110, 150, 150),
-            TextColor3 = WHITE,
+            PlaceholderColor3 = RGB(128, 146, 170),
+            TextColor3 = B.PanelInk,
             TextSize = 20,
             TextXAlignment = Enum.TextXAlignment.Left,
             Parent = frame,
         })
         box.FontFace = HEAVY_FONT
-        Ui.corner(box, 14)
-        Ui.stroke(box, RGB(60, 160, 140), 1.5)
+        Ui.corner(box, 12)
+        Kit.ink(box, 3)
         Ui.padding(box, 0, 16)
         live(function()
             box.PlaceholderText = L("code.placeholder")
@@ -642,20 +632,7 @@ function StoreController.start()
                 box.Text = clean
             end
         end)
-        local button = Ui.new("TextButton", {
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -22, 0, 106),
-            Size = UDim2.fromOffset(206, 52),
-            BackgroundColor3 = RGB(40, 210, 160),
-            AutoButtonColor = true,
-            Text = "",
-            TextSize = 20,
-            TextColor3 = RGB(4, 30, 24),
-            Parent = frame,
-        })
-        button.FontFace = HEAVY_FONT
-        Ui.corner(button, 14)
-        Ui.stroke(button, RGB(150, 255, 220), 2)
+        local button = Kit.chunky(frame, "", B.Green, nil, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 106), Size = UDim2.fromOffset(206, 54), TextSize = 22 })
         live(function()
             button.Text = U(L("code.redeem"))
         end)
@@ -694,6 +671,12 @@ function StoreController.start()
 
     -- build ---------------------------------------------------------------------------------
     local testBanner = Ui.alert(scroll, K("store.test_mode"), "warn", { LayoutOrder = nextOrder(), Visible = false })
+    testBanner.BackgroundColor3 = B.Yellow
+    testBanner.ToneStroke.Color = B.Ink
+    testBanner.ToneStroke.Thickness = 2.5
+    testBanner.Message.TextColor3 = B.PanelInk
+    testBanner.Message.Font = Enum.Font.GothamBold
+    testBanner.Message.TextSize = 14
 
     local productsIn = {}
     for _, item in Monetization.Products do
@@ -782,7 +765,7 @@ function StoreController.start()
                         return U(L("store.cash_name", { amount = cashText(item.Cash) }))
                     end, function()
                         return L("store.cash_desc", { time = Monetization.timeToken(item.Cash) }), false
-                    end, tag)
+                    end, tag, if saving >= 0.05 then math.floor(item.Cash * Monetization.byId.Cash30.Robux / Monetization.byId.Cash30.Cash + 0.5) else nil)
                 end
             end
         end
@@ -791,28 +774,38 @@ function StoreController.start()
     Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = nextOrder(), Parent = scroll })
 
     -- tabs ----------------------------------------------------------------------------------
-    local tabButtons = {}
     local TAB_OF = { Featured = "Featured", Pets = "Pets", Passes = "Passes", Boosts = "Boosts", Server = "Boosts", Extras = "Boosts", Cash = "Cash", Codes = "Codes" }
-    local activeTab = nil
+    local TAB_ICON = { Featured = "\u{1F525}", Pets = "\u{1F436}", Passes = "\u{1F3AB}", Boosts = "\u{26A1}", Cash = "\u{1F4B5}", Codes = "\u{1F381}" }
+    local jumpTo -- defined below
+    -- the same pill tabs as every shop (Kit.tabs): icon + name, "!" dot for something new
+    local tabs = Kit.tabs(tabBar, {
+        Ids = Monetization.Tabs,
+        Text = function(id)
+            return Locale.format("{icon}  {name}", { icon = TAB_ICON[id] or "", name = Locale.token("store.tab." .. id) })
+        end,
+        OnSelect = function(id)
+            jumpTo(id)
+        end,
+    })
+    tabs.select("Featured", true)
     local function lightTab(id)
-        if activeTab == id then
-            return
-        end
-        activeTab = id
-        for tabId, button in tabButtons do
-            local active = tabId == id
-            Anim.tween(button, 0.15, {
-                BackgroundColor3 = if active then RGB(90, 150, 255) else RGB(22, 28, 42),
-                TextColor3 = if active then WHITE else T.SubText,
-            })
+        if tabs.Current ~= id then
+            tabs.select(id, true)
         end
     end
+    -- "!" on Featured while the one-time Starter Pack is still on offer
+    local function badgeFeatured()
+        local pack = ClientState.get("StarterPack")
+        tabs.setBadge("Featured", type(pack) == "table" and not pack.Owned)
+    end
+    ClientState.observe("StarterPack", badgeFeatured)
+    badgeFeatured()
     -- a section's top in canvas pixels (CanvasPosition is in screen pixels, after the window's UIScale)
     local function sectionTop(id)
         local header = sectionHeaders[id]
         return header.AbsolutePosition.Y - scroll.AbsolutePosition.Y + scroll.CanvasPosition.Y - 6
     end
-    local function jumpTo(id)
+    function jumpTo(id)
         if not sectionHeaders[id] then
             return
         end
@@ -820,28 +813,6 @@ function StoreController.start()
         local target = math.clamp(sectionTop(id), 0, maxY)
         Anim.tween(scroll, 0.35, { CanvasPosition = Vector2.new(0, target) })
         lightTab(TAB_OF[id])
-    end
-    for index, id in Monetization.Tabs do
-        local button = Ui.new("TextButton", {
-            BackgroundColor3 = RGB(22, 28, 42),
-            AutoButtonColor = true,
-            Size = UDim2.fromOffset(128, 44),
-            Text = "",
-            TextSize = 14,
-            TextColor3 = T.SubText,
-            LayoutOrder = index,
-            Parent = tabBar,
-        })
-        button.FontFace = HEAVY_FONT
-        Ui.corner(button, 22)
-        Ui.stroke(button, RGB(46, 60, 90), 1.5)
-        live(function()
-            button.Text = U(L("store.tab." .. id))
-        end)
-        button.Activated:Connect(function()
-            jumpTo(id)
-        end)
-        tabButtons[id] = button
     end
     scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
         local y = scroll.CanvasPosition.Y + 40

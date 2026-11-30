@@ -73,7 +73,7 @@ Gear.VipUniforms = {
     },
     {
         Id = "VipNeon", Icon = "\u{1F48E}", Level = 1, Cost = Gear.VipCashPrice, XpBonus = 0.15, Vip = true,
-        Vest = RGB(255, 60, 190), Trim = RGB(60, 240, 255), Hat = "Cap", HatColor = RGB(40, 20, 70), Radio = true, Shades = true,
+        Vest = RGB(255, 60, 190), Trim = RGB(60, 240, 255), Hat = "Cap", HatColor = RGB(40, 20, 70), Radio = true, Shades = true, Neon = true,
     },
 }
 for _, uniform in Gear.VipUniforms do
@@ -108,84 +108,99 @@ Gear.Nametags = {
 -- Colours replace Shared Ui.Theme keys (the rest of the theme stays as it is).
 Gear.Themes = {
     { Id = "ThemeClassic", Icon = "\u{1F7E1}", Level = 1, Cost = 0, Colors = {} },
+    -- deep sea blue with a bright aqua accent
     { Id = "ThemeOcean", Icon = "\u{1F30A}", Level = 4, Cost = 500, Colors = {
-        Accent = RGB(80, 180, 255), AccentDeep = RGB(30, 120, 230), OnAccent = RGB(4, 20, 40),
-        Background = RGB(8, 14, 24), Surface = RGB(11, 20, 34), Card = RGB(16, 28, 46), CardStroke = RGB(38, 64, 98), Tile = RGB(26, 42, 66), TileHover = RGB(34, 54, 84) } },
+        Accent = RGB(64, 196, 255), AccentDeep = RGB(20, 120, 236), OnAccent = RGB(2, 22, 44),
+        Background = RGB(5, 14, 28), Surface = RGB(8, 22, 40), Card = RGB(12, 32, 56), CardStroke = RGB(34, 84, 130), Tile = RGB(20, 48, 80), TileHover = RGB(28, 64, 104) } },
+    -- pine green with a fresh leaf accent
     { Id = "ThemeForest", Icon = "\u{1F332}", Level = 8, Cost = 1200, Colors = {
-        Accent = RGB(110, 225, 120), AccentDeep = RGB(50, 170, 80), OnAccent = RGB(6, 30, 10),
-        Background = RGB(9, 15, 11), Surface = RGB(13, 22, 16), Card = RGB(19, 32, 23), CardStroke = RGB(42, 70, 50), Tile = RGB(29, 46, 34), TileHover = RGB(38, 60, 44) } },
+        Accent = RGB(120, 232, 110), AccentDeep = RGB(38, 168, 84), OnAccent = RGB(6, 32, 10),
+        Background = RGB(7, 16, 10), Surface = RGB(10, 24, 15), Card = RGB(15, 36, 22), CardStroke = RGB(44, 92, 56), Tile = RGB(24, 52, 32), TileHover = RGB(32, 68, 42) } },
+    -- dusk plum with orange and pink
     { Id = "ThemeSunset", Icon = "\u{1F305}", Level = 14, Cost = 3000, Colors = {
-        Accent = RGB(255, 140, 90), AccentDeep = RGB(240, 90, 120), OnAccent = RGB(40, 10, 6),
-        Background = RGB(18, 10, 14), Surface = RGB(26, 14, 20), Card = RGB(38, 20, 30), CardStroke = RGB(84, 46, 62), Tile = RGB(54, 30, 42), TileHover = RGB(68, 38, 54) } },
+        Accent = RGB(255, 150, 70), AccentDeep = RGB(244, 72, 128), OnAccent = RGB(44, 12, 4),
+        Background = RGB(20, 9, 22), Surface = RGB(30, 13, 32), Card = RGB(44, 20, 44), CardStroke = RGB(112, 52, 88), Tile = RGB(62, 28, 58), TileHover = RGB(80, 36, 72) } },
+    -- near black with cyan and magenta
     { Id = "ThemeNeon", Icon = "\u{1F4A0}", Level = 20, Cost = 7500, Colors = {
         Accent = RGB(0, 240, 255), AccentDeep = RGB(255, 40, 200), OnAccent = RGB(0, 22, 30),
-        Background = RGB(4, 4, 10), Surface = RGB(8, 8, 18), Card = RGB(14, 12, 28), CardStroke = RGB(70, 40, 120), Tile = RGB(24, 20, 44), TileHover = RGB(34, 28, 62) } },
+        Background = RGB(4, 4, 12), Surface = RGB(8, 8, 20), Card = RGB(14, 12, 32), CardStroke = RGB(96, 40, 170), Tile = RGB(26, 20, 52), TileHover = RGB(38, 28, 74) } },
+    -- royal indigo with lavender
     { Id = "ThemeRoyal", Icon = "\u{1F49C}", Level = 28, Cost = 15000, Colors = {
-        Accent = RGB(190, 140, 255), AccentDeep = RGB(140, 80, 240), OnAccent = RGB(20, 8, 40),
-        Background = RGB(12, 8, 20), Surface = RGB(18, 12, 30), Card = RGB(28, 18, 46), CardStroke = RGB(66, 46, 102), Tile = RGB(40, 28, 64), TileHover = RGB(52, 36, 82) } },
+        Accent = RGB(196, 150, 255), AccentDeep = RGB(130, 76, 244), OnAccent = RGB(22, 8, 44),
+        Background = RGB(11, 8, 26), Surface = RGB(17, 12, 38), Card = RGB(27, 19, 58), CardStroke = RGB(78, 56, 140), Tile = RGB(40, 29, 82), TileHover = RGB(52, 38, 104) } },
+    -- black and gold
     { Id = "ThemeGold", Icon = "\u{1F3C6}", Level = 36, Cost = 40000, Colors = {
-        Accent = RGB(255, 210, 80), AccentDeep = RGB(220, 160, 30), OnAccent = RGB(30, 20, 0),
-        Background = RGB(8, 8, 8), Surface = RGB(14, 13, 10), Card = RGB(22, 20, 15), CardStroke = RGB(96, 78, 34), Tile = RGB(34, 31, 22), TileHover = RGB(46, 42, 28) } },
+        Accent = RGB(255, 212, 84), AccentDeep = RGB(224, 158, 24), OnAccent = RGB(32, 22, 0),
+        Background = RGB(9, 8, 6), Surface = RGB(16, 14, 9), Card = RGB(26, 22, 13), CardStroke = RGB(128, 100, 36), Tile = RGB(40, 34, 20), TileHover = RGB(54, 46, 26) } },
+    -- dark wine with ruby red
     { Id = "ThemeRuby", Icon = "\u{1F534}", Level = 44, Cost = 90000, Colors = {
-        Accent = RGB(255, 80, 100), AccentDeep = RGB(200, 20, 60), OnAccent = RGB(40, 2, 8),
-        Background = RGB(16, 6, 8), Surface = RGB(24, 9, 12), Card = RGB(36, 14, 18), CardStroke = RGB(92, 36, 46), Tile = RGB(52, 20, 26), TileHover = RGB(66, 26, 34) } },
+        Accent = RGB(255, 84, 110), AccentDeep = RGB(206, 22, 66), OnAccent = RGB(44, 2, 10),
+        Background = RGB(18, 5, 9), Surface = RGB(27, 8, 14), Card = RGB(40, 12, 20), CardStroke = RGB(116, 36, 54), Tile = RGB(58, 18, 30), TileHover = RGB(74, 24, 40) } },
 }
 
--- Colors: the trail fades from the first to the last colour.
+-- Colors: the trail fades from the first to the last colour. Flair (looks only): 1 = a soft
+-- ribbon with a hot core, 2 = + sparkles, 3 = longer and wider with more sparkles.
 Gear.Trails = {
     { Id = "TrailNone", Icon = "\u{1F6AB}", Level = 1, Cost = 0, None = true },
-    { Id = "TrailSpark", Icon = "\u{2728}", Level = 3, Cost = 400, Colors = { RGB(255, 236, 120), RGB(255, 170, 40) } },
-    { Id = "TrailAqua", Icon = "\u{1F4A7}", Level = 9, Cost = 1500, Colors = { RGB(120, 240, 255), RGB(30, 120, 255) } },
-    { Id = "TrailFire", Icon = "\u{1F525}", Level = 16, Cost = 5000, Colors = { RGB(255, 230, 80), RGB(255, 90, 20), RGB(200, 20, 20) } },
-    { Id = "TrailToxic", Icon = "\u{2622}\u{FE0F}", Level = 22, Cost = 11000, Colors = { RGB(200, 255, 60), RGB(40, 200, 40) } },
-    { Id = "TrailGalaxy", Icon = "\u{1F30C}", Level = 30, Cost = 25000, Colors = { RGB(255, 120, 240), RGB(130, 70, 255), RGB(40, 60, 200) } },
-    { Id = "TrailRainbow", Icon = "\u{1F308}", Level = 42, Cost = 100000, Colors = { RGB(255, 60, 60), RGB(255, 170, 40), RGB(255, 240, 60), RGB(60, 220, 90), RGB(60, 140, 255), RGB(170, 80, 255) } },
+    { Id = "TrailSpark", Icon = "\u{2728}", Level = 3, Cost = 400, Colors = { RGB(255, 244, 150), RGB(255, 190, 40), RGB(255, 120, 20) }, Flair = 2 },
+    { Id = "TrailAqua", Icon = "\u{1F4A7}", Level = 9, Cost = 1500, Colors = { RGB(170, 250, 255), RGB(40, 190, 255), RGB(30, 90, 255) } },
+    { Id = "TrailFire", Icon = "\u{1F525}", Level = 16, Cost = 5000, Colors = { RGB(255, 240, 110), RGB(255, 130, 20), RGB(230, 30, 20) }, Flair = 2 },
+    { Id = "TrailToxic", Icon = "\u{2622}\u{FE0F}", Level = 22, Cost = 11000, Colors = { RGB(220, 255, 70), RGB(90, 240, 50), RGB(20, 170, 70) }, Flair = 2 },
+    { Id = "TrailGalaxy", Icon = "\u{1F30C}", Level = 30, Cost = 25000, Colors = { RGB(255, 130, 240), RGB(150, 80, 255), RGB(50, 90, 255), RGB(40, 220, 255) }, Flair = 3 },
+    { Id = "TrailRainbow", Icon = "\u{1F308}", Level = 42, Cost = 100000, Colors = { RGB(255, 60, 60), RGB(255, 170, 40), RGB(255, 240, 60), RGB(60, 220, 90), RGB(60, 140, 255), RGB(170, 80, 255) }, Flair = 3 },
 }
 
 -- Patrol car looks. Paint: Texture = a CityKit car whose texture is used, else a solid colour.
+-- Looks only: Color, Material, Reflectance (gloss), Accent (the second colour of a two-tone paint).
 Gear.Paints = {
     { Id = "PaintStock", Icon = "\u{1F7E8}", Level = 1, Cost = 0, Stock = true },
-    { Id = "PaintWhite", Icon = "\u{26AA}", Level = 5, Cost = 300, Texture = "Var_Medium_White", Color = RGB(236, 238, 242) },
-    { Id = "PaintBlack", Icon = "\u{26AB}", Level = 5, Cost = 300, Texture = "Var_Medium_Black", Color = RGB(30, 32, 38) },
-    { Id = "PaintRed", Icon = "\u{1F534}", Level = 8, Cost = 600, Texture = "Var_Medium_Red", Color = RGB(200, 40, 40) },
-    { Id = "PaintBlue", Icon = "\u{1F535}", Level = 8, Cost = 600, Texture = "Car_Medium", Color = RGB(40, 100, 210) },
-    { Id = "PaintGreen", Icon = "\u{1F7E2}", Level = 12, Cost = 900, Texture = "Var_Medium_Green", Color = RGB(60, 160, 80) },
-    { Id = "PaintPink", Icon = "\u{1F338}", Level = 15, Cost = 1500, Color = RGB(255, 120, 190), Material = "SmoothPlastic" },
-    { Id = "PaintMidnight", Icon = "\u{1F30C}", Level = 22, Cost = 6000, Color = RGB(30, 26, 70), Material = "Glass" },
-    { Id = "PaintGold", Icon = "\u{1F947}", Level = 30, Cost = 15000, Color = RGB(236, 186, 60), Material = "Metal", Reflectance = 0.25 },
-    { Id = "PaintChrome", Icon = "\u{1FA9E}", Level = 40, Cost = 40000, Color = RGB(200, 206, 214), Material = "Foil", Reflectance = 0.4 },
-    { Id = "PaintRainbow", Icon = "\u{1F308}", Level = 48, Cost = 150000, Color = RGB(255, 80, 80), Material = "SmoothPlastic", Rainbow = true },
+    { Id = "PaintWhite", Icon = "\u{26AA}", Level = 5, Cost = 300, Texture = "Var_Medium_White", Color = RGB(242, 244, 248), Reflectance = 0.1 }, -- pearl
+    { Id = "PaintBlack", Icon = "\u{26AB}", Level = 5, Cost = 300, Texture = "Var_Medium_Black", Color = RGB(20, 22, 28), Reflectance = 0.14 }, -- piano black
+    { Id = "PaintRed", Icon = "\u{1F534}", Level = 8, Cost = 600, Texture = "Var_Medium_Red", Color = RGB(216, 28, 44), Reflectance = 0.1 }, -- candy red
+    { Id = "PaintBlue", Icon = "\u{1F535}", Level = 8, Cost = 600, Texture = "Car_Medium", Color = RGB(24, 96, 226), Reflectance = 0.1 }, -- electric blue
+    { Id = "PaintGreen", Icon = "\u{1F7E2}", Level = 12, Cost = 900, Texture = "Var_Medium_Green", Color = RGB(18, 132, 78), Reflectance = 0.1 }, -- racing green
+    { Id = "PaintPink", Icon = "\u{1F338}", Level = 15, Cost = 1500, Color = RGB(255, 96, 176), Material = "SmoothPlastic", Reflectance = 0.08, Accent = RGB(255, 255, 255) },
+    { Id = "PaintMidnight", Icon = "\u{1F30C}", Level = 22, Cost = 6000, Color = RGB(44, 30, 110), Material = "Glass", Reflectance = 0.12, Accent = RGB(150, 110, 255) },
+    { Id = "PaintGold", Icon = "\u{1F947}", Level = 30, Cost = 15000, Color = RGB(255, 196, 40), Material = "SmoothPlastic", Reflectance = 0.32, Accent = RGB(24, 24, 30) },
+    { Id = "PaintChrome", Icon = "\u{1FA9E}", Level = 40, Cost = 40000, Color = RGB(206, 212, 222), Material = "Foil", Reflectance = 0.45, Accent = RGB(40, 44, 56) },
+    { Id = "PaintRainbow", Icon = "\u{1F308}", Level = 48, Cost = 150000, Color = RGB(255, 80, 80), Material = "SmoothPlastic", Reflectance = 0.12, Rainbow = true },
 }
 
 Gear.Glows = {
     { Id = "GlowNone", Icon = "\u{1F6AB}", Level = 1, Cost = 0, None = true },
-    { Id = "GlowBlue", Icon = "\u{1F499}", Level = 10, Cost = 1000, Color = RGB(60, 150, 255) },
-    { Id = "GlowRed", Icon = "\u{2764}\u{FE0F}", Level = 10, Cost = 1000, Color = RGB(255, 50, 60) },
-    { Id = "GlowGreen", Icon = "\u{1F49A}", Level = 14, Cost = 1800, Color = RGB(60, 255, 120) },
-    { Id = "GlowPurple", Icon = "\u{1F49C}", Level = 18, Cost = 2500, Color = RGB(180, 80, 255) },
-    { Id = "GlowGold", Icon = "\u{1F49B}", Level = 30, Cost = 10000, Color = RGB(255, 200, 50) },
+    { Id = "GlowBlue", Icon = "\u{1F499}", Level = 10, Cost = 1000, Color = RGB(40, 150, 255) },
+    { Id = "GlowRed", Icon = "\u{2764}\u{FE0F}", Level = 10, Cost = 1000, Color = RGB(255, 36, 60) },
+    { Id = "GlowGreen", Icon = "\u{1F49A}", Level = 14, Cost = 1800, Color = RGB(50, 255, 130) },
+    { Id = "GlowPurple", Icon = "\u{1F49C}", Level = 18, Cost = 2500, Color = RGB(176, 70, 255) },
+    { Id = "GlowGold", Icon = "\u{1F49B}", Level = 30, Cost = 10000, Color = RGB(255, 196, 40) },
     { Id = "GlowRainbow", Icon = "\u{1F308}", Level = 45, Cost = 60000, Color = RGB(255, 80, 80), Rainbow = true },
 }
 
+-- Looks only: Color / Material = the rim, Spoke / SpokeMaterial = the spokes, Hub = the hub cap,
+-- Lip = a ring of light round the rim. Every set is a design of its own.
 Gear.Rims = {
     { Id = "RimsStock", Icon = "\u{2699}\u{FE0F}", Level = 1, Cost = 0, Stock = true },
-    { Id = "RimsBlack", Icon = "\u{26AB}", Level = 6, Cost = 250, Color = RGB(22, 22, 26), Material = "SmoothPlastic" },
-    { Id = "RimsChrome", Icon = "\u{1FA9E}", Level = 12, Cost = 900, Color = RGB(210, 214, 222), Material = "Foil" },
-    { Id = "RimsGold", Icon = "\u{1F947}", Level = 25, Cost = 6000, Color = RGB(236, 186, 60), Material = "Metal" },
-    { Id = "RimsNeon", Icon = "\u{1F4A0}", Level = 35, Cost = 20000, Color = RGB(0, 220, 255), Material = "Neon" },
+    -- stealth: matt black with a red hub cap
+    { Id = "RimsBlack", Icon = "\u{26AB}", Level = 6, Cost = 250, Color = RGB(20, 20, 24), Material = "SmoothPlastic", Spoke = RGB(46, 48, 56), SpokeMaterial = "Metal", Hub = RGB(226, 36, 48) },
+    -- chrome: mirror rim and spokes
+    { Id = "RimsChrome", Icon = "\u{1FA9E}", Level = 12, Cost = 900, Color = RGB(214, 218, 226), Material = "Foil", Reflectance = 0.35, Spoke = RGB(236, 240, 246), SpokeMaterial = "Foil", Hub = RGB(60, 64, 76) },
+    -- gold: black rim, golden spokes and hub
+    { Id = "RimsGold", Icon = "\u{1F947}", Level = 25, Cost = 6000, Color = RGB(26, 24, 22), Material = "Metal", Reflectance = 0.2, Spoke = RGB(246, 194, 56), SpokeMaterial = "Metal", Hub = RGB(246, 194, 56) },
+    -- neon: dark rim, glowing spokes and a ring of light
+    { Id = "RimsNeon", Icon = "\u{1F4A0}", Level = 35, Cost = 20000, Color = RGB(16, 22, 34), Material = "SmoothPlastic", Spoke = RGB(0, 226, 255), SpokeMaterial = "Neon", Hub = RGB(16, 22, 34), Lip = RGB(0, 226, 255) },
 }
 
 -- Pass-only cosmetics (Shared/Monetization): Pass = the game pass that gives them. They
 -- can't be bought with game money; MonetizationService puts them in data.Owned.
 table.insert(Gear.Nametags, { Id = "TagVip", Icon = "\u{1F451}", Level = 1, Cost = 0, Pass = "VIP", Text = "\u{1F451} VIP", Colors = { RGB(255, 236, 120), RGB(255, 160, 20) }, Effect = "Shine", Glow = true, Pulse = true })
 table.insert(Gear.Nametags, { Id = "TagTycoon", Icon = "\u{1F308}", Level = 1, Cost = 0, Pass = "TycoonStyle", Text = "\u{1F4B0} TYCOON", Effect = "Rainbow", Glow = true, Pulse = true, Sparkle = true })
-table.insert(Gear.Trails, { Id = "TrailVip", Icon = "\u{1F451}", Level = 1, Cost = 0, Pass = "VIP", Colors = { RGB(255, 240, 150), RGB(255, 190, 40), RGB(200, 120, 0) } })
-table.insert(Gear.Trails, { Id = "TrailTycoon", Icon = "\u{1F4AB}", Level = 1, Cost = 0, Pass = "TycoonStyle", Colors = { RGB(255, 80, 220), RGB(120, 90, 255), RGB(0, 220, 255), RGB(120, 255, 160) } })
+table.insert(Gear.Trails, { Id = "TrailVip", Icon = "\u{1F451}", Level = 1, Cost = 0, Pass = "VIP", Colors = { RGB(255, 246, 170), RGB(255, 196, 40), RGB(230, 130, 0) }, Flair = 3 })
+table.insert(Gear.Trails, { Id = "TrailTycoon", Icon = "\u{1F4AB}", Level = 1, Cost = 0, Pass = "TycoonStyle", Colors = { RGB(255, 80, 220), RGB(120, 90, 255), RGB(0, 220, 255), RGB(120, 255, 160) }, Flair = 3 })
 table.insert(Gear.Paints, { Id = "PaintDiamond", Icon = "\u{1F48E}", Level = 1, Cost = 0, Pass = "TycoonStyle", Color = RGB(150, 230, 255), Material = "Foil", Reflectance = 0.45, Rainbow = true })
 table.insert(Gear.Glows, { Id = "GlowTycoon", Icon = "\u{1F4AB}", Level = 1, Cost = 0, Pass = "TycoonStyle", Color = RGB(255, 80, 220), Rainbow = true })
 table.insert(Gear.Themes, { Id = "ThemeVip", Icon = "\u{1F451}", Level = 1, Cost = 0, Pass = "VIP", Colors = {
-    Accent = RGB(255, 205, 60), AccentDeep = RGB(200, 130, 255), OnAccent = RGB(30, 18, 0),
-    Background = RGB(10, 6, 16), Surface = RGB(16, 10, 26), Card = RGB(26, 16, 40), CardStroke = RGB(110, 80, 40), Tile = RGB(38, 26, 56), TileHover = RGB(50, 34, 72) } })
+    Accent = RGB(255, 208, 64), AccentDeep = RGB(190, 120, 255), OnAccent = RGB(32, 18, 0),
+    Background = RGB(10, 6, 18), Surface = RGB(17, 10, 30), Card = RGB(28, 16, 48), CardStroke = RGB(140, 104, 44), Tile = RGB(42, 26, 68), TileHover = RGB(56, 34, 88) } })
 for _, uniform in Gear.VipUniforms do
     uniform.Pass = "VIP"
 end
@@ -236,8 +251,8 @@ Gear.Auras = {
 -- Sky Runner (parkour) and code rewards in the older slots
 table.insert(Gear.Nametags, { Id = "TagSkyRunner", Icon = "\u{1F3D9}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Parkour", Text = "\u{2601}\u{FE0F} SKY RUNNER", Colors = { RGB(255, 255, 255), RGB(110, 190, 255) }, Effect = "Wave", Glow = true })
 table.insert(Gear.Nametags, { Id = "TagInsider", Icon = "\u{1F39F}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Code", Text = "INSIDER", Colors = { RGB(120, 255, 200), RGB(30, 160, 120) }, Effect = "Shine", Glow = true })
-table.insert(Gear.Trails, { Id = "TrailSky", Icon = "\u{2601}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Parkour", Colors = { RGB(255, 255, 255), RGB(160, 215, 255), RGB(80, 150, 255) } })
-table.insert(Gear.Trails, { Id = "TrailCandy", Icon = "\u{1F36C}", Level = 1, Cost = 0, Exclusive = "Code", Colors = { RGB(255, 120, 180), RGB(255, 255, 255), RGB(120, 220, 255) } })
+table.insert(Gear.Trails, { Id = "TrailSky", Icon = "\u{2601}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Parkour", Colors = { RGB(255, 255, 255), RGB(160, 215, 255), RGB(80, 150, 255) }, Flair = 2 })
+table.insert(Gear.Trails, { Id = "TrailCandy", Icon = "\u{1F36C}", Level = 1, Cost = 0, Exclusive = "Code", Colors = { RGB(255, 120, 180), RGB(255, 255, 255), RGB(120, 220, 255) }, Flair = 2 })
 
 -- slot -> list, and the free item each slot starts with (nil = nothing in use)
 Gear.Cosmetics = {

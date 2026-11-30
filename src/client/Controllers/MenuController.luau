@@ -109,7 +109,9 @@ function MenuController.start()
         Title = K("section.Shop"),
         Subtitle = K("shop.subtitle"),
         Icon = "\u{2B06}\u{FE0F}",
+        Art = "arrow",
         Accent = Color3.fromRGB(62, 218, 134),
+        Header = Color3.fromRGB(120, 220, 60),
         Size = Vector2.new(1040, 720),
         OpenKey = "UpgradesOpen",
     })
@@ -118,7 +120,9 @@ function MenuController.start()
         Title = K("section.Cars"),
         Subtitle = K("cars.subtitle"),
         Icon = "\u{1F3CE}\u{FE0F}",
+        Art = "car",
         Accent = Color3.fromRGB(255, 110, 200),
+        Header = Color3.fromRGB(255, 110, 200),
         Size = Vector2.new(1040, 720),
         OpenKey = "CarsOpen",
     })

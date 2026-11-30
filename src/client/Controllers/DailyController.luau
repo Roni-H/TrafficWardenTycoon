@@ -35,6 +35,7 @@ local DailyController = {}
 function DailyController.start()
     local player = Players.LocalPlayer
     local T = Ui.Theme
+    local Kit = Ui.Kit -- Computer/ShopKit
     local gui = Ui.new("ScreenGui", {
         Name = "DailyReward",
         ResetOnSpawn = false,
@@ -45,53 +46,67 @@ function DailyController.start()
         Parent = player:WaitForChild("PlayerGui"),
     })
     local dim = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4, AutoButtonColor = false, Text = "", Parent = gui })
+    -- bright shop look (Computer/ShopKit "Bright theme")
+    local B = Kit.Bright
+    local WHITE = Color3.new(1, 1, 1)
     local window = Ui.new("Frame", {
+        Name = "Window",
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
         Size = UDim2.fromOffset(900, 470),
-        BackgroundColor3 = T.Surface,
+        BackgroundColor3 = WHITE,
+        Active = true,
         Parent = gui,
     })
-    Ui.corner(window, 26)
-    Ui.stroke(window, PINK, 2.5)
+    Ui.corner(window, 24)
+    Kit.ink(window, 4)
     local scale = Ui.new("UIScale", { Parent = window })
-    Ui.text(window, "\u{1F381} " .. L("daily.title"), 30, { Position = UDim2.fromOffset(28, 20), Size = UDim2.new(1, -120, 0, 38), Font = Enum.Font.GothamBlack, TextWrapped = false })
-    local subtitle = Ui.text(window, "", 15, { Position = UDim2.fromOffset(28, 60), Size = UDim2.new(1, -120, 0, 22), TextColor3 = T.SubText, TextWrapped = false })
-    local closeButton = Ui.button(window, "X", function()
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(B.Body, B.BodyDeep), Parent = window })
+    Kit.pattern(window)
+    local header = Ui.new("Frame", { Name = "Header", Size = UDim2.new(1, 0, 0, 86), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = window })
+    Ui.corner(header, 24)
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(236, 84, 156), Color3.fromRGB(200, 40, 122)), Parent = header })
+    Ui.new("Frame", { Position = UDim2.new(0, 0, 1, -24), Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = Color3.fromRGB(206, 48, 128), BorderSizePixel = 0, Parent = header })
+    Ui.new("Frame", { Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = B.Ink, BorderSizePixel = 0, ZIndex = 3, Parent = header })
+    Kit.icon(window, "gift", 96, { Position = UDim2.fromOffset(-12, -20), Rotation = -10, ZIndex = 6 })
+    local titleLabel = Kit.fitText(Kit.title(window, "", 34, { Position = UDim2.fromOffset(96, 8), Size = UDim2.new(1, -180, 0, 42), ZIndex = 4 }), 18)
+    local subtitle = Ui.fit(Ui.text(window, "", 16, { Position = UDim2.fromOffset(98, 52), Size = UDim2.new(1, -180, 0, 22), Font = Enum.Font.GothamBold, TextColor3 = B.Ink, TextWrapped = false, ZIndex = 4 }))
+    Kit.closeX(window, function()
         DailyController.close()
-    end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 20), Size = UDim2.fromOffset(48, 48), TextSize = 20 })
-    closeButton.Name = "Close"
+    end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 20), ZIndex = 5 })
 
-    local row = Ui.new("Frame", { Position = UDim2.fromOffset(28, 104), Size = UDim2.new(1, -56, 0, 230), BackgroundTransparency = 1, Parent = window })
+    local row = Ui.new("Frame", { Position = UDim2.fromOffset(19, 104), Size = UDim2.new(1, -38, 0, 230), BackgroundTransparency = 1, Parent = window })
     local cards = {}
     local x = 0
     for day = 1, 7 do
         local big = day == 7
         local width = if big then 178 else 104
-        local card = Ui.new("Frame", { Position = UDim2.fromOffset(x, if big then 0 else 20), Size = UDim2.fromOffset(width, if big then 230 else 190), BackgroundColor3 = T.Card, Parent = row })
+        local card, stroke = Kit.brightCard(row, if big then B.Gold else Kit.CardColors[(day - 1) % #Kit.CardColors + 1], {
+            Name = "Day" .. day,
+            Position = UDim2.fromOffset(x, if big then 0 else 20),
+            Size = UDim2.fromOffset(width, if big then 230 else 190),
+        })
         x += width + 10
-        Ui.corner(card, 18)
-        local stroke = Ui.stroke(card, T.CardStroke, 2)
-        Ui.text(card, L("daily.day", { day = day }), if big then 17 else 13, { Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 20), Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = if big then GOLD else T.SubText, TextWrapped = false })
-        local icon = Ui.text(card, "", if big then 58 else 40, { Position = UDim2.fromOffset(0, if big then 40 else 36), Size = UDim2.new(1, 0, 0, if big then 74 else 54), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        local amount = Ui.text(card, "", if big then 20 else 15, { Position = UDim2.fromOffset(6, if big then 118 else 94), Size = UDim2.new(1, -12, 0, if big then 26 else 22), Font = Enum.Font.GothamBlack, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        Ui.fit(amount)
-        local extra = Ui.text(card, "", if big then 13 else 11, { Position = UDim2.fromOffset(6, if big then 148 else 120), Size = UDim2.new(1, -12, 0, if big then 70 else 54), TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Center })
-        local check = Ui.text(card, "\u{2714}", 40, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(20, 60, 36), BackgroundTransparency = 0.25, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Center, Visible = false, ZIndex = 4 })
-        Ui.corner(check, 18)
+        local dayLabel = Kit.fitText(Kit.title(card, "", if big then 19 else 16, { Position = UDim2.fromOffset(4, 7), Size = UDim2.new(1, -8, 0, 24), TextXAlignment = Enum.TextXAlignment.Center }), 12)
+        local artSize = if big then 78 else 56
+        local art = Ui.new("Frame", { Name = "Art", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if big then 38 else 34), Size = UDim2.fromOffset(artSize, artSize), Parent = card })
+        Kit.sunburst(art, { Size = UDim2.fromScale(2.2, 2.2), Strength = 0.26, Spin = if big then 40 else nil })
+        local amount = Kit.fitText(Kit.title(card, "", if big then 24 else 19, { Position = UDim2.fromOffset(6, if big then 118 else 92), Size = UDim2.new(1, -12, 0, if big then 30 else 26), TextXAlignment = Enum.TextXAlignment.Center }), 12)
+        local extra = Kit.note(card, "", if big then 15 else 14, { Position = UDim2.fromOffset(6, if big then 152 else 122), Size = UDim2.new(1, -12, 0, if big then 70 else 60), TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top })
+        Ui.new("UITextSizeConstraint", { MaxTextSize = if big then 15 else 14, MinTextSize = 11, Parent = extra })
+        extra.TextScaled = true
+        local check = Kit.title(card, "\u{2714}", 44, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = B.GreenDeep, BackgroundTransparency = 0.3, TextXAlignment = Enum.TextXAlignment.Center, Visible = false, ZIndex = 8 })
+        Ui.corner(check, 16)
         if big then
-            local glow = Ui.new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(90, 70, 20), Color3.fromRGB(40, 30, 10)), Rotation = 90, Parent = card })
-            _ = glow
-            card.BackgroundColor3 = Color3.new(1, 1, 1)
+            Kit.pulse(art, 0.08, 0.8) -- the big prize moves a little
         end
-        cards[day] = { Card = card, Stroke = stroke, Icon = icon, Amount = amount, Extra = extra, Check = check, Big = big }
+        cards[day] = { Card = card, Stroke = stroke, Art = art, DayLabel = dayLabel, Day = day, Amount = amount, Extra = extra, Check = check, Big = big }
     end
 
-    local claim = Ui.button(window, "", function()
+    local claim = Kit.priceButton(window, function()
         DailyController.claim()
-    end, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -26), Size = UDim2.fromOffset(340, 60), TextSize = 22, BackgroundColor3 = T.GreenBg, TextColor3 = T.Green })
+    end, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -26), Size = UDim2.fromOffset(360, 62), TextSize = 24 })
     claim.Name = "Claim"
-    claim.Font = Enum.Font.GothamBlack
 
     local state = nil
     local function render()
@@ -99,10 +114,21 @@ function DailyController.start()
         if not state then
             return
         end
+        titleLabel.Text = L("daily.title")
         subtitle.Text = L("daily.subtitle")
         for day, entry in cards do
             local reward = state.Rewards[day] or {}
-            entry.Icon.Text = if reward.Car then "\u{1F451}" elseif reward.Boost then "\u{26A1}" elseif day >= 5 then "\u{1F4B0}" else "\u{1F4B5}"
+            entry.DayLabel.Text = L("daily.day", { day = day })
+            -- drawn art (ShopKit): crown = a car, bolt = a boost, coin = big money, cash
+            local artId = if reward.Car then "crown" elseif reward.Boost then "bolt" elseif day >= 5 then "coin" else "cash"
+            if entry.ArtId ~= artId then
+                entry.ArtId = artId
+                local old = entry.Art:FindFirstChild("Picture")
+                if old then
+                    old:Destroy()
+                end
+                Kit.icon(entry.Art, artId, entry.Art.Size.X.Offset, { Name = "Picture", Size = UDim2.fromScale(1, 1), Rotation = -6, ZIndex = 2 })
+            end
             entry.Amount.Text = Format.money(reward.Money or 0)
             local extras = {}
             if reward.Boost then
@@ -118,16 +144,13 @@ function DailyController.start()
             local claimed = day < state.Day or (day == state.Day and not state.CanClaim)
             local today = day == state.Day and state.CanClaim
             entry.Check.Visible = claimed
-            entry.Stroke.Color = if today then GOLD elseif entry.Big then GOLD:Lerp(T.Card, 0.4) else T.CardStroke
-            entry.Stroke.Thickness = if today then 4 else 2
+            entry.Stroke.Color = if today then WHITE else B.Ink
+            entry.Stroke.Thickness = if today then 5 else 3
         end
         if state.CanClaim then
-            claim.Text = "\u{1F381}  " .. L("daily.claim", { day = state.Day })
-            claim.BackgroundColor3 = T.GreenBg
-            claim.TextColor3 = T.Green
+            Kit.setPrice(claim, "buy", "\u{1F381}  " .. L("daily.claim", { day = state.Day }))
         else
-            claim.BackgroundColor3 = T.Tile
-            claim.TextColor3 = T.Muted
+            Kit.setPrice(claim, "locked", claim.Text)
         end
     end
     ClientState.observe("Daily", render)
@@ -206,7 +229,11 @@ function DailyController.start()
 
     local function fit()
         local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-        scale.Scale = math.clamp(math.min((viewport.X - 24) / 900, (viewport.Y - 24) / 470), 0.45, 1.15)
+        -- phones: use the whole height, and keep the captions at a readable size
+        local margin = if viewport.Y < Kit.CompactHeight then 8 else 24
+        scale.Scale = math.clamp(math.min((viewport.X - 24) / 900, (viewport.Y - margin) / 470), 0.45, 1.15)
+        Kit.textScale(window, if scale.Scale < 0.95 then 1 else scale.Scale)
+        Kit.readable(window, scale.Scale)
     end
     function DailyController.open()
         if gui.Enabled then

@@ -51,7 +51,7 @@ return {
     ["shop.get_store"] = "\u{1F6D2} Store",
     ["shop.get_parkour"] = "\u{1F3D9}\u{FE0F} Sky Runner reward",
     ["shop.get_code"] = "\u{1F39F}\u{FE0F} Redeem a code",
-    ["upgrades.tab.Pet"] = "\u{1F43E}  Pets",
+    ["upgrades.tab.Pet"] = "\u{1F436}  Pets",
     ["upgrades.pets"] = "PETS",
     ["upgrades.pets_desc"] = "A pet follows you everywhere and gives a small bonus while it is out. One pet at a time.",
     ["upgrades.auras"] = "AURAS",

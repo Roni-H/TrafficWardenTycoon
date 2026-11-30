@@ -48,7 +48,7 @@ return {
     ["shop.get_store"] = "🛒 Boutique",
     ["shop.get_parkour"] = "🏙️ Récompense Sky Runner",
     ["shop.get_code"] = "🎟️ Utiliser un code",
-    ["upgrades.tab.Pet"] = "🐾  Familiers",
+    ["upgrades.tab.Pet"] = "\u{1F436}  Familiers",
     ["upgrades.pets"] = "FAMILIERS",
     ["upgrades.pets_desc"] = "Un familier te suit partout et donne un petit bonus tant qu'il est sorti. Un seul à la fois.",
     ["upgrades.auras"] = "AURAS",

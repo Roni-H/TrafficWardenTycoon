@@ -22,19 +22,21 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Phone"):WaitForChild("Ui"))
+local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 local Util = Client:WaitForChild("Util")
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
 
 local K = Locale.token
 
-local BAR_HEIGHT = 36
+local BAR_HEIGHT = 44 -- a touch target: tapping the bar opens the history
+local BAR_BOTTOM = 62 -- above the vehicle bar (RideController), below the HUD toasts
 local BAR_MAX_WIDTH = 560
 local PILL_WIDTH = 64
 local SHOW_SECONDS = 4
 local SHOW_SECONDS_BUSY = 2.2 -- when more messages are waiting
 local HISTORY = 8
-local TEXT_SIZE = 15
+local TEXT_SIZE = 16
 
 -- Icon by the message's text key (prefix match, first hit wins).
 local ICONS = {
@@ -86,7 +88,7 @@ function NotificationController.start()
     local holder = Ui.new("Frame", {
         Name = "Holder",
         AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -10),
+        Position = UDim2.new(0.5, 0, 1, -BAR_BOTTOM),
         Size = UDim2.fromOffset(BAR_MAX_WIDTH, BAR_HEIGHT),
         BackgroundTransparency = 1,
         Parent = gui,
@@ -99,20 +101,18 @@ function NotificationController.start()
         AnchorPoint = Vector2.new(0.5, 1),
         Position = UDim2.new(0.5, 0, 1, 0),
         Size = UDim2.fromOffset(PILL_WIDTH, BAR_HEIGHT),
-        BackgroundColor3 = T.Card,
-        BackgroundTransparency = 0.08,
+        BackgroundTransparency = 0.04,
         AutoButtonColor = false,
         ClipsDescendants = true,
         Text = "",
         Visible = false, -- only while a message shows
         Parent = holder,
     })
-    Ui.corner(bar, BAR_HEIGHT / 2)
-    local barStroke = Ui.stroke(bar, T.CardStroke, 1.5)
-    local bell = Ui.text(bar, "\u{1F514}", 17, {
+    local barStroke, barSurface = Kit.surface(bar, T.Accent, BAR_HEIGHT / 2, 0.72)
+    local bell = Ui.text(bar, "\u{1F514}", 20, {
         Name = "Icon",
-        Position = UDim2.fromOffset(10, 0),
-        Size = UDim2.fromOffset(24, BAR_HEIGHT),
+        Position = UDim2.fromOffset(12, 0),
+        Size = UDim2.fromOffset(26, BAR_HEIGHT),
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
     })
@@ -132,8 +132,8 @@ function NotificationController.start()
     Ui.corner(count, 9)
     local message = Ui.text(bar, "", TEXT_SIZE, {
         Name = "Message",
-        Position = UDim2.fromOffset(42, 0),
-        Size = UDim2.new(1, -54, 1, 0),
+        Position = UDim2.fromOffset(46, 0),
+        Size = UDim2.new(1, -62, 1, 0),
         Font = Enum.Font.GothamBold,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -144,7 +144,7 @@ function NotificationController.start()
     local track = Ui.new("Frame", {
         Name = "ProgressTrack",
         AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -3),
+        Position = UDim2.new(0.5, 0, 1, -4),
         Size = UDim2.new(1, -BAR_HEIGHT, 0, 3),
         BackgroundTransparency = 1,
         Parent = bar,
@@ -165,26 +165,24 @@ function NotificationController.start()
         Position = UDim2.new(0.5, 0, 0, -8),
         Size = UDim2.fromOffset(BAR_MAX_WIDTH, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = T.Surface,
-        BackgroundTransparency = 0.04,
+        BackgroundTransparency = 0.03,
         Visible = false,
         Parent = holder,
     })
-    Ui.corner(panel, 16)
-    Ui.stroke(panel, T.CardStroke, 1.5)
-    Ui.padding(panel, 10, 14)
+    Kit.surface(panel, T.Accent, 16, 0.86)
+    Ui.padding(panel, 12, 16)
     Ui.list(panel, 6)
-    local panelTitle = Ui.text(panel, K("notif.title"), 12, {
-        Size = UDim2.new(1, 0, 0, 16),
-        Font = Enum.Font.GothamBold,
-        TextColor3 = T.SubText,
+    local panelTitle = Ui.text(panel, K("notif.title"), 15, {
+        Size = UDim2.new(1, 0, 0, 20),
+        Font = Kit.Font.Display,
+        TextColor3 = T.Accent,
         TextWrapped = false,
         LayoutOrder = 0,
     })
     _ = panelTitle
-    local emptyLabel = Ui.text(panel, K("notif.empty"), 13, {
+    local emptyLabel = Ui.text(panel, K("notif.empty"), 14, {
         Size = UDim2.new(1, 0, 0, 20),
-        TextColor3 = T.Muted,
+        TextColor3 = Kit.Ink.Caption,
         TextWrapped = false,
         LayoutOrder = 1,
     })
@@ -202,7 +200,7 @@ function NotificationController.start()
     end
 
     local function fit()
-        scale.Scale = math.clamp((viewportWidth() - 24) / BAR_MAX_WIDTH, 0.6, 1)
+        scale.Scale = math.clamp((viewportWidth() - 24) / BAR_MAX_WIDTH, 0.85, 1)
     end
     Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
     fit()
@@ -226,19 +224,19 @@ function NotificationController.start()
                 LayoutOrder = index + 1,
                 Parent = panel,
             })
-            Ui.text(row, entry.Icon, 15, { Size = UDim2.fromOffset(24, 26), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-            Ui.text(row, entry.Message, 13, {
+            Ui.text(row, entry.Icon, 16, { Size = UDim2.fromOffset(24, 26), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+            Ui.text(row, entry.Message, 14, {
                 Position = UDim2.fromOffset(30, 0),
-                Size = UDim2.new(1, -86, 1, 0),
+                Size = UDim2.new(1, -92, 1, 0),
                 TextWrapped = false,
                 TextTruncate = Enum.TextTruncate.AtEnd,
             })
             local ago = math.max(os.clock() - entry.At, 0)
-            Ui.text(row, if ago < 60 then K("notif.now") else K("notif.minutes", { n = math.floor(ago / 60) }), 11, {
+            Ui.text(row, if ago < 60 then K("notif.now") else K("notif.minutes", { n = math.floor(ago / 60) }), 13, {
                 AnchorPoint = Vector2.new(1, 0),
                 Position = UDim2.new(1, 0, 0, 0),
-                Size = UDim2.fromOffset(52, 26),
-                TextColor3 = T.Muted,
+                Size = UDim2.fromOffset(58, 26),
+                TextColor3 = Kit.Ink.Caption,
                 TextXAlignment = Enum.TextXAlignment.Right,
                 TextWrapped = false,
             })
@@ -250,7 +248,8 @@ function NotificationController.start()
         tween(message, 0.15, { TextTransparency = 1 })
         tween(bar, 0.3, { Size = UDim2.fromOffset(PILL_WIDTH, BAR_HEIGHT), Position = UDim2.new(0.5, 0, 1, BAR_HEIGHT + 16) })
         bell.Text = "\u{1F514}"
-        barStroke.Color = T.CardStroke
+        barStroke.Color = T.Accent:Lerp(T.Card, 0.5)
+        barSurface.Color = Kit.surfaceColors(T.Accent, 0.72)
         progress.Size = UDim2.fromScale(0, 1)
         count.Visible = false
         task.delay(0.3, function()
@@ -274,12 +273,13 @@ function NotificationController.start()
         count.Visible = false
         local text = Locale.resolve(entry.Message)
         local textWidth = math.ceil(TextService:GetTextSize(text, TEXT_SIZE, Enum.Font.GothamBold, Vector2.new(4000, BAR_HEIGHT)).X)
-        local width = math.clamp(42 + textWidth + 18, PILL_WIDTH, BAR_MAX_WIDTH)
+        local width = math.clamp(46 + textWidth + 22, PILL_WIDTH, BAR_MAX_WIDTH)
         bell.Text = entry.Icon
         Locale.bind(message, "Text", entry.Message)
         message.TextTransparency = 1
         local fg = if entry.Tone then Ui.tone(entry.Tone) else T.Accent
         barStroke.Color = fg:Lerp(T.Card, 0.35)
+        barSurface.Color = Kit.surfaceColors(fg, 0.72)
         progress.BackgroundColor3 = fg
         bar.Position = UDim2.new(0.5, 0, 1, 8)
         tween(bar, 0.35, { Size = UDim2.fromOffset(width, BAR_HEIGHT), Position = UDim2.new(0.5, 0, 1, 0) }, Enum.EasingStyle.Back)

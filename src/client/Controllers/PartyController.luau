@@ -149,7 +149,7 @@ function PartyController.start()
 
     local header = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 86), BackgroundTransparency = 1, Parent = window })
     Ui.text(header, "\u{1F465}", 40, { Position = UDim2.fromOffset(24, 18), Size = UDim2.fromOffset(52, 52), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-    Ui.text(header, K("party.title"), 26, { Position = UDim2.fromOffset(86, 18), Size = UDim2.new(1, -170, 0, 30), Font = Enum.Font.GothamBlack, TextWrapped = false })
+    Ui.text(header, K("party.title"), 26, { Position = UDim2.fromOffset(86, 18), Size = UDim2.new(1, -170, 0, 30), Font = Enum.Font.FredokaOne, TextWrapped = false })
     local subtitle = Ui.text(header, "", 14, { Position = UDim2.fromOffset(86, 50), Size = UDim2.new(1, -170, 0, 20), TextColor3 = T.SubText, TextWrapped = false })
     local close = Ui.button(header, "X", function()
         PartyController.close()
@@ -163,15 +163,15 @@ function PartyController.start()
         local card = Ui.new("Frame", { Size = UDim2.new(0.5, -6, 1, 0), BackgroundColor3 = ROLE_COLOR[role]:Lerp(T.Card, 0.82), Parent = roles })
         Ui.corner(card, 14)
         Ui.stroke(card, ROLE_COLOR[role]:Lerp(T.Card, 0.4), 1.5)
-        Ui.text(card, K("party.role." .. role), 16, { Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 20), Font = Enum.Font.GothamBlack, TextColor3 = ROLE_COLOR[role], TextWrapped = false })
-        Ui.text(card, K("party.role_desc." .. role), 12, { Position = UDim2.fromOffset(14, 30), Size = UDim2.new(1, -28, 0, 34), TextColor3 = T.SubText })
+        Ui.text(card, K("party.role." .. role), 16, { Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 20), Font = Enum.Font.FredokaOne, TextColor3 = ROLE_COLOR[role], TextWrapped = false })
+        Ui.fit(Ui.text(card, K("party.role_desc." .. role), 14, { Position = UDim2.fromOffset(14, 30), Size = UDim2.new(1, -28, 0, 34), TextColor3 = Color3.fromRGB(186, 194, 211) }))
     end
 
     local body = Ui.new("Frame", { Position = UDim2.fromOffset(24, 172), Size = UDim2.new(1, -48, 1, -248), BackgroundTransparency = 1, Parent = window })
     local left = Ui.new("Frame", { Size = UDim2.new(0.5, -8, 1, 0), BackgroundTransparency = 1, Parent = body })
     local right = Ui.new("Frame", { Position = UDim2.new(0.5, 8, 0, 0), Size = UDim2.new(0.5, -8, 1, 0), BackgroundTransparency = 1, Parent = body })
-    Ui.text(left, K("party.team"), 15, { Size = UDim2.new(1, 0, 0, 22), Font = Enum.Font.GothamBlack, TextColor3 = T.SubText, TextWrapped = false })
-    Ui.text(right, K("party.invite_title"), 15, { Size = UDim2.new(1, 0, 0, 22), Font = Enum.Font.GothamBlack, TextColor3 = T.SubText, TextWrapped = false })
+    Ui.text(left, K("party.team"), 15, { Size = UDim2.new(1, 0, 0, 22), Font = Enum.Font.FredokaOne, TextColor3 = T.SubText, TextWrapped = false })
+    Ui.text(right, K("party.invite_title"), 15, { Size = UDim2.new(1, 0, 0, 22), Font = Enum.Font.FredokaOne, TextColor3 = T.SubText, TextWrapped = false })
     local teamList = Ui.scroll(left, { Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 1, -28) })
     local inviteList = Ui.scroll(right, { Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 1, -28) })
     for _, list in { teamList, inviteList } do
@@ -185,7 +185,7 @@ function PartyController.start()
     local leaveButton = Ui.button(footer, "", function()
         send("leave")
     end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(220, 48), BackgroundColor3 = T.RedBg, TextColor3 = T.Red, TextSize = 15 })
-    local shareLabel = Ui.text(footer, "", 13, { Size = UDim2.new(1, -240, 1, 0), TextColor3 = T.SubText })
+    local shareLabel = Ui.text(footer, "", 14, { Size = UDim2.new(1, -240, 1, 0), TextColor3 = T.SubText })
 
     local function row(parent, order, userId, name, role, height)
         local frame = Ui.new("Frame", { Size = UDim2.new(1, -8, 0, height or 64), BackgroundColor3 = T.Card, LayoutOrder = order, Parent = parent })
@@ -195,7 +195,7 @@ function PartyController.start()
         pic.Position = UDim2.fromOffset(10, 10)
         Ui.text(frame, name, 15, { Position = UDim2.fromOffset(64, 10), Size = UDim2.new(1, -74, 0, 20), Font = Enum.Font.GothamBold, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
         if role then
-            Ui.text(frame, K("party.role." .. role), 12, { Position = UDim2.fromOffset(64, 32), Size = UDim2.new(1, -74, 0, 16), Font = Enum.Font.GothamBold, TextColor3 = ROLE_COLOR[role] or T.SubText, TextWrapped = false })
+            Ui.text(frame, K("party.role." .. role), 14, { Position = UDim2.fromOffset(64, 32), Size = UDim2.new(1, -74, 0, 16), Font = Enum.Font.GothamBold, TextColor3 = ROLE_COLOR[role] or T.SubText, TextWrapped = false })
         end
         return frame
     end
@@ -263,11 +263,11 @@ function PartyController.start()
                     if not header then
                         header = true
                         order += 1
-                        Ui.text(inviteList, L("party.friends_other"), 13, { Size = UDim2.new(1, -8, 0, 26), LayoutOrder = order, Font = Enum.Font.GothamBlack, TextColor3 = T.SubText, TextWrapped = false, TextYAlignment = Enum.TextYAlignment.Bottom })
+                        Ui.text(inviteList, L("party.friends_other"), 13, { Size = UDim2.new(1, -8, 0, 26), LayoutOrder = order, Font = Enum.Font.FredokaOne, TextColor3 = T.SubText, TextWrapped = false, TextYAlignment = Enum.TextYAlignment.Bottom })
                     end
                     order += 1
                     local frame = row(inviteList, order, friend.UserId, friend.Name, nil, 104)
-                    Ui.text(frame, L("party.other_server"), 12, { Position = UDim2.fromOffset(64, 32), Size = UDim2.new(1, -74, 0, 16), Font = Enum.Font.GothamBold, TextColor3 = T.SubText, TextWrapped = false })
+                    Ui.text(frame, L("party.other_server"), 14, { Position = UDim2.fromOffset(64, 32), Size = UDim2.new(1, -74, 0, 16), Font = Enum.Font.GothamBold, TextColor3 = T.SubText, TextWrapped = false })
                     Ui.button(frame, "\u{2795} " .. L("party.role.Worker"), function()
                         send("invite", { userId = friend.UserId, role = "Worker" })
                     end, { Position = UDim2.fromOffset(10, 58), Size = UDim2.new(0.5, -14, 0, 38), TextSize = 13, BackgroundColor3 = ROLE_COLOR.Worker:Lerp(T.Card, 0.75), TextColor3 = ROLE_COLOR.Worker })
@@ -347,8 +347,8 @@ function PartyController.start()
     local popupScale = Ui.new("UIScale", { Parent = popup })
     local popupPic = Ui.new("ImageLabel", { Position = UDim2.fromOffset(16, 16), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = T.Tile, Parent = popup })
     Ui.corner(popupPic, 32)
-    local popupTitle = Ui.text(popup, "", 18, { Position = UDim2.fromOffset(94, 16), Size = UDim2.new(1, -110, 0, 24), Font = Enum.Font.GothamBlack, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
-    local popupBody = Ui.text(popup, "", 13, { Position = UDim2.fromOffset(94, 42), Size = UDim2.new(1, -110, 0, 36), TextColor3 = T.SubText })
+    local popupTitle = Ui.text(popup, "", 18, { Position = UDim2.fromOffset(94, 16), Size = UDim2.new(1, -110, 0, 24), Font = Enum.Font.FredokaOne, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+    local popupBody = Ui.text(popup, "", 14, { Position = UDim2.fromOffset(94, 42), Size = UDim2.new(1, -110, 0, 36), TextColor3 = T.SubText })
     local timerBack = Ui.new("Frame", { Position = UDim2.new(0, 16, 1, -8), Size = UDim2.new(1, -32, 0, 4), BackgroundColor3 = T.Tile, Parent = popup })
     Ui.corner(timerBack, 2)
     local timerFill = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = ROLE_COLOR.CoOwner, Parent = timerBack })
