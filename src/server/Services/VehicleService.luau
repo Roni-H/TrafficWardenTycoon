@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
+local CarExit = require(Shared.CarExit)
 local Config = require(Shared.Config)
 local Locale = require(Shared.Locale)
 local Remotes = require(Shared.Remotes)
@@ -50,12 +51,18 @@ local function setAnchored(car, anchored)
     end
 end
 
--- Put a character that just left `seat` beside its door, on the ground.
+-- Put a character that just left `seat` beside the car on the ground: the first free spot
+-- (Shared/CarExit, the driver's client picks the same one), else beside its door.
 local function placeOutside(car, seat, character)
     local chassis = car.PrimaryPart
     local root = character and character:FindFirstChild("HumanoidRootPart")
     local exit = seat:GetAttribute("Exit")
     if not chassis or not root or typeof(exit) ~= "Vector3" then
+        return
+    end
+    local free, freeLook = CarExit.spot(car, seat, character)
+    if free then
+        character:PivotTo(CFrame.lookAlong(free, freeLook))
         return
     end
     local spot = chassis.CFrame:PointToWorldSpace(exit)

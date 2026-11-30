@@ -326,6 +326,10 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
 - [x] **Playtest Studiossa 1.12.2026**: taso 8 rähjäinen (ulkoa + sisältä), 13 maalaamaton, 20 kaksi
       kerrosta + atrium, 40 kolme kerrosta + terassi; kaikki kolme porraslentoa käveltiin ylös
       katolle asti (Humanoid:MoveTo), ei virheitä Outputissa
+- [x] **Bugi: autosta noustessa jäi auton sisään ja kaatui** (client omistaa hahmon fysiikan, ja
+      pihalla oven puoli oli seinää vasten). `Shared/CarExit` hakee vapaan paikan (ovi, kauempana,
+      toinen puoli, taka, etu; ei seinän läpi), palvelin ja client käyttävät samaa, client nostaa
+      hahmon pystyyn. Testattu Studiossa ovi seinää vasten ja vapaana: hahmo heti pystyssä ulkona
 - [ ] Vielä testaamatta: rakennustilan kerrosvalitsin tasoilla 20/30, vanhan tallennuksen
       yläkerran esineiden siirto, puhelimen näyttö atriumissa
 

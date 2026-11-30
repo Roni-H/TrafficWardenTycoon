@@ -32,6 +32,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CarExit = require(Shared:WaitForChild("CarExit"))
 local Config = require(Shared:WaitForChild("Config"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -400,10 +401,51 @@ local function setControls(driver, passenger)
     end
 end
 
+-- Getting out. The client owns its character's physics, so the server's move beside the car
+-- (VehicleService.placeOutside) can be undone here: the character is still where the seat
+-- was, inside the car's body, trips over and lies there for seconds. So the client puts it
+-- down too, on the same free spot (Shared/CarExit), standing, and it may not fall over for a
+-- moment while the car settles.
+local NO_TRIP = 1.5 -- seconds without falling over after getting out
+local function stepOut(seat)
+    local car = seat.Parent
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not car or not humanoid or not root or humanoid.Health <= 0 or humanoid.SeatPart then
+        return
+    end
+    if CarExit.isBeside(car, root.Position) then
+        return -- already out beside the car (the server's move held): leave it be
+    end
+    local spot, look = CarExit.spot(car, seat, character)
+    if not spot then
+        return -- nowhere free: leave it to the server
+    end
+    humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+    humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+    character:PivotTo(CFrame.lookAlong(spot, look))
+    humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+    task.delay(NO_TRIP, function()
+        if humanoid.Parent then
+            humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+            humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+        end
+    end)
+end
+
 local function onSeated(active, seatPart)
     local car = active and seatPart and seatPart.Parent
     local view = car and cars[car]
     local wasDriving = driving
+    if not active and seatedIn then
+        -- once the seat weld is gone (this event), then again after the server's move
+        local seat = seatedIn
+        task.defer(stepOut, seat)
+        task.delay(0.25, stepOut, seat)
+    end
     seatedIn = if view then seatPart else nil
     if view and seatPart.Name == "DriveSeat" then
         driving = view
