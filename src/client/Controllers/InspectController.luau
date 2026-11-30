@@ -29,6 +29,7 @@ local Rarity = require(Shared:WaitForChild("Rarity"))
 
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Computer"):WaitForChild("ComputerUi"))
+local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local Sfx = require(Util:WaitForChild("Sfx"))
@@ -64,13 +65,10 @@ function InspectController.start()
         Position = UDim2.new(0.5, 0, 1, -18),
         Size = UDim2.fromOffset(PANEL_WIDTH, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = T.Background,
         BackgroundTransparency = 0.02,
-        BorderSizePixel = 0,
         Parent = gui,
     })
-    Ui.corner(panel, 22)
-    Ui.stroke(panel, T.Accent, 2)
+    Kit.surface(panel, T.Accent, 22, 0.86).Color = T.Accent:Lerp(T.Card, 0.15)
     local scale = Ui.new("UIScale", { Parent = panel })
     -- content in its own frame, so the result overlay can sit on top of it
     local content = Ui.new("Frame", {
@@ -87,33 +85,21 @@ function InspectController.start()
     local header = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, LayoutOrder = 1, Parent = content })
     local plate = Ui.plate(header, 44, { Position = UDim2.fromOffset(0, 2) })
     plate.Parent = header
-    local carLabel = Ui.text(header, "", 18, {
-        Position = UDim2.fromOffset(170, 2),
-        Size = UDim2.new(1, -240, 0, 22),
-        Font = Enum.Font.GothamBold,
+    local carLabel = Ui.text(header, "", 20, {
+        Position = UDim2.fromOffset(170, 1),
+        Size = UDim2.new(1, -240, 0, 24),
+        Font = Kit.Font.Display,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
-    local whereLabel = Ui.text(header, "", 13, {
-        Position = UDim2.fromOffset(170, 26),
+    local whereLabel = Ui.text(header, "", 14, {
+        Position = UDim2.fromOffset(170, 27),
         Size = UDim2.new(1, -240, 0, 18),
-        TextColor3 = T.SubText,
+        TextColor3 = Kit.Ink.Caption,
         TextWrapped = false,
     })
     local vipBadge = Ui.badge(header, "VIP", "warn", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -60, 0.5, 0) })
-    local close = Ui.new("TextButton", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, 0, 0.5, 0),
-        Size = UDim2.fromOffset(44, 44),
-        BackgroundColor3 = T.Tile,
-        AutoButtonColor = true,
-        Font = Enum.Font.GothamBold,
-        Text = "\u{D7}",
-        TextSize = 26,
-        TextColor3 = T.SubText,
-        Parent = header,
-    })
-    Ui.corner(close, 12)
+    local close = Kit.closeButton(header, nil, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0) })
 
     -- Clues
     local clueRow = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 108), BackgroundTransparency = 1, LayoutOrder = 2, Parent = content })
@@ -131,7 +117,7 @@ function InspectController.start()
         Ui.corner(tile, 14)
         local stroke = Ui.stroke(tile)
         local icon = Ui.text(tile, "", 26, { Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        local title = Ui.text(tile, "", 12, { Position = UDim2.fromOffset(6, 38), Size = UDim2.new(1, -12, 0, 14), Font = Enum.Font.GothamBold, TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+        local title = Ui.text(tile, "", 13, { Position = UDim2.fromOffset(6, 37), Size = UDim2.new(1, -12, 0, 16), Font = Kit.Font.Display, TextColor3 = Kit.Ink.Caption, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
         Ui.fit(title)
         local value = Ui.text(tile, "", 16, { Position = UDim2.fromOffset(6, 54), Size = UDim2.new(1, -12, 0, 48), Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top })
         Ui.fit(value)
@@ -147,7 +133,7 @@ function InspectController.start()
         clueTiles[index] = { Frame = tile, Stroke = stroke, Icon = icon, Title = title, Value = value, Verdict = verdict, Id = nil, BaseStroke = T.CardStroke }
     end
 
-    local question = Ui.text(content, K("inspect.question"), 15, { Size = UDim2.new(1, 0, 0, 20), Font = Enum.Font.GothamBold, LayoutOrder = 3, TextXAlignment = Enum.TextXAlignment.Center })
+    local question = Ui.text(content, K("inspect.question"), 18, { Size = UDim2.new(1, 0, 0, 22), Font = Kit.Font.Display, TextWrapped = false, LayoutOrder = 3, TextXAlignment = Enum.TextXAlignment.Center })
 
     -- Answers (2 x 2)
     local answerGrid = Ui.new("Frame", { Name = "Answers", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 4, Parent = content })
@@ -159,7 +145,7 @@ function InspectController.start()
         for _, tile in clueTiles do
             local on = clueId ~= nil and tile.Id == clueId
             tile.Stroke.Color = if on then T.Accent else tile.BaseStroke
-            tile.Stroke.Thickness = if on then 3 else 1
+            tile.Stroke.Thickness = if on then 3 elseif tile.BaseStroke ~= T.CardStroke then 2 else 1
         end
     end
     for index = 1, 4 do
@@ -172,15 +158,18 @@ function InspectController.start()
         })
         Ui.corner(button, 16)
         local stroke = Ui.stroke(button, T.CardStroke, 2)
-        local icon = Ui.text(button, "", 26, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(0, 36, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        local name = Ui.text(button, "", 17, { Position = UDim2.fromOffset(56, 10), Size = UDim2.new(1, -140, 0, 22), Font = Enum.Font.GothamBold, TextWrapped = false })
+        Anim.press(button, false)
+        local icon = Ui.text(button, "", 26, { Position = UDim2.fromOffset(14, 4), Size = UDim2.new(0, 36, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+        local name = Ui.text(button, "", 18, { Position = UDim2.fromOffset(56, 9), Size = UDim2.new(1, -150, 0, 22), Font = Kit.Font.Display, TextWrapped = false })
         Ui.fit(name)
-        local desc = Ui.text(button, "", 12, { Position = UDim2.fromOffset(56, 34), Size = UDim2.new(1, -66, 0, 32), TextColor3 = T.SubText, TextYAlignment = Enum.TextYAlignment.Top })
-        local reward = Ui.text(button, "", 15, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10), Size = UDim2.fromOffset(80, 22), Font = Enum.Font.GothamBlack, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false })
+        local desc = Ui.text(button, "", 14, { Position = UDim2.fromOffset(56, 33), Size = UDim2.new(1, -66, 0, 34), TextColor3 = Kit.Ink.Caption, TextYAlignment = Enum.TextYAlignment.Top })
+        Ui.new("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 11, Parent = desc })
+        desc.TextScaled = true
+        local reward = Ui.text(button, "", 18, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 9), Size = UDim2.fromOffset(86, 22), Font = Kit.Font.Display, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false })
         -- the number key that picks this answer
-        local keyChip = Ui.text(button, tostring(index), 11, {
-            Position = UDim2.fromOffset(6, 5),
-            Size = UDim2.fromOffset(16, 16),
+        local keyChip = Ui.text(button, tostring(index), 13, {
+            Position = UDim2.fromOffset(6, 6),
+            Size = UDim2.fromOffset(20, 20),
             BackgroundColor3 = T.Card,
             BackgroundTransparency = 0,
             Font = Enum.Font.GothamBlack,
@@ -188,16 +177,18 @@ function InspectController.start()
             TextXAlignment = Enum.TextXAlignment.Center,
             TextWrapped = false,
         })
-        Ui.corner(keyChip, 5)
+        Ui.corner(keyChip, 7)
         keyChip.Visible = UserInputService.KeyboardEnabled
         button.MouseEnter:Connect(function()
             Anim.tween(button, 0.1, { BackgroundColor3 = T.TileHover })
             stroke.Color = T.Accent
+            stroke.Thickness = 3
             highlightClue(button:GetAttribute("Clue"))
         end)
         button.MouseLeave:Connect(function()
             Anim.tween(button, 0.1, { BackgroundColor3 = T.Tile })
             stroke.Color = T.CardStroke
+            stroke.Thickness = 2
             highlightClue(nil)
         end)
         answerButtons[index] = { Button = button, Stroke = stroke, Icon = icon, Name = name, Desc = desc, Reward = reward }
@@ -215,9 +206,13 @@ function InspectController.start()
     })
     Ui.corner(result, 22)
     local resultIcon = Ui.text(result, "", 64, { Position = UDim2.fromScale(0, 0.06), Size = UDim2.new(1, 0, 0, 76), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = 21 })
-    local resultTitle = Ui.text(result, "", 30, { Position = UDim2.new(0, 0, 0.06, 80), Size = UDim2.new(1, 0, 0, 36), Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = 21 })
-    local resultMoney = Ui.text(result, "", 26, { Position = UDim2.new(0, 0, 0.06, 120), Size = UDim2.new(1, 0, 0, 32), Font = Enum.Font.GothamBlack, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = 21 })
-    local resultWhy = Ui.text(result, "", 15, { Position = UDim2.new(0.08, 0, 0.06, 160), Size = UDim2.new(0.84, 0, 0, 60), TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 21 })
+    local resultTitle = Ui.text(result, "", 34, { Position = UDim2.new(0, 0, 0.06, 78), Size = UDim2.new(1, 0, 0, 40), Font = Kit.Font.Display, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = 21 })
+    local resultMoney = Ui.text(result, "", 30, { Position = UDim2.new(0, 0, 0.06, 120), Size = UDim2.new(1, 0, 0, 34), Font = Kit.Font.Display, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = 21 })
+    local resultWhy = Ui.text(result, "", 16, { Position = UDim2.new(0.08, 0, 0.06, 160), Size = UDim2.new(0.84, 0, 0, 60), TextColor3 = Kit.Ink.Caption, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 21 })
+
+    for _, label in { resultTitle, resultMoney } do
+        Ui.new("UIStroke", { Color = Kit.Ink.Outline, Thickness = 2, Transparency = 0.2, Parent = label })
+    end
 
     -- Rarity reveal: after every decision a short "roll" lands on how rare the car was.
     local reveal = Ui.new("Frame", {
@@ -233,20 +228,20 @@ function InspectController.start()
     Ui.corner(reveal, 18)
     local revealStroke = Ui.stroke(reveal, Color3.new(1, 1, 1), 3)
     local revealStrokeGradient = Ui.new("UIGradient", { Rotation = 0, Parent = revealStroke })
-    local revealCaption = Ui.text(reveal, L("rarity.reveal_caption"), 12, {
-        Position = UDim2.fromOffset(0, 8),
-        Size = UDim2.new(1, 0, 0, 16),
-        Font = Enum.Font.GothamBlack,
-        TextColor3 = T.SubText,
+    local revealCaption = Ui.text(reveal, K("rarity.reveal_caption"), 14, {
+        Position = UDim2.fromOffset(0, 7),
+        Size = UDim2.new(1, 0, 0, 18),
+        Font = Kit.Font.Display,
+        TextColor3 = Kit.Ink.Caption,
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
         ZIndex = 23,
     })
     _ = revealCaption
-    local revealName = Ui.text(reveal, "", 34, {
-        Position = UDim2.fromOffset(0, 24),
-        Size = UDim2.new(1, 0, 0, 42),
-        Font = Enum.Font.GothamBlack,
+    local revealName = Ui.text(reveal, "", 38, {
+        Position = UDim2.fromOffset(0, 23),
+        Size = UDim2.new(1, 0, 0, 44),
+        Font = Kit.Font.Display,
         TextColor3 = Color3.new(1, 1, 1),
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
@@ -254,7 +249,7 @@ function InspectController.start()
     })
     local revealNameGradient = Ui.new("UIGradient", { Rotation = 90, Parent = revealName })
     Ui.new("UIStroke", { Color = Color3.fromRGB(10, 10, 16), Thickness = 2.5, Parent = revealName })
-    local revealInfo = Ui.text(reveal, "", 15, {
+    local revealInfo = Ui.text(reveal, "", 16, {
         Position = UDim2.fromOffset(0, 68),
         Size = UDim2.new(1, 0, 0, 22),
         Font = Enum.Font.GothamBold,

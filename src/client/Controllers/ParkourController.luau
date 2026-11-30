@@ -66,7 +66,7 @@ function ParkourController.start()
     Ui.corner(bar, 18)
     Ui.stroke(bar, SKY, 2)
     Ui.new("UISizeConstraint", { MaxSize = Vector2.new(520, 64), Parent = bar })
-    local title = Ui.text(bar, "", 12, { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(200, 16), TextColor3 = SKY, TextWrapped = false })
+    local title = Ui.text(bar, "", 14, { Position = UDim2.fromOffset(18, 7), Size = UDim2.fromOffset(260, 18), Font = Enum.Font.FredokaOne, TextColor3 = SKY, TextWrapped = false })
     title.FontFace = HEAVY
     local time = Ui.text(bar, "0:00.0", 28, { Position = UDim2.fromOffset(18, 24), Size = UDim2.fromOffset(140, 32), TextWrapped = false })
     time.FontFace = TITLE

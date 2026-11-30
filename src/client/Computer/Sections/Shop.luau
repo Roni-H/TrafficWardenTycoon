@@ -29,6 +29,7 @@ local ClientState = require(Client:WaitForChild("Util"):WaitForChild("ClientStat
 local Nametag = require(Client:WaitForChild("Util"):WaitForChild("Nametag"))
 local HQExterior = require(Client:WaitForChild("HQ"):WaitForChild("HQExterior"))
 local PetPreview = require(Client:WaitForChild("Util"):WaitForChild("PetPreview"))
+local CosmeticArt = require(Client:WaitForChild("Util"):WaitForChild("CosmeticArt")) -- drawn previews of the looks
 
 local L, K = Locale.get, Locale.token
 
@@ -39,39 +40,53 @@ local TABS = { "Player", "Building", "Style", "Ui", "Nametag", "Pet" }
 function Section.build(page, ctx)
     local Ui, Format, Config = ctx.Ui, ctx.Format, ctx.Config
     local T = Ui.Theme
+    local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit")) -- tabs, item cards, the price button
     local scroll = Ui.scroll(page)
     Ui.padding(scroll, 22, 26) -- the window's title bar shows the name
 
-    local levelCard = Ui.card(scroll, { LayoutOrder = 2 })
-    local levelTitle = Ui.text(levelCard, "", 17, { Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 1 })
-    local _, levelFill = Ui.bar(levelCard, 0, T.Accent, { Size = UDim2.new(1, 0, 0, 8), LayoutOrder = 2 })
-    local nextLabel = Ui.text(levelCard, "", 12, {
-        TextColor3 = T.SubText,
+    -- bright shop look (Computer/ShopKit "Bright theme")
+    local B = Kit.Bright
+    local WHITE = Color3.new(1, 1, 1)
+    local GOOD = Color3.fromRGB(196, 255, 150) -- a gain, on a coloured card
+    local function infoPanel(parent, order)
+        local panel = Kit.panel(parent, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y })
+        Ui.padding(panel, 12, 16)
+        Ui.list(panel, 6)
+        return panel
+    end
+    local levelCard = infoPanel(scroll, 2)
+    local levelTitle = Ui.text(levelCard, "", 20, { Font = Kit.Font.Display, TextColor3 = B.PanelInk, Size = UDim2.new(1, 0, 0, 26), TextWrapped = false, LayoutOrder = 1 })
+    local _, levelFill = Kit.meter(levelCard, 0, B.Orange, { LayoutOrder = 2 })
+    local nextLabel = Ui.text(levelCard, "", 15, {
+        Font = Enum.Font.GothamBold,
+        TextColor3 = B.PanelSub,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         LayoutOrder = 3,
     })
 
     -- Tabs ------------------------------------------------------------------------------
-    local tabBar = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), LayoutOrder = 3, Parent = scroll })
-    Ui.list(tabBar, 8, Enum.FillDirection.Horizontal)
-    local pages, tabButtons = {}, {}
+    local pages, tabOf = {}, {}
     local currentTab = TABS[1]
+    local tabs = Kit.tabs(scroll, {
+        Ids = TABS,
+        Accent = Color3.fromRGB(62, 218, 134),
+        Order = 3,
+        Text = function(id)
+            return K("upgrades.tab." .. id)
+        end,
+        OnSelect = function(id)
+            currentTab = id
+            for tabId, tabPage in pages do
+                tabPage.Visible = tabId == id
+            end
+            Kit.slideIn(pages[id])
+        end,
+    })
     local function showTab(id)
-        currentTab = id
-        for tabId, tabPage in pages do
-            tabPage.Visible = tabId == id
-        end
-        for tabId, button in tabButtons do
-            local active = tabId == id
-            button.BackgroundColor3 = if active then T.AmberBg else T.Tile
-            button.TextColor3 = if active then T.Accent else T.SubText
-        end
+        tabs.select(id)
     end
-    for index, id in TABS do
-        tabButtons[id] = Ui.smallButton(tabBar, K("upgrades.tab." .. id), nil, function()
-            showTab(id)
-        end, { LayoutOrder = index, Name = "Tab_" .. id })
+    for _, id in TABS do
         local tabPage = Ui.new("Frame", {
             Name = "Page_" .. id,
             BackgroundTransparency = 1,
@@ -83,16 +98,25 @@ function Section.build(page, ctx)
         })
         Ui.list(tabPage, 14)
         pages[id] = tabPage
+        tabOf[tabPage] = id
+    end
+    -- which tabs have something to buy right now (the "!" dot on the tab)
+    local gearAffordable, upgradeAffordable = {}, {}
+    local function paintBadges()
+        for _, id in TABS do
+            tabs.setBadge(id, gearAffordable[id] == true or upgradeAffordable[id] == true)
+        end
     end
 
     -- Building tab: the office card ----------------------------------------------------
-    local officeCard = Ui.card(pages.Building, { LayoutOrder = 1 })
-    Ui.text(officeCard, K("upgrades.office"), 12, { Font = Enum.Font.GothamBold, TextColor3 = T.Muted, LayoutOrder = 1 })
-    local officeStage = Ui.text(officeCard, "", 17, { Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 2 })
-    local _, officeFill = Ui.bar(officeCard, 0, T.Accent, { Size = UDim2.new(1, 0, 0, 8), LayoutOrder = 3 })
-    local officeNext = Ui.text(officeCard, "", 14, { TextColor3 = T.Green, Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 4 })
-    Ui.text(officeCard, K("upgrades.office_desc"), 12, {
-        TextColor3 = T.SubText,
+    local officeCard = infoPanel(pages.Building, 1)
+    Ui.text(officeCard, K("upgrades.office"), 14, { Font = Enum.Font.GothamBold, TextColor3 = B.PanelSub, LayoutOrder = 1 })
+    local officeStage = Ui.fit(Ui.text(officeCard, "", 19, { Font = Kit.Font.Display, TextColor3 = B.PanelInk, TextWrapped = false, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 2 }))
+    local _, officeFill = Kit.meter(officeCard, 0, B.Orange, { LayoutOrder = 3 })
+    local officeNext = Ui.text(officeCard, "", 15, { TextColor3 = B.GreenDeep, Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 4 })
+    Ui.text(officeCard, K("upgrades.office_desc"), 15, {
+        Font = Enum.Font.GothamBold,
+        TextColor3 = B.PanelSub,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         LayoutOrder = 5,
@@ -100,104 +124,96 @@ function Section.build(page, ctx)
 
     -- Upgrade cards (both groups). Built once and only updated, so the page never jumps.
     local grids = {}
-    Ui.sectionTitle(pages.Player, K("upgrades.player"), 1)
-    grids.Player = Ui.grid(pages.Player, 3, 262, 14, { LayoutOrder = 2 })
-    Ui.sectionTitle(pages.Building, K("upgrades.building"), 2)
-    grids.Building = Ui.grid(pages.Building, 3, 262, 14, { LayoutOrder = 3 })
+    local function groupTitle(parent, text, order)
+        return Kit.title(parent, text, 19, { Size = UDim2.new(1, 0, 0, 26), LayoutOrder = order })
+    end
+    groupTitle(pages.Player, K("upgrades.player"), 1)
+    grids.Player = Ui.grid(pages.Player, 3, 258, 14, { LayoutOrder = 2 })
+    groupTitle(pages.Building, K("upgrades.building"), 2)
+    grids.Building = Ui.grid(pages.Building, 3, 258, 14, { LayoutOrder = 3 })
     local cards = {}
-    -- every upgrade gets its own colour: icon badge, header glow, level bar
-    local PALETTE = {
-        Color3.fromRGB(62, 218, 134), Color3.fromRGB(90, 170, 255), Color3.fromRGB(180, 120, 255), Color3.fromRGB(255, 160, 60),
-        Color3.fromRGB(255, 110, 170), Color3.fromRGB(60, 210, 230), Color3.fromRGB(255, 210, 60), Color3.fromRGB(255, 100, 90),
-    }
+    -- every upgrade gets its own bright card colour
     for index, id in Config.UpgradeOrder do
         local upgrade = Config.Upgrades[id]
-        local color = PALETTE[(index - 1) % #PALETTE + 1]
+        local color = Kit.CardColors[(index - 1) % #Kit.CardColors + 1]
         local grid = grids[upgrade.Group or "Player"] or grids.Player
-        local frame = Ui.new("Frame", { BackgroundColor3 = T.Card, BorderSizePixel = 0, LayoutOrder = index, ClipsDescendants = true, Parent = grid })
-        Ui.corner(frame, 18)
-        local stroke = Ui.stroke(frame, color:Lerp(T.Card, 0.55), 2)
-        -- glowing header
-        local header = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 74), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Parent = frame })
-        Ui.corner(header, 18)
-        Ui.new("UIGradient", {
-            Color = ColorSequence.new(color:Lerp(T.Card, 0.55), T.Card),
-            Rotation = 90,
-            Parent = header,
-        })
-        local badge = Ui.new("Frame", { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(50, 50), BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.35), BorderSizePixel = 0, Parent = frame })
-        Ui.corner(badge, 14)
-        Ui.stroke(badge, color, 2)
-        Ui.text(badge, upgrade.Icon, 26, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        Ui.fit(Ui.text(frame, K("upgrade." .. id .. ".name"), 18, { Position = UDim2.fromOffset(76, 14), Size = UDim2.new(1, -150, 0, 24), Font = Enum.Font.GothamBlack, TextWrapped = false }))
-        local tier = Ui.text(frame, "", 13, {
+        local frame, stroke = Kit.brightCard(grid, color, { LayoutOrder = index, Name = "Upgrade_" .. id })
+        Kit.sunburst(frame, { Position = UDim2.fromOffset(39, 39), Size = UDim2.fromOffset(200, 200), SizeConstraint = Enum.SizeConstraint.RelativeXY, Strength = 0.24 })
+        Kit.iconFrame(frame, upgrade.Icon, 54, color, { Position = UDim2.fromOffset(12, 12) })
+        Kit.fitText(Kit.title(frame, K("upgrade." .. id .. ".name"), 20, { Position = UDim2.fromOffset(76, 8), Size = UDim2.new(1, -152, 0, 26) }), 13)
+        local tier = Kit.title(frame, "", 14, {
             AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -14, 0, 16),
-            Size = UDim2.fromOffset(64, 22),
-            BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.55),
-            BackgroundTransparency = 0,
-            Font = Enum.Font.GothamBlack,
-            TextColor3 = color,
+            Position = UDim2.new(1, -10, 0, 10),
+            Size = UDim2.fromOffset(62, 24),
+            BackgroundColor3 = B.Ink,
+            BackgroundTransparency = 0.35,
             TextXAlignment = Enum.TextXAlignment.Center,
-            TextWrapped = false,
         })
-        Ui.corner(tier, 11)
-        Ui.fit(Ui.text(frame, K("upgrade." .. id .. ".desc"), 12, { Position = UDim2.fromOffset(76, 40), Size = UDim2.new(1, -90, 0, 32), TextColor3 = T.SubText }))
-        -- level bar
-        local barBack = Ui.new("Frame", { Position = UDim2.fromOffset(14, 84), Size = UDim2.new(1, -28, 0, 10), BackgroundColor3 = T.Tile, BorderSizePixel = 0, Parent = frame })
-        Ui.corner(barBack, 5)
-        local barFill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = color, BorderSizePixel = 0, Parent = barBack })
-        Ui.corner(barFill, 5)
-        Ui.new("UIGradient", { Color = ColorSequence.new(color, color:Lerp(Color3.new(1, 1, 1), 0.35)), Parent = barFill })
-        -- now -> next
-        local effects = Ui.new("Frame", { Position = UDim2.fromOffset(14, 104), Size = UDim2.new(1, -28, 0, 82), BackgroundColor3 = T.Tile, BorderSizePixel = 0, Parent = frame })
+        Ui.corner(tier, 8)
+        Kit.fitText(Kit.note(frame, K("upgrade." .. id .. ".desc"), 15, { Position = UDim2.fromOffset(76, 36), Size = UDim2.new(1, -86, 0, 38), TextYAlignment = Enum.TextYAlignment.Top }), 12)
+        local _, barFill = Kit.meter(frame, 0, B.Yellow, { Position = UDim2.fromOffset(12, 82), Size = UDim2.new(1, -24, 0, 13) })
+        -- now > next
+        local effects = Ui.new("Frame", { Name = "Effects", Position = UDim2.fromOffset(12, 104), Size = UDim2.new(1, -24, 0, 76), BackgroundColor3 = B.Ink, BackgroundTransparency = 0.7, BorderSizePixel = 0, Parent = frame })
         Ui.corner(effects, 12)
-        Ui.text(effects, K("shop.now"), 11, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(0.42, -12, 0, 14), Font = Enum.Font.GothamBold, TextColor3 = T.Muted, TextWrapped = false })
-        local now = Ui.text(effects, "", 15, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(0.42, -12, 0, 46), Font = Enum.Font.GothamBold, TextColor3 = T.SubText })
-        Ui.text(effects, "\u{25B6}", 18, { Position = UDim2.new(0.42, 0, 0, 26), Size = UDim2.new(0.12, 0, 0, 30), TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        Ui.text(effects, K("shop.next"), 11, { Position = UDim2.new(0.56, 0, 0, 8), Size = UDim2.new(0.44, -12, 0, 14), Font = Enum.Font.GothamBold, TextColor3 = T.Muted, TextWrapped = false })
-        local after = Ui.text(effects, "", 16, { Position = UDim2.new(0.56, 0, 0, 26), Size = UDim2.new(0.44, -12, 0, 46), Font = Enum.Font.GothamBlack, TextColor3 = T.Green })
-        local button = Ui.button(frame, "", function()
+        Kit.note(effects, K("shop.now"), 14, { Position = UDim2.fromOffset(10, 5), Size = UDim2.new(0.42, -10, 0, 18), TextWrapped = false, TextColor3 = B.Soft })
+        local now = Kit.fitText(Kit.title(effects, "", 17, { Position = UDim2.fromOffset(10, 24), Size = UDim2.new(0.42, -10, 0, 46), TextWrapped = true }), 12)
+        Kit.title(effects, ">", 26, { Position = UDim2.new(0.42, 0, 0, 24), Size = UDim2.new(0.12, 0, 0, 44), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = B.Yellow })
+        Kit.note(effects, K("shop.next"), 14, { Position = UDim2.new(0.56, 0, 0, 5), Size = UDim2.new(0.44, -10, 0, 18), TextWrapped = false, TextColor3 = B.Soft })
+        local after = Kit.fitText(Kit.title(effects, "", 18, { Position = UDim2.new(0.56, 0, 0, 24), Size = UDim2.new(0.44, -10, 0, 46), TextColor3 = GOOD, TextWrapped = true }), 12)
+        local button = Kit.priceButton(frame, function()
             local result = ctx.action("buyUpgrade", { id = id })
             if result and result.ok then
-                local pop = frame:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", { Parent = frame })
-                pop.Scale = 1.06
-                game:GetService("TweenService"):Create(pop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+                Kit.success(frame)
             end
-        end, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, -14), Size = UDim2.new(1, -28, 0, 48), TextSize = 16 })
-        button.Font = Enum.Font.GothamBlack
-        cards[id] = { Stroke = stroke, Tier = tier, Now = now, After = after, Button = button, Fill = barFill, Color = color }
+        end, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -12), Size = UDim2.new(1, -24, 0, 50), TextSize = 22 })
+        cards[id] = { Stroke = stroke, Tier = tier, Now = now, After = after, Button = button, Fill = barFill, Color = color, Tab = if grid == grids.Building then "Building" else "Player" }
     end
 
     -- Gear cards (uniforms, trails, themes, nametags): buy once, then switch freely -------
     local gearCards = {}
+    -- frame colour of a gear card: pets by their tier, the rest by how late they unlock;
+    -- anything that is not sold for money is gold
+    local function gearColor(item)
+        if item.Tier and Gear.PetTiers[item.Tier] then
+            return Gear.PetTiers[item.Tier]
+        elseif item.Vip or item.Pass or item.Exclusive then
+            return Kit.rarity("Legendary").Color
+        end
+        local level = item.Level or 1
+        return Kit.rarity(if level >= 45 then "Mythic" elseif level >= 32 then "Legendary" elseif level >= 20 then "UltraRare" elseif level >= 8 then "Rare" else "Common").Color
+    end
     -- preview(frame, item) draws an optional picture above the button.
     local function gearGroup(parent, title, order, list, describe, preview, height)
-        Ui.sectionTitle(parent, title, order)
-        local gearGrid = Ui.grid(parent, 3, height or 200, 12, { LayoutOrder = order + 1 })
+        groupTitle(parent, title, order)
+        local gearGrid = Ui.grid(parent, 3, (height or 204) + 8, 12, { LayoutOrder = order + 1 })
         for index, item in list do
-            local frame = Ui.new("Frame", { BackgroundColor3 = T.Card, BorderSizePixel = 0, LayoutOrder = index, Parent = gearGrid })
-            Ui.corner(frame, 16)
-            local stroke = Ui.stroke(frame)
-            Ui.padding(frame, 14)
-            Ui.list(frame, 4)
-            Ui.fit(Ui.text(frame, Locale.format("{icon}  {name}", { icon = item.Icon, name = K("gear." .. item.Id) }), 17, {
-                Font = Enum.Font.GothamBold,
-                TextWrapped = false,
-                LayoutOrder = 1,
-            }))
+            local color = gearColor(item)
+            local frame, stroke = Kit.card(gearGrid, color, { LayoutOrder = index, Name = "Gear_" .. item.Id })
+            Ui.padding(frame, 12)
+            Ui.list(frame, 6)
+            local head = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = 1, Parent = frame })
+            Kit.iconFrame(head, item.Icon, 38, color)
+            Kit.fitText(Kit.title(head, K("gear." .. item.Id), 19, { Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -48, 1, 0) }), 12)
             if preview then
                 preview(frame, item)
             end
             if describe then
                 local label, value = describe(item)
-                Ui.fit(Ui.text(frame, label, 13, { TextColor3 = T.SubText, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 3 }))
+                Kit.fitText(Kit.note(frame, label, 15, { Size = UDim2.new(1, 0, 0, 36), LayoutOrder = 3 }), 12)
                 if value then
                     local stat = Ui.row(frame, value[1], value[2], { LayoutOrder = 4 })
-                    stat.TextColor3 = T.Green
+                    stat.TextColor3 = GOOD
+                    stat.TextSize = 15
+                    Kit.textInk(stat, 1.2)
+                    local statLabel = stat.Parent:FindFirstChild("Label")
+                    if statLabel then
+                        statLabel.TextColor3 = WHITE
+                        statLabel.Font = Enum.Font.GothamBold
+                        Kit.textInk(statLabel, 1.2)
+                    end
                 end
             end
-            local button = Ui.button(frame, "", function()
+            local button = Kit.priceButton(frame, function()
                 local owned = ClientState.get("Owned") or {}
                 if Gear.isOwned(owned, item.Id) then
                     ctx.action("equipGear", { id = item.Id })
@@ -211,10 +227,13 @@ function Section.build(page, ctx)
                 elseif item.Vip and Gear.VipGamePassId > 0 then
                     game:GetService("MarketplaceService"):PromptGamePassPurchase(game:GetService("Players").LocalPlayer, Gear.VipGamePassId)
                 else
-                    ctx.action("buyGear", { id = item.Id })
+                    local result = ctx.action("buyGear", { id = item.Id })
+                    if result and result.ok then
+                        Kit.success(frame)
+                    end
                 end
-            end, { LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 44), TextSize = 15 })
-            gearCards[item.Id] = { Item = item, Stroke = stroke, Button = button }
+            end, { LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 48), TextSize = 20 })
+            gearCards[item.Id] = { Item = item, Stroke = stroke, Button = button, Color = color, Tab = tabOf[parent] }
         end
     end
 
@@ -223,64 +242,41 @@ function Section.build(page, ctx)
     for _, uniform in Gear.Uniforms do
         table.insert(if uniform.Vip then vip else normal, uniform)
     end
+    -- every look gets a drawn preview in its own colours (Util/CosmeticArt)
+    local function uniformArt(frame, item)
+        CosmeticArt.uniform(frame, item, { Size = UDim2.new(1, 0, 0, 96), LayoutOrder = 2 })
+    end
     gearGroup(pages.Style, K("upgrades.uniforms"), 1, normal, function(uniform)
         local percent = math.round(uniform.XpBonus * 100)
         return K("gear.uniform_desc", { n = percent }), { K("gear.bonus"), "+" .. percent .. " %" }
-    end)
+    end, uniformArt, 306)
     gearGroup(pages.Style, K("upgrades.vip"), 10, vip, function(uniform)
         local percent = math.round(uniform.XpBonus * 100)
         return K("gear.vip_desc", { n = percent }), { K("gear.bonus"), "+" .. percent .. " %" }
-    end)
+    end, uniformArt, 306)
     gearGroup(pages.Style, K("upgrades.trails"), 20, Gear.Trails, nil, function(frame, item)
-        local strip = Ui.new("Frame", { BackgroundColor3 = T.Tile, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 54), LayoutOrder = 2, Parent = frame })
-        Ui.corner(strip, 12)
-        if item.Colors then
-            local keys = {}
-            for i, color in item.Colors do
-                table.insert(keys, ColorSequenceKeypoint.new((i - 1) / math.max(#item.Colors - 1, 1), color))
-            end
-            local streak = Ui.new("Frame", {
-                AnchorPoint = Vector2.new(0, 0.5),
-                Position = UDim2.new(0, 12, 0.5, 0),
-                Size = UDim2.new(1, -24, 0, 14),
-                BackgroundColor3 = Color3.new(1, 1, 1),
-                BorderSizePixel = 0,
-                Parent = strip,
-            })
-            Ui.corner(streak, 7)
-            Ui.new("UIGradient", {
-                Color = ColorSequence.new(keys),
-                Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.85) }),
-                Parent = streak,
-            })
-        else
-            Ui.text(strip, "\u{2014}", 18, { Size = UDim2.fromScale(1, 1), TextColor3 = T.Muted, TextXAlignment = Enum.TextXAlignment.Center })
-        end
-        Ui.fit(Ui.text(frame, K("gear.trail_desc"), 12, { TextColor3 = T.SubText, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 3 }))
-    end)
+        CosmeticArt.trail(frame, item, { Size = UDim2.new(1, 0, 0, 64), LayoutOrder = 2 })
+        Ui.fit(Kit.note(frame, K("gear.trail_desc"), 15, { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 3 }))
+    end, 214)
 
     gearGroup(pages.Style, K("upgrades.auras"), 30, Gear.Auras, nil, function(frame, item)
-        local strip = Ui.new("Frame", { BackgroundColor3 = Color3.fromRGB(8, 9, 13), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 54), LayoutOrder = 2, Parent = frame })
-        Ui.corner(strip, 12)
-        if item.Colors then
-            Ui.new("UIGradient", { Color = ColorSequence.new(item.Colors[1]:Lerp(Color3.new(0, 0, 0), 0.5), item.Colors[#item.Colors]:Lerp(Color3.new(0, 0, 0), 0.7)), Parent = strip })
-        end
-        Ui.text(strip, if item.None then "\u{2014}" else string.rep(item.Icon .. " ", 3), 22, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        Ui.fit(Ui.text(frame, K("gear.aura_desc"), 12, { TextColor3 = T.SubText, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 3 }))
-    end)
+        CosmeticArt.aura(frame, item, { Size = UDim2.new(1, 0, 0, 78), LayoutOrder = 2 })
+        Ui.fit(Kit.note(frame, K("gear.aura_desc"), 15, { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 3 }))
+    end, 228)
 
     -- Pets tab: a turning 3D pet, its tier and bonus
-    Ui.text(pages.Pet, K("upgrades.pets_desc"), 13, { TextColor3 = T.SubText, LayoutOrder = 0 })
+    Kit.caption(pages.Pet, K("upgrades.pets_desc"), { TextSize = 14, LayoutOrder = 0 })
     gearGroup(pages.Pet, K("upgrades.pets"), 1, Gear.Pets, nil, function(frame, item)
         local tier = Gear.PetTiers[item.Tier or ""] or T.Muted
-        local stage = Ui.new("Frame", { BackgroundColor3 = tier:Lerp(Color3.new(0, 0, 0), 0.65), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 96), LayoutOrder = 2, Parent = frame })
+        local stage = Ui.new("Frame", { BackgroundColor3 = Kit.vivid(tier):Lerp(WHITE, 0.22), BorderSizePixel = 0, ClipsDescendants = true, Size = UDim2.new(1, 0, 0, 124), LayoutOrder = 2, Parent = frame })
         Ui.corner(stage, 12)
-        Ui.stroke(stage, tier:Lerp(T.Card, 0.3), 1.5)
+        Kit.ink(stage, 2.5)
+        Kit.sunburst(stage, { Strength = 0.35, SizeConstraint = Enum.SizeConstraint.RelativeYY, Size = UDim2.fromScale(2.4, 2.4) })
         if item.None then
             Ui.text(stage, "\u{2014}", 22, { Size = UDim2.fromScale(1, 1), TextColor3 = T.Muted, TextXAlignment = Enum.TextXAlignment.Center })
         else
             PetPreview.new(stage, item.Id)
-            local badge = Ui.text(stage, Locale.upper(L("pet.tier." .. item.Tier)), 11, {
+            local badge = Ui.text(stage, Locale.upper(L("pet.tier." .. item.Tier)), 12, {
                 Position = UDim2.fromOffset(8, 8),
                 Size = UDim2.fromOffset(0, 18),
                 AutomaticSize = Enum.AutomaticSize.X,
@@ -296,60 +292,23 @@ function Section.build(page, ctx)
         local text = if item.Bonus
             then K("pet.bonus", { n = math.floor(item.Bonus.Value * 100 + 0.5), stat = K("pet.stat." .. item.Bonus.Stat) })
             else K("pet.none_desc")
-        local bonus = Ui.text(frame, text, 13, { TextColor3 = if item.Bonus then T.Green else T.SubText, Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 3 })
+        local bonus = Kit.note(frame, text, 15, { TextColor3 = if item.Bonus then GOOD else WHITE, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 3 })
         Ui.fit(bonus)
-    end, 236)
+    end, 280)
 
     -- UI tab: colour swatches of each theme
-    Ui.text(pages.Ui, K("upgrades.themes_desc"), 13, { TextColor3 = T.SubText, LayoutOrder = 0 })
+    Kit.caption(pages.Ui, K("upgrades.themes_desc"), { TextSize = 14, LayoutOrder = 0 })
     gearGroup(pages.Ui, K("upgrades.themes"), 1, Gear.Themes, nil, function(frame, item)
-        local colors = item.Colors
-        local preview = Ui.new("Frame", {
-            BackgroundColor3 = colors.Background or T.Background,
-            BorderSizePixel = 0,
-            Size = UDim2.new(1, 0, 0, 74),
-            LayoutOrder = 2,
-            Parent = frame,
-        })
-        Ui.corner(preview, 12)
-        Ui.stroke(preview, colors.CardStroke or T.CardStroke)
-        local mini = Ui.new("Frame", {
-            Position = UDim2.fromOffset(10, 10),
-            Size = UDim2.new(1, -20, 0, 30),
-            BackgroundColor3 = colors.Card or Color3.fromRGB(22, 26, 35),
-            BorderSizePixel = 0,
-            Parent = preview,
-        })
-        Ui.corner(mini, 8)
-        local pill = Ui.new("Frame", {
-            AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -6, 0.5, 0),
-            Size = UDim2.fromOffset(54, 18),
-            BackgroundColor3 = colors.Accent or Color3.fromRGB(255, 196, 61),
-            BorderSizePixel = 0,
-            Parent = mini,
-        })
-        Ui.corner(pill, 9)
-        Ui.new("Frame", { Position = UDim2.fromOffset(8, 9), Size = UDim2.new(0.4, 0, 0, 5), BackgroundColor3 = Color3.fromRGB(230, 232, 240), BorderSizePixel = 0, Parent = mini })
-        for i, key in { "Tile", "Accent", "AccentDeep" } do
-            local dot = Ui.new("Frame", {
-                Position = UDim2.fromOffset(10 + (i - 1) * 26, 48),
-                Size = UDim2.fromOffset(18, 18),
-                BackgroundColor3 = colors[key] or T[key],
-                BorderSizePixel = 0,
-                Parent = preview,
-            })
-            Ui.corner(dot, 9)
-        end
-        Ui.fit(Ui.text(frame, K("gear.theme_desc"), 12, { TextColor3 = T.SubText, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 3 }))
-    end, 214)
+        CosmeticArt.theme(frame, item, nil, { Size = UDim2.new(1, 0, 0, 84), LayoutOrder = 2 })
+        Ui.fit(Kit.note(frame, K("gear.theme_desc"), 15, { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 3 }))
+    end, 238)
 
     -- Nametags tab: the real animated tag in front of the player's name
-    Ui.text(pages.Nametag, K("upgrades.nametags_desc"), 13, { TextColor3 = T.SubText, LayoutOrder = 0 })
+    Kit.caption(pages.Nametag, K("upgrades.nametags_desc"), { TextSize = 14, LayoutOrder = 0 })
     local playerName = game:GetService("Players").LocalPlayer.DisplayName
     gearGroup(pages.Nametag, K("upgrades.nametags"), 1, Gear.Nametags, nil, function(frame, item)
         local stage = Ui.new("Frame", {
-            BackgroundColor3 = Color3.fromRGB(8, 9, 13),
+            BackgroundColor3 = Color3.fromRGB(24, 30, 66),
             BorderSizePixel = 0,
             Size = UDim2.new(1, 0, 0, 62),
             LayoutOrder = 2,
@@ -360,63 +319,58 @@ function Section.build(page, ctx)
         local row = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = stage })
         local list = Ui.list(row, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center)
         list.VerticalAlignment = Enum.VerticalAlignment.Center
-        local chip = Nametag.chip(row, item, 22)
+        local chip = Nametag.chip(row, item, 28)
         if chip then
             chip.LayoutOrder = 1
         end
-        local name = Ui.text(row, playerName, 15, {
+        local name = Ui.text(row, playerName, 17, {
             Font = Enum.Font.GothamBlack,
-            Size = UDim2.fromOffset(0, 24),
+            Size = UDim2.fromOffset(0, 28),
             AutomaticSize = Enum.AutomaticSize.X,
             TextWrapped = false,
             LayoutOrder = 2,
         })
         Ui.stroke(name, Color3.fromRGB(8, 8, 12), 1.2).ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-        Ui.fit(Ui.text(frame, if item.Effect and item.Effect ~= "None" then item.Effect .. (if item.Glow then " + Glow" else "") else K("gear.tag_desc"), 12, {
-            TextColor3 = T.SubText,
-            Size = UDim2.new(1, 0, 0, 18),
+        Kit.ink(stage, 2.5)
+        Ui.fit(Kit.note(frame, if item.Effect and item.Effect ~= "None" then item.Effect .. (if item.Glow then " + Glow" else "") else K("gear.tag_desc"), 15, {
+            Size = UDim2.new(1, 0, 0, 22),
             LayoutOrder = 3,
         }))
-    end, 196)
+    end, 216)
 
     local lastSnapshot
     local function paintGear(s)
         local owned = ClientState.get("Owned") or {}
         local equipped = ClientState.get("Equipped") or {}
+        table.clear(gearAffordable)
         for id, card in gearCards do
             local item = card.Item
             local inUse = Gear.equippedIn(equipped, item.Slot)
             local isEquipped = inUse ~= nil and inUse.Id == id
             local has = Gear.isOwned(owned, id)
-            local background, color = T.Tile, T.Muted
+            local button = card.Button
             if isEquipped then
-                card.Button.Text = "\u{2713} " .. L("shop.in_use")
-                color = T.Green
+                Kit.setPrice(button, "equipped", "\u{2713} " .. L("shop.in_use"))
             elseif s.Level < (item.Level or 1) then
-                card.Button.Text = "\u{1F512} " .. L("level.unlocks_at", { level = item.Level })
+                Kit.setPrice(button, "locked", "\u{1F512} " .. L("level.unlocks_at", { level = item.Level }))
             elseif has then
-                card.Button.Text = if item.Cost == 0 and not owned[id] then L("upgrades.use_free") else L("shop.use")
-                background, color = T.BlueBg, T.Blue
+                Kit.setPrice(button, "use", if item.Cost == 0 and not owned[id] then L("upgrades.use_free") else L("shop.use"))
             elseif item.Pass then
-                card.Button.Text = "\u{1F6D2} " .. L("store." .. item.Pass .. ".name")
-                background, color = Color3.fromRGB(70, 52, 10), Color3.fromRGB(255, 205, 60)
+                Kit.setPrice(button, "premium", "\u{1F6D2} " .. L("store." .. item.Pass .. ".name"))
             elseif item.Exclusive then
                 -- pets / auras / rewards that are never sold for money: where to get them
-                card.Button.Text = L("shop.get_" .. string.lower(item.Exclusive))
-                background, color = Color3.fromRGB(70, 52, 10), Color3.fromRGB(255, 205, 60)
+                Kit.setPrice(button, "premium", L("shop.get_" .. string.lower(item.Exclusive)))
             elseif item.Vip and Gear.VipGamePassId > 0 then
-                card.Button.Text = "\u{2B50} " .. L("shop.vip_buy")
-                background, color = Color3.fromRGB(70, 52, 10), Color3.fromRGB(255, 205, 60)
+                Kit.setPrice(button, "premium", "\u{2B50} " .. L("shop.vip_buy"))
+            elseif s.Balance >= item.Cost then
+                Kit.setPrice(button, "buy", Format.money(item.Cost))
+                gearAffordable[card.Tab or ""] = true
             else
-                card.Button.Text = L("shop.buy") .. "  \u{b7}  " .. Format.money(item.Cost)
-                if s.Balance >= item.Cost then
-                    background, color = T.GreenBg, T.Green
-                end
+                Kit.setPrice(button, "need", L("shop.need", { amount = Format.money(item.Cost) }), s.Balance / math.max(item.Cost, 1))
             end
-            card.Button.BackgroundColor3 = background
-            card.Button.TextColor3 = color
-            card.Stroke.Color = if isEquipped then T.Green elseif item.Vip then Color3.fromRGB(255, 205, 60) else T.CardStroke
+            card.Stroke.Color = if isEquipped then WHITE else B.Ink
         end
+        paintBadges()
     end
 
     local function paintOffice(level)
@@ -464,6 +418,7 @@ function Section.build(page, ctx)
                 then L("shop.next_unlocks", { level = s.Level + 1, list = table.concat(Progression.unlocksAt(s.Level + 1), ", ") })
                 else L("shop.all_unlocked")
 
+            table.clear(upgradeAffordable)
             for id, card in cards do
                 local upgrade = Config.Upgrades[id]
                 local tier = s.Upgrades[id] or 0
@@ -473,22 +428,21 @@ function Section.build(page, ctx)
                 card.Fill.Size = UDim2.fromScale(tier / math.max(upgrade.MaxLevel, 1), 1)
                 card.Now.Text = if tier > 0 then Upgrades.effectText(id, tier) else "-"
                 card.After.Text = if cost then Upgrades.effectText(id, tier + 1) else "\u{1F451} MAX"
-                local background, color = T.Tile, T.Muted
+                local canBuy = false
                 if not cost then
-                    card.Button.Text = "\u{2713} " .. L("shop.maxed")
-                    color = T.Green
+                    Kit.setPrice(card.Button, "maxed", "\u{2713} " .. L("shop.maxed"))
                 elseif s.Level < unlockLevel then
-                    card.Button.Text = "\u{1F512} " .. L("level.unlocks_at", { level = unlockLevel })
+                    Kit.setPrice(card.Button, "locked", "\u{1F512} " .. L("level.unlocks_at", { level = unlockLevel }))
+                elseif s.Balance >= cost then
+                    canBuy = true
+                    Kit.setPrice(card.Button, "buy", Format.money(cost))
+                    upgradeAffordable[card.Tab] = true
                 else
-                    card.Button.Text = L("shop.buy") .. "  \u{b7}  " .. Format.money(cost)
-                    if s.Balance >= cost then
-                        background, color = T.GreenBg, T.Green
-                    end
+                    Kit.setPrice(card.Button, "need", L("shop.need", { amount = Format.money(cost) }), s.Balance / math.max(cost, 1))
                 end
-                card.Button.BackgroundColor3 = background
-                card.Button.TextColor3 = color
-                card.Stroke.Color = if not cost then Color3.fromRGB(255, 205, 60) elseif color == T.Green then T.Green else card.Color:Lerp(T.Card, 0.55)
+                card.Stroke.Color = if canBuy then WHITE else B.Ink
             end
+            paintBadges()
         end,
     }
 end

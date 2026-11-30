@@ -35,6 +35,7 @@ local TABS = {
 function Section.build(page, ctx)
     local Ui = ctx.Ui
     local T = Ui.Theme
+    local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 
     -- Top bar: tabs on the left, building chip + Move on the right ---------------------
     local top = Ui.new("Frame", {
@@ -48,31 +49,34 @@ function Section.build(page, ctx)
     local tabList = Ui.list(tabRow, 8, Enum.FillDirection.Horizontal)
     tabList.VerticalAlignment = Enum.VerticalAlignment.Center
 
+    -- bright shop look (Computer/ShopKit "Bright theme")
+    local B = Kit.Bright
+    local WHITE = Color3.new(1, 1, 1)
+    local GOOD = Color3.fromRGB(196, 255, 150)
     local chip = Ui.new("TextLabel", {
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -118, 0.5, 0),
-        Size = UDim2.fromOffset(124, 44),
-        BackgroundColor3 = T.Tile,
+        Position = UDim2.new(1, -122, 0.5, 0),
+        Size = UDim2.fromOffset(124, 46),
+        BackgroundColor3 = B.Panel,
         Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextColor3 = T.SubText,
+        TextSize = 13,
+        TextColor3 = B.PanelInk,
         TextWrapped = true,
         Text = "",
         Parent = top,
     })
     Ui.corner(chip, 12)
-    local moveButton = Ui.button(top, "\u{270B} " .. L("office.move"), function()
+    Ui.stroke(chip, B.Ink, 2.5)
+    Kit.chunky(top, "\u{270B} " .. L("office.move"), B.Purple, function()
         ctx.close()
         BuildController.open()
     end, {
+        Name = "MoveButton",
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, 0, 0.5, 0),
-        Size = UDim2.fromOffset(108, 44),
-        BackgroundColor3 = T.BlueBg,
-        TextColor3 = T.Blue,
-        TextSize = 15,
+        Position = UDim2.new(1, -2, 0.5, 0),
+        Size = UDim2.fromOffset(110, 46),
+        TextSize = 17,
     })
-    moveButton.Name = "MoveButton"
 
     local body = Ui.new("Frame", {
         Name = "Body",
@@ -106,51 +110,37 @@ function Section.build(page, ctx)
 
     for _, tab in TABS do
         if tab.Id ~= "Style" then
-            local grid = Ui.grid(pages[tab.Id], 4, 212, 12, { LayoutOrder = 1 })
+            local grid = Ui.grid(pages[tab.Id], 4, 238, 12, { LayoutOrder = 1 })
             local order = 0
             for _, itemId in HQCatalog.ItemOrder do
                 local item = HQCatalog.Items[itemId]
                 if item.Category == tab.Id then
                     order += 1
-                    local card = Ui.new("Frame", { BackgroundColor3 = T.Card, BorderSizePixel = 0, LayoutOrder = order, Parent = grid })
-                    Ui.corner(card, 18)
-                    local stroke = Ui.stroke(card)
-                    local badge = Ui.new("Frame", {
-                        AnchorPoint = Vector2.new(0.5, 0),
-                        Position = UDim2.new(0.5, 0, 0, 12),
-                        Size = UDim2.fromOffset(64, 64),
-                        BackgroundColor3 = tab.Color:Lerp(T.Card, 0.7),
-                        BorderSizePixel = 0,
-                        Parent = card,
-                    })
-                    Ui.corner(badge, 32)
-                    Ui.text(badge, item.Icon, 34, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-                    local name = Ui.text(card, K("hq.item." .. itemId), 16, {
-                        Position = UDim2.fromOffset(10, 82),
-                        Size = UDim2.new(1, -20, 0, 22),
-                        Font = Enum.Font.GothamBold,
+                    local card, stroke = Kit.card(grid, tab.Color, { LayoutOrder = order, Name = "Item_" .. itemId })
+                    Kit.sunburst(card, { Position = UDim2.new(0.5, 0, 0, 44), Size = UDim2.fromOffset(210, 210), SizeConstraint = Enum.SizeConstraint.RelativeXY, Strength = 0.26 })
+                    Kit.iconFrame(card, item.Icon, 64, tab.Color, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12) })
+                    Kit.fitText(Kit.title(card, K("hq.item." .. itemId), 18, {
+                        Position = UDim2.fromOffset(8, 80),
+                        Size = UDim2.new(1, -16, 0, 24),
                         TextXAlignment = Enum.TextXAlignment.Center,
-                        TextWrapped = false,
-                    })
-                    Ui.fit(name)
+                    }), 12)
                     local hasEffect = Locale.has("hq.effect." .. itemId)
-                    local desc = Ui.text(card, if hasEffect then K("hq.effect." .. itemId) else "", 12, {
-                        Position = UDim2.fromOffset(10, 106),
-                        Size = UDim2.new(1, -20, 0, 32),
-                        TextColor3 = T.Green,
+                    Kit.fitText(Kit.note(card, if hasEffect then K("hq.effect." .. itemId) else "", 15, {
+                        Position = UDim2.fromOffset(8, 106),
+                        Size = UDim2.new(1, -16, 0, 36),
+                        TextColor3 = Color3.fromRGB(255, 246, 170),
                         TextXAlignment = Enum.TextXAlignment.Center,
-                    })
-                    Ui.fit(desc)
-                    local count = Ui.text(card, "", 12, {
-                        Position = UDim2.fromOffset(10, 140),
-                        Size = UDim2.new(1, -20, 0, 14),
-                        TextColor3 = T.Muted,
+                    }), 12)
+                    local count = Kit.note(card, "", 15, {
+                        Position = UDim2.fromOffset(8, 146),
+                        Size = UDim2.new(1, -16, 0, 20),
                         TextXAlignment = Enum.TextXAlignment.Center,
                         TextWrapped = false,
                     })
-                    local button = Ui.button(card, "", function()
+                    local button = Kit.priceButton(card, function()
                         local result = send("autoPlace", { item = itemId })
                         if result and result.ok then
+                            Kit.success(card, true)
                             Sfx.play("Cash")
                             Sfx.play("Success")
                             ctx.toast(Locale.format("\u{2705} {name}", { name = K("hq.item." .. itemId) }), "good")
@@ -160,10 +150,10 @@ function Section.build(page, ctx)
                     end, {
                         AnchorPoint = Vector2.new(0.5, 1),
                         Position = UDim2.new(0.5, 0, 1, -10),
-                        Size = UDim2.new(1, -20, 0, 44),
-                        TextSize = 15,
+                        Size = UDim2.new(1, -20, 0, 50),
+                        TextSize = 20,
                     })
-                    cards[itemId] = { Stroke = stroke, Count = count, Button = button }
+                    cards[itemId] = { Stroke = stroke, Count = count, Button = button, Color = tab.Color }
                 end
             end
         end
@@ -173,22 +163,23 @@ function Section.build(page, ctx)
     local styleScroll = pages.Style
     local buttons = {}
     local function optionGrid(title, order, options, key, prefix, onClick)
-        Ui.sectionTitle(styleScroll, title, order)
-        local grid = Ui.grid(styleScroll, 4, 48, 8, { LayoutOrder = order + 1 })
+        Kit.title(styleScroll, title, 18, { Size = UDim2.new(1, 0, 0, 24), LayoutOrder = order })
+        local grid = Ui.grid(styleScroll, 4, 50, 10, { LayoutOrder = order + 1 })
         for index, option in ipairs(options) do
-            local button = Ui.button(grid, "", function()
+            local button = Kit.chunky(grid, "", B.Blue, function()
                 onClick(index)
-            end, { TextSize = 15, LayoutOrder = index })
+            end, { TextSize = 16, LayoutOrder = index })
             if option.Color or option.GlassColor then
                 local swatch = Ui.new("Frame", {
                     AnchorPoint = Vector2.new(0, 0.5),
                     Position = UDim2.new(0, 10, 0.5, 0),
-                    Size = UDim2.fromOffset(20, 20),
+                    Size = UDim2.fromOffset(22, 22),
                     BackgroundColor3 = option.Color or option.GlassColor,
                     BorderSizePixel = 0,
                     Parent = button,
                 })
                 Ui.corner(swatch, 6)
+                Ui.stroke(swatch, B.Ink, 2)
             end
             table.insert(buttons, { Button = button, Key = key, Index = index, Option = option, Text = prefix .. option.Id })
         end
@@ -211,16 +202,21 @@ function Section.build(page, ctx)
             local active = tab.Id == id
             pages[tab.Id].Visible = active
             local entry = tabButtons[tab.Id]
-            entry.Button.BackgroundColor3 = if active then tab.Color else T.Tile
-            entry.Button.TextColor3 = if active then Color3.fromRGB(18, 20, 26) else T.Text
+            -- the chosen tab is bright with a white edge (attribute Selected: the tutorial reads it)
+            local color = Kit.vivid(tab.Color)
+            Kit.chunkyColor(entry.Button, if active then color else color:Lerp(B.Ink, 0.48))
+            entry.Button.Edge.PriceStroke.Color = if active then WHITE else B.Ink
+            entry.Button:SetAttribute("Selected", active)
         end
     end
     for index, tab in TABS do
-        local button = Ui.button(tabRow, Locale.format("{icon}  {name}", { icon = tab.Icon, name = K("office.tab." .. tab.Id) }), function()
-            Sfx.play("Click")
+        local button = Kit.chunky(tabRow, Locale.format("{icon}  {name}", { icon = tab.Icon, name = K("office.tab." .. tab.Id) }), tab.Color, function()
             selectTab(tab.Id)
-        end, { Size = UDim2.fromOffset(88, 48), TextSize = 13, LayoutOrder = index })
-        button.Name = "Tab_" .. tab.Id
+        end, { Name = "Tab_" .. tab.Id, Size = UDim2.fromOffset(90, 48), TextSize = 15, LayoutOrder = index })
+        button:FindFirstChildOfClass("UIPadding").PaddingLeft = UDim.new(0, 4)
+        button:FindFirstChildOfClass("UIPadding").PaddingRight = UDim.new(0, 4)
+        button.Edge.Position = UDim2.fromOffset(-4, 0)
+        button.Edge.Size = UDim2.new(1, 8, 1, 0)
         tabButtons[tab.Id] = { Button = button }
     end
     selectTab(current)
@@ -246,23 +242,25 @@ function Section.build(page, ctx)
             local max = HQLayout.maxCount(itemId, level)
             local cost = HQLayout.cost(itemId, owned)
             card.Count.Text = L("office.owned", { n = owned, max = max })
-            local background, color, stroke = T.Tile, T.Muted, T.CardStroke
+            -- Kit price states; "buy" sets the attribute TutorialBuy (the tutorial's spotlight looks for it)
+            local stroke = B.Ink
             if level < item.UnlockLevel then
-                card.Button.Text = "\u{1F512} " .. L("level.n", { level = item.UnlockLevel })
+                Kit.setPrice(card.Button, "locked", "\u{1F512} " .. L("level.n", { level = item.UnlockLevel }))
             elseif owned >= max then
-                card.Button.Text = if max == 0 then L("office.need_level") else "\u{2713} " .. L("office.maxed")
-                color = if max == 0 then T.Muted else T.Green
-            elseif cost == 0 then
-                card.Button.Text = "\u{1F528} " .. L("office.build_free")
-                background, color, stroke = T.GreenBg, T.Green, T.Green
-            else
-                card.Button.Text = "\u{1F528} " .. L("office.build") .. "  " .. Format.money(cost)
-                if money >= cost then
-                    background, color, stroke = T.GreenBg, T.Green, T.Green
+                if max == 0 then
+                    Kit.setPrice(card.Button, "locked", L("office.need_level"))
+                else
+                    Kit.setPrice(card.Button, "equipped", "\u{2713} " .. L("office.maxed"))
                 end
+            elseif cost == 0 then
+                Kit.setPrice(card.Button, "buy", "\u{1F528} " .. L("office.build_free"))
+                stroke = WHITE
+            elseif money >= cost then
+                Kit.setPrice(card.Button, "buy", "\u{1F528} " .. L("office.build") .. "  " .. Format.money(cost))
+                stroke = WHITE
+            else
+                Kit.setPrice(card.Button, "need", "\u{1F528} " .. L("office.build") .. "  " .. Format.money(cost), money / math.max(cost, 1))
             end
-            card.Button.BackgroundColor3 = background
-            card.Button.TextColor3 = color
             card.Stroke.Color = stroke
         end
 
@@ -271,8 +269,8 @@ function Section.build(page, ctx)
             local locked = level < entry.Option.UnlockLevel
             local active = value == entry.Index
             entry.Button.Text = if locked then "\u{1F512} " .. L("level.n", { level = entry.Option.UnlockLevel }) else L(entry.Text)
-            entry.Button.BackgroundColor3 = if active then T.GreenBg else T.Tile
-            entry.Button.TextColor3 = if active then T.Green elseif locked then T.Muted else T.Text
+            Kit.chunkyColor(entry.Button, if active then B.Green elseif locked then Color3.fromRGB(92, 98, 122) else B.Blue)
+            entry.Button.Edge.PriceStroke.Color = if active then WHITE else B.Ink
         end
     end
     for _, key in { "HQ", "HQView", "Level", "Money", "Company" } do

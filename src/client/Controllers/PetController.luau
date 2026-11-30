@@ -49,13 +49,19 @@ local function build(player)
     local model = PetModels.build(item.Look)
     model.Name = "Pet_" .. player.UserId
     local root = model.PrimaryPart
-    local parts, rel, flap, wag = {}, {}, {}, {}
+    local parts, rel, flap, wag, hinge, orbit = {}, {}, {}, {}, {}, {}
     for _, child in model:GetDescendants() do
         if child:IsA("BasePart") then
             table.insert(parts, child)
             table.insert(rel, root.CFrame:ToObjectSpace(child.CFrame))
             flap[#parts] = child:GetAttribute("Flap")
             wag[#parts] = child:GetAttribute("Wag") == true
+            -- Hinge: the point (in the part's space) a wing / tail turns around; Orbit: circles the pet
+            local pivot = child:GetAttribute("Hinge")
+            if typeof(pivot) == "Vector3" then
+                hinge[#parts] = { CFrame.new(pivot), CFrame.new(-pivot) }
+            end
+            orbit[#parts] = child:GetAttribute("Orbit")
         end
     end
     model.Parent = folder
@@ -65,6 +71,8 @@ local function build(player)
         Rel = rel,
         Flap = flap,
         Wag = wag,
+        Hinge = hinge,
+        Orbit = orbit,
         Item = item,
         Height = model:GetAttribute("Height") or 1,
         Phase = math.random() * 10,
@@ -142,10 +150,12 @@ local function step(dt)
         for index, part in pet.Parts do
             local cframe = base * pet.Rel[index]
             local side = pet.Flap[index]
-            if side then
-                cframe *= CFrame.Angles(0, 0, side * flap)
-            elseif pet.Wag[index] then
-                cframe *= CFrame.Angles(0, wag, 0)
+            if side or pet.Wag[index] then
+                local turn = if side then CFrame.Angles(0, 0, side * flap) else CFrame.Angles(0, wag, 0)
+                local pivot = pet.Hinge[index]
+                cframe = if pivot then cframe * pivot[1] * turn * pivot[2] else cframe * turn
+            elseif pet.Orbit[index] then
+                cframe = base * CFrame.Angles(0, t * pet.Orbit[index], 0) * pet.Rel[index]
             end
             table.insert(allParts, part)
             table.insert(allCFrames, cframe)

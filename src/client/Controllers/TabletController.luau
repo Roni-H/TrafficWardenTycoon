@@ -174,82 +174,67 @@ function TabletController.start()
         Name = "Screen",
         Position = UDim2.fromOffset(BEZEL, BEZEL),
         Size = UDim2.new(1, -BEZEL * 2, 1, -BEZEL * 2),
-        BackgroundColor3 = T.Background,
+        BackgroundColor3 = Color3.new(1, 1, 1),
         BorderSizePixel = 0,
         ClipsDescendants = true,
         Parent = device,
     })
     Ui.corner(screen, 16)
+    -- bright shop look (Computer/ShopKit "Bright theme"): the tablet's screen is a shop window
+    local Kit = Ui.Kit
+    local B = Kit.Bright
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(B.Body, B.BodyDeep), Parent = screen })
+    Kit.pattern(screen)
 
     -- Top bar: icon, title, building stage chip, close
     local topBar = Ui.new("Frame", {
         Name = "TopBar",
         Size = UDim2.new(1, 0, 0, 58),
-        BackgroundColor3 = T.Surface,
+        BackgroundColor3 = Color3.new(1, 1, 1),
         BorderSizePixel = 0,
         Parent = screen,
     })
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(240, 180, 44), Color3.fromRGB(216, 108, 16)), Parent = topBar })
     Ui.new("Frame", {
-        Position = UDim2.new(0, 0, 1, -1),
-        Size = UDim2.new(1, 0, 0, 1),
-        BackgroundColor3 = T.CardStroke,
-        BackgroundTransparency = 0.3,
+        Position = UDim2.new(0, 0, 1, -2),
+        Size = UDim2.new(1, 0, 0, 4),
+        BackgroundColor3 = B.Ink,
         BorderSizePixel = 0,
+        ZIndex = 3,
         Parent = topBar,
     })
-    local badge = Ui.new("Frame", {
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 16, 0.5, 0),
-        Size = UDim2.fromOffset(36, 36),
-        BackgroundColor3 = T.Accent,
-        BorderSizePixel = 0,
-        Parent = topBar,
+    Kit.icon(topBar, "hammer", 52, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, -2), Rotation = -18, ZIndex = 4 })
+    Kit.title(topBar, K("tablet.title"), 22, {
+        Position = UDim2.fromOffset(70, 5),
+        Size = UDim2.new(0, 420, 0, 28),
+        ZIndex = 4,
     })
-    Ui.corner(badge, 10)
-    Ui.text(badge, "\u{1F3E2}", 19, {
-        Size = UDim2.fromScale(1, 1),
-        TextXAlignment = Enum.TextXAlignment.Center,
-        TextWrapped = false,
-    })
-    Ui.text(topBar, K("tablet.title"), 16, {
-        Position = UDim2.fromOffset(64, 10),
-        Size = UDim2.new(0, 420, 0, 20),
+    Ui.text(topBar, K("tablet.subtitle"), 13, {
+        Position = UDim2.fromOffset(71, 33),
+        Size = UDim2.new(1, -330, 0, 16),
         Font = Enum.Font.GothamBold,
-        TextWrapped = false,
-    })
-    Ui.text(topBar, K("tablet.subtitle"), 11, {
-        Position = UDim2.fromOffset(64, 31),
-        Size = UDim2.new(0, 420, 0, 14),
-        Font = Enum.Font.GothamBold,
-        TextColor3 = T.Muted,
+        TextColor3 = B.Ink,
         TextWrapped = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 4,
     })
-    local stageBadge = Ui.badge(topBar, "", "warn", {
+    local stageBadge = Kit.title(topBar, "", 15, {
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -62, 0.5, 0),
+        Position = UDim2.new(1, -70, 0.5, -1),
+        Size = UDim2.fromOffset(0, 28),
+        AutomaticSize = Enum.AutomaticSize.X,
+        BackgroundColor3 = B.Purple,
+        BackgroundTransparency = 0,
+        ZIndex = 4,
     })
-    local closeButton = Ui.new("TextButton", {
-        Name = "Close",
+    Ui.corner(stageBadge, 8)
+    Ui.padding(stageBadge, 0, 10)
+    local closeButton = Kit.closeX(topBar, nil, {
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -14, 0.5, 0),
-        Size = UDim2.fromOffset(34, 34),
-        BackgroundColor3 = T.Tile,
-        AutoButtonColor = false,
-        Font = Enum.Font.GothamBold,
-        Text = "\u{D7}",
-        TextSize = 21,
-        TextColor3 = T.SubText,
-        Parent = topBar,
+        Position = UDim2.new(1, -10, 0.5, -1),
+        Size = UDim2.fromOffset(44, 44),
+        ZIndex = 5,
     })
-    Ui.corner(closeButton, 10)
-    Ui.stroke(closeButton)
-    closeButton.MouseEnter:Connect(function()
-        Anim.tween(closeButton, 0.12, { BackgroundColor3 = T.Danger, TextColor3 = T.Text })
-    end)
-    closeButton.MouseLeave:Connect(function()
-        Anim.tween(closeButton, 0.12, { BackgroundColor3 = T.Tile, TextColor3 = T.SubText })
-    end)
 
     local content = Ui.new("Frame", {
         Name = "Content",
@@ -266,17 +251,17 @@ function TabletController.start()
         Position = UDim2.new(0.5, 0, 1, -16),
         Size = UDim2.fromOffset(0, 40),
         AutomaticSize = Enum.AutomaticSize.X,
-        BackgroundColor3 = T.Tile,
+        BackgroundColor3 = B.Purple,
         Font = Enum.Font.GothamBold,
-        TextSize = 14,
-        TextColor3 = T.Text,
+        TextSize = 15,
+        TextColor3 = Color3.new(1, 1, 1),
         Visible = false,
         ZIndex = 20,
         Parent = screen,
     })
     Ui.corner(toastLabel, 20)
     Ui.padding(toastLabel, 0, 20)
-    local toastStroke = Ui.stroke(toastLabel)
+    local toastStroke = Ui.stroke(toastLabel, B.Ink, 2.5)
     local toastId = 0
     local function toast(text, tone)
         local fg, bg = Ui.tone(tone)
@@ -287,9 +272,7 @@ function TabletController.start()
         else
             toastLabel.Text = text
         end
-        toastLabel.TextColor3 = if tone then fg else T.Text
-        toastLabel.BackgroundColor3 = if tone then bg else T.Tile
-        toastStroke.Color = if tone then fg:Lerp(bg, 0.45) else T.CardStroke
+        toastLabel.BackgroundColor3 = if tone == "bad" then B.Red elseif tone == "good" then B.GreenDeep elseif tone == "warn" then B.Orange else B.Purple
         toastLabel.Visible = true
         task.delay(2.6, function()
             if toastId == myId then

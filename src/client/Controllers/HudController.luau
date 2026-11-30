@@ -5,9 +5,10 @@
       top-left   LeftStack: cash card (+income/min), level card (XP bar), tasks card
                  (three quests with progress, rewards and a SKIP button)
       top-centre NextGoal bar (the next big purchase) and the level-up banner
-      right edge SideBar: big square buttons SideButton_<Id> (Store, Company, Phone,
-                 Property, Car, Map). They only call UiBus actions, so the controllers
-                 that own the windows stay in charge.
+      right edge SideBar: one column of Kit.navButton buttons SideButton_<Id> (Shop, Store,
+                 Cars, Company, Phone, Property, Car, Map) right under the top bar's row.
+                 They only call UiBus actions, so the controllers that own the windows
+                 stay in charge. Phones get icon-only buttons and a folded tasks card.
       bottom     Toasts (ScreenGui HudToasts): quick feedback for what the player just did,
                  max 3, 3 s each (UiBus.call("Toast", token, tone)). Server messages (the
                  Notify remote) go to the notification bar (NotificationController).
@@ -35,6 +36,7 @@ local Upgrades = require(Shared:WaitForChild("Upgrades"))
 
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Phone"):WaitForChild("Ui"))
+local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
@@ -49,17 +51,20 @@ local MAX_TOASTS = 3
 local TOAST_HEIGHT = 46
 local TOAST_GAP = 8
 
-local MARGIN = 16
-local STACK_WIDTH = 280
+local MARGIN = 14
+local STACK_WIDTH = 256
 local GOAL_SIZE = Vector2.new(440, 66)
 local GOAL_TOP = 10
-local SIDE_BUTTON = 84
-local SIDE_GAP = 10
+local SIDE_BUTTON = 64
+local SIDE_COMPACT = 48 -- phones: icon-only buttons
+local SIDE_GAP = 8
 
 local PURPLE = Color3.fromRGB(160, 124, 255)
 local PURPLE_DEEP = Color3.fromRGB(108, 72, 224)
 local PURPLE_BG = Color3.fromRGB(44, 32, 88)
 local ON_GREEN = Color3.fromRGB(6, 48, 28)
+local WHITE = Color3.new(1, 1, 1)
+local INSET = Color3.fromRGB(12, 14, 20) -- progress bar tracks
 
 -- Right-edge buttons, top to bottom. Key = the badge letter (the key itself is handled by
 -- the controller that owns the window, except OwnKey ones which are handled here).
@@ -78,7 +83,7 @@ local SIDE_BUTTONS = {
 
 -- Phones in landscape are only ~340 px tall: below this height the HUD goes compact (one
 -- task row, no minimap). Same value as MapController's COMPACT_HEIGHT.
-local COMPACT_HEIGHT = 500
+local COMPACT_HEIGHT = Kit.CompactHeight
 
 local HudController = {}
 
@@ -101,19 +106,15 @@ function HudController.start()
         end
     end
 
-    local function card(parent, name, height, order)
+    local function card(parent, name, height, order, tint)
         local frame = Ui.new("Frame", {
             Name = name,
             Size = UDim2.new(1, 0, 0, height),
-            BackgroundColor3 = T.Card,
             BackgroundTransparency = 0.04,
-            BorderSizePixel = 0,
             LayoutOrder = order,
             Parent = parent,
         })
-        Ui.corner(frame, 18)
-        Ui.stroke(frame, T.CardStroke, 1.5)
-        Ui.sheen(frame, 0.12)
+        Kit.surface(frame, tint, 16)
         return frame
     end
 
@@ -194,13 +195,10 @@ function HudController.start()
             AnchorPoint = Vector2.new(0.5, 1),
             Position = UDim2.fromOffset(0, 36),
             Size = UDim2.fromOffset(9 + 28 + 10 + textWidth + 20, TOAST_HEIGHT),
-            BackgroundColor3 = T.Card,
-            BorderSizePixel = 0,
             GroupTransparency = 1,
             Parent = toastHolder,
         })
-        Ui.corner(frame, TOAST_HEIGHT / 2)
-        Ui.stroke(frame, fg:Lerp(T.Card, 0.45), 1.5)
+        Kit.surface(frame, fg, TOAST_HEIGHT / 2, 0.72)
         Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 20), Parent = frame })
         local list = Ui.list(frame, 10, Enum.FillDirection.Horizontal)
         list.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -243,224 +241,285 @@ function HudController.start()
         BackgroundTransparency = 1,
         Parent = gui,
     })
-    Ui.list(stack, 8)
+    Ui.list(stack, 6)
     local stackScale = Ui.new("UIScale", { Parent = stack })
 
-    -- Cash card: green $ chip, big amount, "+$X/min" under it.
-    local cashCard = card(stack, "Cash", 76, 1)
+    -- Cash card: coin, big amount, "+$X/min" and the ticket count under it.
+    local cashCard = card(stack, "Cash", 60, 1, T.Green)
     local cashChip = Ui.new("Frame", {
         Name = "Icon",
-        Position = UDim2.fromOffset(12, 12),
-        Size = UDim2.fromOffset(52, 52),
-        BackgroundColor3 = T.Green,
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 9, 0.5, 0),
+        Size = UDim2.fromOffset(42, 42),
+        BackgroundColor3 = WHITE,
         BorderSizePixel = 0,
         Parent = cashCard,
     })
-    Ui.corner(cashChip, 16)
+    Ui.corner(cashChip, 21)
     Ui.new("UIGradient", {
         Rotation = 90,
-        Color = ColorSequence.new(Color3.fromRGB(110, 240, 160), Color3.fromRGB(34, 170, 98)),
+        Color = ColorSequence.new(Color3.fromRGB(126, 246, 172), Color3.fromRGB(30, 160, 90)),
         Parent = cashChip,
     })
-    Ui.text(cashChip, "$", 32, {
+    Ui.stroke(cashChip, Color3.fromRGB(176, 255, 208), 2)
+    Ui.text(cashChip, "$", 26, {
         Size = UDim2.fromScale(1, 1),
-        Font = Enum.Font.GothamBlack,
+        Font = Kit.Font.Display,
         TextColor3 = ON_GREEN,
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
     })
-    local moneyLabel = Ui.fit(Ui.text(cashCard, "...", 30, {
+    local moneyLabel = Ui.fit(Ui.text(cashCard, "...", 28, {
         Name = "Money",
-        Position = UDim2.fromOffset(76, 9),
-        Size = UDim2.new(1, -88, 0, 34),
-        Font = Enum.Font.GothamBlack,
+        Position = UDim2.fromOffset(62, 3),
+        Size = UDim2.new(1, -74, 0, 32),
+        Font = Kit.Font.Display,
         TextWrapped = false,
     }))
-    local incomeLabel = Ui.fit(Ui.text(cashCard, "", 14, {
+    local cashRow = Ui.new("Frame", {
+        Name = "Row",
+        Position = UDim2.fromOffset(62, 35),
+        Size = UDim2.new(1, -74, 0, 18),
+        BackgroundTransparency = 1,
+        ClipsDescendants = true,
+        Parent = cashCard,
+    })
+    Ui.list(cashRow, 10, Enum.FillDirection.Horizontal).VerticalAlignment = Enum.VerticalAlignment.Center
+    local incomeLabel = Ui.text(cashRow, "", 15, {
         Name = "Income",
-        Position = UDim2.fromOffset(76, 45),
-        Size = UDim2.new(0.5, -20, 0, 18),
+        Size = UDim2.fromOffset(0, 18),
+        AutomaticSize = Enum.AutomaticSize.X,
         Font = Enum.Font.GothamBold,
         TextColor3 = T.Green,
         TextWrapped = false,
         Visible = false,
-    }))
-    local ticketLabel = Ui.fit(Ui.text(cashCard, "", 13, {
+        LayoutOrder = 1,
+    })
+    local ticketLabel = Ui.text(cashRow, "", 15, {
         Name = "Tickets",
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -14, 0, 45),
-        Size = UDim2.new(0.5, -60, 0, 18),
+        Size = UDim2.fromOffset(0, 18),
+        AutomaticSize = Enum.AutomaticSize.X,
         Font = Enum.Font.GothamBold,
-        TextColor3 = T.SubText,
-        TextXAlignment = Enum.TextXAlignment.Right,
+        TextColor3 = Kit.Ink.Caption,
         TextWrapped = false,
-    }))
+        LayoutOrder = 2,
+    })
 
     -- Level card: round badge, "LEVEL n", XP bar.
-    local levelCard = card(stack, "Level", 64, 2)
+    local levelCard = card(stack, "Level", 48, 2, PURPLE)
     local levelBadge = Ui.new("Frame", {
         Name = "LevelChip",
-        Position = UDim2.fromOffset(12, 10),
-        Size = UDim2.fromOffset(44, 44),
-        BackgroundColor3 = PURPLE,
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 12, 0.5, 0),
+        Size = UDim2.fromOffset(36, 36),
+        BackgroundColor3 = WHITE,
         BorderSizePixel = 0,
         Parent = levelCard,
     })
-    Ui.corner(levelBadge, 22)
-    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(PURPLE, PURPLE_DEEP), Parent = levelBadge })
-    Ui.stroke(levelBadge, PURPLE:Lerp(Color3.new(1, 1, 1), 0.35), 2)
-    local levelNumber = Ui.fit(Ui.text(levelBadge, "1", 22, {
+    Ui.corner(levelBadge, 18)
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(PURPLE:Lerp(WHITE, 0.15), PURPLE_DEEP), Parent = levelBadge })
+    Ui.stroke(levelBadge, PURPLE:Lerp(WHITE, 0.4), 2)
+    local levelNumber = Ui.fit(Ui.text(levelBadge, "1", 19, {
         Name = "Number",
-        Position = UDim2.fromOffset(5, 5),
-        Size = UDim2.new(1, -10, 1, -10),
-        Font = Enum.Font.GothamBlack,
+        Position = UDim2.fromOffset(4, 4),
+        Size = UDim2.new(1, -8, 1, -8),
+        Font = Kit.Font.Display,
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
     }))
-    local levelLabel = Ui.fit(Ui.text(levelCard, "", 15, {
+    local levelLabel = Ui.fit(Ui.text(levelCard, "", 16, {
         Name = "Title",
-        Position = UDim2.fromOffset(68, 10),
-        Size = UDim2.new(0.5, -40, 0, 20),
-        Font = Enum.Font.GothamBlack,
+        Position = UDim2.fromOffset(62, 5),
+        Size = UDim2.new(0.5, -36, 0, 20),
+        Font = Kit.Font.Display,
         TextWrapped = false,
     }))
-    local xpLabel = Ui.fit(Ui.text(levelCard, "", 13, {
+    local xpLabel = Ui.fit(Ui.text(levelCard, "", 14, {
         Name = "Xp",
         AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -14, 0, 11),
+        Position = UDim2.new(1, -12, 0, 6),
         Size = UDim2.new(0.5, -40, 0, 18),
         Font = Enum.Font.GothamBold,
-        TextColor3 = T.SubText,
+        TextColor3 = Kit.Ink.Caption,
         TextXAlignment = Enum.TextXAlignment.Right,
         TextWrapped = false,
     }))
-    local _, xpFill = Ui.progress(levelCard, 0, PURPLE, {
+    local _, xpFill = Ui.progress(levelCard, 0, WHITE, {
         Name = "XpBar",
-        Position = UDim2.fromOffset(68, 38),
-        Size = UDim2.new(1, -82, 0, 10),
+        Position = UDim2.fromOffset(62, 29),
+        Size = UDim2.new(1, -74, 0, 10),
+        BackgroundColor3 = INSET,
     })
+    Ui.new("UIGradient", { Color = ColorSequence.new(PURPLE_DEEP:Lerp(PURPLE, 0.5), PURPLE:Lerp(WHITE, 0.35)), Parent = xpFill })
 
-    -- Tasks card: up to three quests.
-    local tasksCard = card(stack, "Tasks", 0, 3)
+    -- Tasks card: up to three quests. The header folds the rows away (phones start folded).
+    local tasksCard = card(stack, "Tasks", 0, 3, T.Accent)
     tasksCard.AutomaticSize = Enum.AutomaticSize.Y
     tasksCard.Visible = false
-    Ui.padding(tasksCard, 12, 12)
-    Ui.list(tasksCard, 8)
-    local tasksHeader = Ui.new("Frame", { Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 0, Parent = tasksCard })
-    Ui.text(tasksHeader, K("hud.tasks"), 13, {
-        Size = UDim2.new(1, -110, 1, 0),
-        Font = Enum.Font.GothamBlack,
-        TextColor3 = T.SubText,
-        TextWrapped = false,
+    Ui.padding(tasksCard, 6, 8)
+    Ui.list(tasksCard, 6)
+    local tasksHeader = Ui.new("Frame", { Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 0, Parent = tasksCard })
+    local tasksToggle = Ui.new("TextButton", {
+        Name = "Collapse",
+        Size = UDim2.new(1, -124, 1, 0),
+        BackgroundTransparency = 1,
+        AutoButtonColor = false,
+        Text = "",
+        Parent = tasksHeader,
     })
+    Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 6), Parent = tasksToggle })
+    Ui.list(tasksToggle, 6, Enum.FillDirection.Horizontal).VerticalAlignment = Enum.VerticalAlignment.Center
+    -- "v" (open) or ">" (folded): plain letters, so no special glyph is needed
+    local tasksChevron = Ui.text(tasksToggle, "v", 18, {
+        Name = "Chevron",
+        Size = UDim2.fromOffset(16, 18),
+        Font = Kit.Font.Display,
+        TextColor3 = T.Accent,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+        LayoutOrder = 1,
+    })
+    Ui.text(tasksToggle, K("hud.tasks"), 16, {
+        Name = "Title",
+        Size = UDim2.fromOffset(0, 20),
+        AutomaticSize = Enum.AutomaticSize.X,
+        Font = Kit.Font.Display,
+        TextWrapped = false,
+        LayoutOrder = 2,
+    })
+    local tasksCount = Ui.text(tasksToggle, "", 14, {
+        Name = "Count",
+        Size = UDim2.fromOffset(0, 22),
+        AutomaticSize = Enum.AutomaticSize.X,
+        BackgroundColor3 = T.AmberBg,
+        BackgroundTransparency = 0,
+        Font = Kit.Font.Display,
+        TextColor3 = T.Accent,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+        Visible = false,
+        LayoutOrder = 3,
+    })
+    Ui.corner(tasksCount, 11)
+    Ui.padding(tasksCount, 0, 8)
     -- Daily / weekly tasks and achievements (TasksController); pinned ones show first here.
     local allTasks = Ui.new("TextButton", {
         Name = "AllTasks",
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, 0, 0.5, 0),
-        Size = UDim2.fromOffset(104, 26),
+        Size = UDim2.fromOffset(120, 40),
         BackgroundColor3 = T.AmberBg,
         BorderSizePixel = 0,
-        AutoButtonColor = true,
-        Font = Enum.Font.GothamBlack,
+        AutoButtonColor = false,
+        Font = Kit.Font.Display,
         Text = K("hud.all_tasks"),
-        TextSize = 12,
+        TextSize = 14,
         TextColor3 = T.Accent,
         Parent = tasksHeader,
     })
-    Ui.corner(allTasks, 9)
-    Ui.stroke(allTasks, T.Accent:Lerp(T.Card, 0.5), 1.5)
-    Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), Parent = allTasks })
+    Ui.corner(allTasks, 12)
+    local allStroke = Ui.stroke(allTasks, T.Accent:Lerp(T.Card, 0.5), 1.5)
+    Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), Parent = allTasks })
     Ui.fit(allTasks)
     Anim.press(allTasks, "Click")
+    allTasks.MouseEnter:Connect(function()
+        allStroke.Color = T.Accent
+    end)
+    allTasks.MouseLeave:Connect(function()
+        allStroke.Color = T.Accent:Lerp(T.Card, 0.5)
+    end)
     allTasks.Activated:Connect(function()
         UiBus.call("ToggleTasks")
     end)
 
-    local function pill(parent, fg, bg, order)
-        local label = Ui.new("TextLabel", {
-            BackgroundColor3 = bg,
-            BorderSizePixel = 0,
-            Font = Enum.Font.GothamBold,
-            Text = "",
-            TextSize = 13,
-            TextColor3 = fg,
-            Size = UDim2.fromOffset(0, 24),
+    local function rewardText(parent, color, order)
+        return Ui.text(parent, "", 15, {
+            Font = Kit.Font.Display,
+            TextColor3 = color,
+            Size = UDim2.fromOffset(0, 18),
             AutomaticSize = Enum.AutomaticSize.X,
+            TextWrapped = false,
             LayoutOrder = order,
-            Parent = parent,
         })
-        Ui.corner(label, 8)
-        Ui.padding(label, 0, 8)
-        return label
     end
 
     local taskRows = {}
     local function makeTaskRow(index)
         local frame = Ui.new("Frame", {
             Name = "Task" .. index,
-            Size = UDim2.new(1, 0, 0, 84),
+            Size = UDim2.new(1, 0, 0, 64),
             BackgroundColor3 = T.Tile,
+            BackgroundTransparency = 0.15,
             BorderSizePixel = 0,
             LayoutOrder = index,
             Parent = tasksCard,
         })
         Ui.corner(frame, 12)
         local stroke = Ui.stroke(frame, T.CardStroke)
-        Ui.padding(frame, 10, 10)
         local entry = { Frame = frame, Stroke = stroke }
-        entry.Title = Ui.fit(Ui.text(frame, "", 14, {
+        entry.Title = Ui.fit(Ui.text(frame, "", 15, {
             Name = "Title",
-            Size = UDim2.new(1, -66, 0, 18),
+            Position = UDim2.fromOffset(10, 8),
+            Size = UDim2.new(1, -112, 0, 18),
             Font = Enum.Font.GothamBold,
             TextWrapped = false,
         }))
-        entry.Count = Ui.text(frame, "", 14, {
+        entry.Count = Ui.text(frame, "", 15, {
             Name = "Count",
             AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.fromScale(1, 0),
-            Size = UDim2.fromOffset(64, 18),
-            Font = Enum.Font.GothamBlack,
-            TextColor3 = T.SubText,
+            Position = UDim2.new(1, -54, 0, 8),
+            Size = UDim2.fromOffset(46, 18),
+            Font = Kit.Font.Display,
+            TextColor3 = Kit.Ink.Caption,
             TextXAlignment = Enum.TextXAlignment.Right,
             TextWrapped = false,
         })
-        local _, fill = Ui.progress(frame, 0, T.Accent, {
-            Position = UDim2.fromOffset(0, 25),
-            Size = UDim2.new(1, 0, 0, 7),
-            BackgroundColor3 = T.Card,
-        })
-        entry.Fill = fill
+        Ui.fit(entry.Count)
         local chips = Ui.new("Frame", {
             Name = "Rewards",
-            Position = UDim2.fromOffset(0, 38),
-            Size = UDim2.new(1, -78, 0, 26),
+            Position = UDim2.fromOffset(10, 30),
+            Size = UDim2.new(1, -64, 0, 18),
             BackgroundTransparency = 1,
             ClipsDescendants = true,
             Parent = frame,
         })
-        local chipList = Ui.list(chips, 6, Enum.FillDirection.Horizontal)
-        chipList.VerticalAlignment = Enum.VerticalAlignment.Center
-        entry.Money = pill(chips, T.Green, T.GreenBg, 1)
-        entry.Xp = pill(chips, PURPLE, PURPLE_BG, 2)
+        Ui.list(chips, 10, Enum.FillDirection.Horizontal).VerticalAlignment = Enum.VerticalAlignment.Center
+        entry.Money = rewardText(chips, T.Green, 1)
+        entry.Xp = rewardText(chips, PURPLE:Lerp(WHITE, 0.2), 2)
+        local _, fill = Ui.progress(frame, 0, T.Accent, {
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.new(0.5, 0, 1, -6),
+            Size = UDim2.new(1, -20, 0, 5),
+            BackgroundColor3 = INSET,
+        })
+        entry.Fill = fill
+        -- Skip: a quiet square button; ">>" needs no translation
         local skip = Ui.new("TextButton", {
             Name = "Skip",
             AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, 0, 0, 36),
-            Size = UDim2.fromOffset(72, 28),
+            Position = UDim2.new(1, -8, 0, 8),
+            Size = UDim2.fromOffset(40, 40),
             BackgroundColor3 = T.Card,
             BorderSizePixel = 0,
-            AutoButtonColor = true,
-            Font = Enum.Font.GothamBlack,
-            Text = K("hud.skip"),
-            TextSize = 12,
-            TextColor3 = T.Text,
+            AutoButtonColor = false,
+            Font = Kit.Font.Display,
+            Text = ">>",
+            TextSize = 16,
+            TextColor3 = Kit.Ink.Caption,
             Parent = frame,
         })
-        Ui.corner(skip, 9)
-        Ui.stroke(skip, T.CardStroke:Lerp(T.Text, 0.2), 1.5)
-        Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), Parent = skip })
-        Ui.fit(skip)
+        Ui.corner(skip, 12)
+        local skipStroke = Ui.stroke(skip, T.CardStroke, 1.5)
+        skip.MouseEnter:Connect(function()
+            skip.BackgroundColor3 = T.TileHover
+            skip.TextColor3 = T.Text
+            skipStroke.Color = T.Accent:Lerp(T.Card, 0.4)
+        end)
+        skip.MouseLeave:Connect(function()
+            skip.BackgroundColor3 = T.Card
+            skip.TextColor3 = Kit.Ink.Caption
+            skipStroke.Color = T.CardStroke
+        end)
         Anim.press(skip, "Click")
         entry.Skip = skip
         skip.Activated:Connect(function()
@@ -486,15 +545,21 @@ function HudController.start()
         return entry
     end
 
+    local tasksFolded = false -- rows hidden, only the header shows
+    local tasksFoldChosen = false -- the player folded / unfolded by hand: keep it that way
     local compactTasks = false -- short screens show one task row (the rest are in ALL TASKS)
     local function renderQuests(quests)
         if type(quests) ~= "table" then
             quests = {}
         end
+        local total = #quests
         if compactTasks and #quests > 1 then
             quests = { quests[1] }
         end
-        tasksCard.Visible = #quests > 0
+        tasksCard.Visible = total > 0
+        tasksCount.Text = tostring(total)
+        tasksCount.Visible = tasksFolded
+        tasksChevron.Text = if tasksFolded then ">" else "v"
         for index = 1, math.max(#quests, #taskRows) do
             local quest = quests[index]
             local entry = taskRows[index]
@@ -508,7 +573,7 @@ function HudController.start()
             entry = entry or makeTaskRow(index)
             local isNew = entry.Id ~= quest.Id
             entry.Id = quest.Id
-            entry.Frame.Visible = true
+            entry.Frame.Visible = not tasksFolded
             setText(entry.Title, if quest.Pinned then Locale.format("\u{1F4CC} {t}", { t = quest.Title }) else quest.Title)
             local goal = math.max(tonumber(quest.Goal) or 1, 1)
             local progress = math.clamp(tonumber(quest.Progress) or 0, 0, goal)
@@ -543,7 +608,7 @@ function HudController.start()
             elseif not done then
                 entry.Frame.BackgroundColor3 = T.Tile
                 entry.Stroke.Color = T.CardStroke
-                if isNew then
+                if isNew and not tasksFolded then
                     Anim.pop(entry.Frame)
                 end
             end
@@ -575,9 +640,25 @@ function HudController.start()
     end
     ClientState.observe("Quests", renderAllTasks)
     ClientState.observe("Tasks", renderAllTasks)
+    Anim.press(tasksToggle, "Click")
+    tasksToggle.Activated:Connect(function()
+        tasksFolded = not tasksFolded
+        tasksFoldChosen = true
+        renderAllTasks()
+    end)
 
+    local lastMoney = nil
     ClientState.observe("Money", function(money)
         Anim.countTo(moneyLabel, money, Format.money)
+        -- money coming in: the amount flashes green and the coin pops
+        if type(money) == "number" and lastMoney and money > lastMoney and Anim.enabled() then
+            moneyLabel.TextColor3 = T.Green
+            Anim.tween(moneyLabel, 0.7, { TextColor3 = T.Text }, Enum.EasingStyle.Quad)
+            local coin = Anim.scaleOf(cashChip)
+            coin.Scale = 1.18
+            Anim.tween(coin, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+        end
+        lastMoney = if type(money) == "number" then money else lastMoney
     end)
     ClientState.observe("Income", function(income)
         local show = type(income) == "number" and income > 0
@@ -680,7 +761,7 @@ function HudController.start()
     -- moves past it.
     local POINTER_ROOM = 190
     local function bannerPosition()
-        local right = (UiBus.get("HudSideWidth") or 104) + 24 -- the key badges stick out a little
+        local right = (UiBus.get("HudSideWidth") or 90) + 12
         local spotlight = player.PlayerGui:FindFirstChild("TutorialSpotlight")
         if spotlight and spotlight.Enabled then
             right += POINTER_ROOM
@@ -691,40 +772,36 @@ function HudController.start()
         Name = "LevelUp",
         AnchorPoint = Vector2.new(1, 0),
         Position = bannerPosition(),
-        Size = UDim2.fromOffset(290, 0),
+        Size = UDim2.fromOffset(280, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = T.Card,
-        BackgroundTransparency = 0.03,
-        BorderSizePixel = 0,
+        BackgroundTransparency = 0.02,
         Visible = false,
         ZIndex = 5,
         Parent = gui,
     })
-    Ui.corner(banner, 22)
-    Ui.stroke(banner, PURPLE, 2.5)
-    Ui.sheen(banner, 0.14)
+    Kit.surface(banner, PURPLE, 20, 0.55).Color = PURPLE
+    local bannerScale = Ui.new("UIScale", { Parent = banner })
     Ui.padding(banner, 12, 16)
-    Ui.list(banner, 3, nil, Enum.HorizontalAlignment.Center)
-    local bannerCaption = Ui.text(banner, K("level.up"), 12, {
+    Ui.list(banner, 2, nil, Enum.HorizontalAlignment.Center)
+    local bannerCaption = Ui.text(banner, K("level.up"), 15, {
         Name = "Caption",
-        Font = Enum.Font.GothamBlack,
-        TextColor3 = T.SubText,
+        Font = Kit.Font.Display,
+        TextColor3 = Kit.Ink.Gold,
         TextXAlignment = Enum.TextXAlignment.Center,
-        Size = UDim2.new(1, 0, 0, 18),
+        TextWrapped = false,
+        Size = UDim2.new(1, 0, 0, 20),
         LayoutOrder = 1,
         ZIndex = 5,
     })
-    local title = Ui.text(banner, "", 26, {
+    local title = Kit.display(banner, "", 30, {
         Name = "Title",
-        Font = Enum.Font.GothamBlack,
-        TextColor3 = PURPLE,
         TextXAlignment = Enum.TextXAlignment.Center,
-        Size = UDim2.new(1, 0, 0, 30),
         LayoutOrder = 2,
         ZIndex = 5,
     })
-    local list = Ui.text(banner, "", 13, {
+    local list = Ui.text(banner, "", 14, {
         Name = "Unlocks",
+        TextColor3 = Kit.Ink.Caption,
         TextXAlignment = Enum.TextXAlignment.Center,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
@@ -751,13 +828,30 @@ function HudController.start()
         list.Visible = #unlocks > 0
         banner.Visible = true
         local target = bannerPosition()
-        banner.Position = target + UDim2.fromOffset(320, 0)
+        banner.Position = target + UDim2.fromOffset(340, 0)
         Anim.tween(banner, 0.35, { Position = target }, Enum.EasingStyle.Back)
         Anim.pop(levelBadge)
         Sfx.play("Success")
-        task.delay(BANNER_SECONDS, function()
+        task.delay(0.35, function()
             if bannerId == myId then
-                banner.Visible = false
+                Kit.burst(banner, 16)
+            end
+        end)
+        task.delay(BANNER_SECONDS, function()
+            if bannerId ~= myId then
+                return
+            end
+            -- slides back out to the right
+            local out = Anim.tween(banner, 0.25, { Position = banner.Position + UDim2.fromOffset(340, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+            local function hide()
+                if bannerId == myId then
+                    banner.Visible = false
+                end
+            end
+            if out then
+                out.Completed:Once(hide)
+            else
+                hide()
             end
         end)
     end)
@@ -765,8 +859,8 @@ function HudController.start()
     -- SideBar (right edge) -----------------------------------------------------------------
     local sideBar = Ui.new("Frame", {
         Name = "SideBar",
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -14, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -MARGIN, 0, 100),
         Size = UDim2.fromOffset(SIDE_BUTTON, SIDE_BUTTON),
         BackgroundTransparency = 1,
         Parent = gui,
@@ -813,88 +907,29 @@ function HudController.start()
         end,
     }
 
-    local sideButtons = {} -- [id] = { Button, Stroke, Alert, Spec, Hover, Open }
+    local sideButtons = {} -- [id] = { Button, Stroke, Alert, Spec, Nav, Open }
     local layoutSide -- defined below
 
     local function paintSide(entry)
-        local color = entry.Spec.Color
-        local lit = entry.Hover or entry.Open
-        Anim.tween(entry.Button, 0.12, { BackgroundColor3 = if entry.Open then color:Lerp(T.Card, 0.72) elseif entry.Hover then T.TileHover else T.Card })
-        entry.Stroke.Color = if lit then color else color:Lerp(T.Card, 0.5)
+        entry.Nav.setOpen(entry.Open)
     end
 
+    -- One look for all navigation (Kit.navButton, shared with the top bar).
     for index, spec in SIDE_BUTTONS do
-        local button = Ui.new("TextButton", {
+        local nav = Kit.navButton(sideBar, {
             Name = "SideButton_" .. spec.Id,
-            LayoutOrder = index,
-            BackgroundColor3 = T.Card,
-            BackgroundTransparency = 0.04,
-            BorderSizePixel = 0,
-            AutoButtonColor = false,
-            Text = "",
-            Visible = spec.VisibleState == nil,
-            Parent = sideBar,
+            Icon = spec.Icon,
+            Text = K("side." .. spec.Id),
+            Color = spec.Color,
+            Key = spec.Key.Name,
+            Order = index,
+            Size = SIDE_BUTTON,
+            OnClick = sideActions[spec.Id],
         })
-        Ui.corner(button, 20)
-        local stroke = Ui.stroke(button, spec.Color:Lerp(T.Card, 0.5), 2)
-        Ui.sheen(button, 0.16)
-        Ui.text(button, spec.Icon, 38, {
-            Name = "Icon",
-            Position = UDim2.fromOffset(0, 8),
-            Size = UDim2.new(1, 0, 0, 46),
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextWrapped = false,
-        })
-        Ui.fit(Ui.text(button, K("side." .. spec.Id), 12, {
-            Name = "Label",
-            Position = UDim2.new(0, 5, 1, -26),
-            Size = UDim2.new(1, -10, 0, 18),
-            Font = Enum.Font.GothamBlack,
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextWrapped = false,
-        }))
-        local key = Ui.text(button, spec.Key.Name, 12, {
-            Name = "Key",
-            Position = UDim2.fromOffset(-5, -5),
-            Size = UDim2.fromOffset(24, 22),
-            BackgroundColor3 = T.Text,
-            BackgroundTransparency = 0,
-            Font = Enum.Font.GothamBlack,
-            TextColor3 = T.Background,
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextWrapped = false,
-            Visible = UserInputService.KeyboardEnabled,
-            ZIndex = 2,
-        })
-        Ui.corner(key, 7)
-        local alert = Ui.text(button, "!", 14, {
-            Name = "Alert",
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, 6, 0, -6),
-            Size = UDim2.fromOffset(24, 24),
-            BackgroundColor3 = T.Danger,
-            BackgroundTransparency = 0,
-            Font = Enum.Font.GothamBlack,
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextWrapped = false,
-            Visible = false,
-            ZIndex = 2,
-        })
-        Ui.corner(alert, 12)
-        Ui.stroke(alert, Color3.new(1, 1, 1), 1.5)
-
-        local entry = { Button = button, Stroke = stroke, Alert = alert, Spec = spec, Hover = false, Open = false }
+        local button = nav.Button
+        button.Visible = spec.VisibleState == nil
+        local entry = { Button = button, Stroke = nav.Stroke, Alert = nav.Badge, Spec = spec, Nav = nav, Open = false }
         sideButtons[spec.Id] = entry
-        Anim.press(button, "Click")
-        button.MouseEnter:Connect(function()
-            entry.Hover = true
-            paintSide(entry)
-        end)
-        button.MouseLeave:Connect(function()
-            entry.Hover = false
-            paintSide(entry)
-        end)
-        button.Activated:Connect(sideActions[spec.Id])
 
         if spec.VisibleState then
             UiBus.observe(spec.VisibleState, function(value)
@@ -1011,41 +1046,43 @@ function HudController.start()
         end
         count = math.max(count, 1)
         local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-        -- Never under the round top-right buttons (TopBarController) or the boost timer:
-        -- the key badges stick out 6 px above each button, so keep a gap below the bar.
-        local reserved = (UiBus.get("TopBarBottom") or 100) + 16
-        local top, available
+        -- Phones: icon-only buttons at full size (a label would be unreadably small).
+        local compact = viewport.Y < COMPACT_HEIGHT
+        local size = if compact then SIDE_COMPACT else SIDE_BUTTON
+        local scale = if compact then 1 else hudScale
+        for _, entry in sideButtons do
+            entry.Nav.setCompact(compact, size)
+        end
+        -- Right under the top-right buttons (TopBarController) and the boost timer, with the
+        -- same gap as between the buttons: the two rows read as one "L".
+        local top = (UiBus.get("TopBarBottom") or 100) + SIDE_GAP * scale
+        local available
         if touch then
-            -- Under the top bar and the minimap (MapController publishes where it ends; 0 on
-            -- phones, which have no minimap), and clear of Roblox's jump button in the
-            -- bottom-right corner (70 px on small screens, 120 px on big ones).
-            top = math.max(reserved, (UiBus.get("MinimapBottom") or 0) + 10)
+            -- Also under the minimap (MapController publishes where it ends; 0 on phones,
+            -- which have no minimap), and clear of Roblox's jump button in the bottom-right
+            -- corner (70 px on small screens, 120 px on big ones).
+            top = math.max(top, (UiBus.get("MinimapBottom") or 0) + 10)
             local jumpReserve = if math.min(viewport.X, viewport.Y) <= 500 then 110 else 230
             available = screenHeight - top - jumpReserve
         else
-            top = reserved
             available = screenHeight - top - 24
         end
-        local scale = if touch then hudScale * 0.85 else hudScale
-        local cell = SIDE_BUTTON + SIDE_GAP
+        local cell = size + SIDE_GAP
         local rows = math.clamp(math.floor((available / scale + SIDE_GAP) / cell), 1, count)
         local columns = math.ceil(count / rows)
         sideScale.Scale = scale
+        sideGrid.CellSize = UDim2.fromOffset(size, size)
         sideGrid.FillDirectionMaxCells = rows
         sideBar.Size = UDim2.fromOffset(columns * cell - SIDE_GAP, rows * cell - SIDE_GAP)
-        sideBar.AnchorPoint = Vector2.new(1, 0)
-        if touch then
-            sideBar.Position = UDim2.new(1, -12, 0, top)
-        else
-            -- centred in the space below the top bar when it fits, else right under it
-            local height = (rows * cell - SIDE_GAP) * scale
-            local centred = (screenHeight - height) / 2
-            sideBar.Position = UDim2.new(1, -14, 0, math.floor(math.max(top, centred)))
-        end
+        sideBar.Position = UDim2.new(1, -MARGIN, 0, math.floor(top))
         -- how much of the right edge the side buttons take (TutorialController keeps its card
         -- clear of it on small screens)
-        UiBus.set("HudSideWidth", math.ceil((columns * cell - SIDE_GAP) * scale + 14))
+        UiBus.set("HudSideWidth", math.ceil((columns * cell - SIDE_GAP) * scale + MARGIN))
     end
+    -- the HUD's height is only known a moment after it is made (and changes with the window)
+    gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        layoutSide()
+    end)
     UiBus.observe("TopBarBottom", function()
         layoutSide()
     end)
@@ -1069,14 +1106,19 @@ function HudController.start()
             return
         end
         local viewport = camera.ViewportSize
-        hudScale = math.clamp(math.min(viewport.Y / 760, viewport.X / 1180), 0.6, 1.1)
+        hudScale = Kit.hudScale(viewport)
         stackScale.Scale = hudScale
         goalScale.Scale = hudScale
         toastScale.Scale = hudScale
+        bannerScale.Scale = hudScale
+        Kit.textScale(stack, hudScale)
         local compact = viewport.Y < COMPACT_HEIGHT
         UiBus.set("CompactTouch", compact and UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
         if compact ~= compactTasks then
             compactTasks = compact
+            if not tasksFoldChosen then
+                tasksFolded = compact -- phones start with the rows folded away
+            end
             renderAllTasks()
         end
         layoutSide()

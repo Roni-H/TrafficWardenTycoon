@@ -60,7 +60,7 @@ end
 local function label(parent, size, props)
     local text = Ui.text(parent, "", size, {
         BackgroundTransparency = 1,
-        Font = Enum.Font.GothamBlack,
+        Font = Enum.Font.FredokaOne,
         TextColor3 = Color3.new(1, 1, 1),
         TextStrokeTransparency = 0.25,
         TextStrokeColor3 = Color3.fromRGB(10, 12, 20),
@@ -207,7 +207,7 @@ function IntroController.play()
         local stroke = Ui.stroke(pill, YELLOW, 2.5)
         stroke.Transparency = 1
         local icon = Ui.text(pill, "", 34, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(50, 70), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        local text = Ui.text(pill, "", 24, { Position = UDim2.fromOffset(68, 0), Size = UDim2.new(1, -80, 1, 0), Font = Enum.Font.GothamBlack, TextWrapped = false })
+        local text = Ui.text(pill, "", 24, { Position = UDim2.fromOffset(68, 0), Size = UDim2.new(1, -80, 1, 0), Font = Enum.Font.FredokaOne, TextWrapped = false })
         Ui.fit(text)
         local scale = Ui.new("UIScale", { Parent = pill })
         pills[index] = { Frame = pill, Icon = icon, Text = text, Scale = scale, Stroke = stroke }

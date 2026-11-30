@@ -54,7 +54,7 @@ function LeaderboardController.start()
     Ui.corner(window, 26)
     Ui.stroke(window, GOLD, 2.5)
     local scale = Ui.new("UIScale", { Parent = window })
-    Ui.text(window, "\u{1F3C6} " .. L("board.window_title"), 28, { Position = UDim2.fromOffset(26, 20), Size = UDim2.new(1, -110, 0, 36), Font = Enum.Font.GothamBlack, TextWrapped = false })
+    Ui.text(window, "\u{1F3C6} " .. L("board.window_title"), 28, { Position = UDim2.fromOffset(26, 20), Size = UDim2.new(1, -110, 0, 36), Font = Enum.Font.FredokaOne, TextWrapped = false })
     local sourceLabel = Ui.text(window, "", 13, { Position = UDim2.fromOffset(26, 58), Size = UDim2.new(1, -110, 0, 18), TextColor3 = T.SubText, TextWrapped = false })
     local closeButton = Ui.button(window, "X", function()
         LeaderboardController.close()
@@ -68,9 +68,9 @@ function LeaderboardController.start()
     local heroPic = Ui.new("ImageLabel", { Position = UDim2.fromOffset(16, 12), Size = UDim2.fromOffset(96, 96), BackgroundColor3 = T.Tile, Parent = hero })
     Ui.corner(heroPic, 48)
     Ui.text(hero, "\u{1F451}", 30, { Position = UDim2.fromOffset(78, -6), Size = UDim2.fromOffset(40, 40), TextWrapped = false, ZIndex = 3 })
-    Ui.text(hero, L("board.richest"), 14, { Position = UDim2.fromOffset(130, 18), Size = UDim2.new(1, -146, 0, 18), Font = Enum.Font.GothamBlack, TextColor3 = GOLD, TextWrapped = false })
-    local heroName = Ui.text(hero, "", 26, { Position = UDim2.fromOffset(130, 40), Size = UDim2.new(1, -146, 0, 32), Font = Enum.Font.GothamBlack, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
-    local heroMoney = Ui.text(hero, "", 22, { Position = UDim2.fromOffset(130, 76), Size = UDim2.new(0.45, -70, 0, 28), Font = Enum.Font.GothamBlack, TextColor3 = T.Green, TextWrapped = false })
+    Ui.text(hero, L("board.richest"), 14, { Position = UDim2.fromOffset(130, 18), Size = UDim2.new(1, -146, 0, 18), Font = Enum.Font.FredokaOne, TextColor3 = GOLD, TextWrapped = false })
+    local heroName = Ui.text(hero, "", 26, { Position = UDim2.fromOffset(130, 40), Size = UDim2.new(1, -146, 0, 32), Font = Enum.Font.FredokaOne, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+    local heroMoney = Ui.text(hero, "", 22, { Position = UDim2.fromOffset(130, 76), Size = UDim2.new(0.45, -70, 0, 28), Font = Enum.Font.FredokaOne, TextColor3 = T.Green, TextWrapped = false })
     local heroInfo = Ui.fit(Ui.text(hero, "", 16, {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, -16, 0, 80),
@@ -87,13 +87,13 @@ function LeaderboardController.start()
     for index = 2, 10 do
         local row = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = T.Card, LayoutOrder = index, Parent = list })
         Ui.corner(row, 12)
-        local rank = Ui.text(row, MEDAL[index] or (index .. "."), 18, { Position = UDim2.fromOffset(10, 0), Size = UDim2.fromOffset(40, 40), Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+        local rank = Ui.text(row, MEDAL[index] or (index .. "."), 18, { Position = UDim2.fromOffset(10, 0), Size = UDim2.fromOffset(40, 40), Font = Enum.Font.FredokaOne, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
         _ = rank
         local pic = Ui.new("ImageLabel", { Position = UDim2.fromOffset(54, 4), Size = UDim2.fromOffset(32, 32), BackgroundColor3 = T.Tile, Parent = row })
         Ui.corner(pic, 16)
         local name = Ui.text(row, "", 16, { Position = UDim2.fromOffset(96, 0), Size = UDim2.new(1, -356, 1, 0), Font = Enum.Font.GothamBold, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
         local level = Ui.fit(Ui.text(row, "", 14, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -170, 0, 0), Size = UDim2.fromOffset(86, 40), Font = Enum.Font.GothamBold, TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false }))
-        local money = Ui.text(row, "", 16, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.fromOffset(150, 40), Font = Enum.Font.GothamBlack, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false })
+        local money = Ui.text(row, "", 16, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.fromOffset(150, 40), Font = Enum.Font.FredokaOne, TextColor3 = T.Green, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false })
         rows[index] = { Row = row, Pic = pic, Name = name, Level = level, Money = money }
     end
 

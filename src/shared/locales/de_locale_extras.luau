@@ -48,7 +48,7 @@ return {
     ["shop.get_store"] = "🛒 Shop",
     ["shop.get_parkour"] = "🏙️ Sky-Runner-Belohnung",
     ["shop.get_code"] = "🎟️ Code einlösen",
-    ["upgrades.tab.Pet"] = "🐾  Haustiere",
+    ["upgrades.tab.Pet"] = "\u{1F436}  Haustiere",
     ["upgrades.pets"] = "HAUSTIERE",
     ["upgrades.pets_desc"] = "Ein Haustier folgt dir überallhin und gibt einen kleinen Bonus, solange es dabei ist. Immer nur eins.",
     ["upgrades.auras"] = "AUREN",

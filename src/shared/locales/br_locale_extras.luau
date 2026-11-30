@@ -48,7 +48,7 @@ return {
     ["shop.get_store"] = "🛒 Loja",
     ["shop.get_parkour"] = "🏙️ Recompensa Sky Runner",
     ["shop.get_code"] = "🎟️ Resgatar código",
-    ["upgrades.tab.Pet"] = "🐾  Pets",
+    ["upgrades.tab.Pet"] = "\u{1F436}  Pets",
     ["upgrades.pets"] = "PETS",
     ["upgrades.pets_desc"] = "Um pet segue você para todo lado e dá um pequeno bônus enquanto está ativo. Um pet por vez.",
     ["upgrades.auras"] = "AURAS",

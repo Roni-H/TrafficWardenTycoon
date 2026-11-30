@@ -48,7 +48,7 @@ return {
     ["shop.get_store"] = "🛒 Магазин",
     ["shop.get_parkour"] = "🏙️ Награда Sky Runner",
     ["shop.get_code"] = "🎟️ Ввести код",
-    ["upgrades.tab.Pet"] = "🐾  Питомцы",
+    ["upgrades.tab.Pet"] = "\u{1F436}  Питомцы",
     ["upgrades.pets"] = "ПИТОМЦЫ",
     ["upgrades.pets_desc"] = "Питомец всюду следует за тобой и даёт небольшой бонус, пока он рядом. Только один питомец за раз.",
     ["upgrades.auras"] = "АУРЫ",

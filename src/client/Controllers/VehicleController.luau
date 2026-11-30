@@ -363,8 +363,8 @@ local function buildHud()
     })
     Ui.corner(panel, 18)
     Ui.stroke(panel, T.CardStroke)
-    speedLabel = Ui.text(panel, "0", 34, { Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 40), Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-    hintLabel = Ui.fit(Ui.text(panel, "", 12, { Position = UDim2.new(0, 10, 1, -26), Size = UDim2.new(1, -20, 0, 18), TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false }))
+    speedLabel = Ui.text(panel, "0", 34, { Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 40), Font = Enum.Font.FredokaOne, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
+    hintLabel = Ui.fit(Ui.text(panel, "", 14, { Position = UDim2.new(0, 10, 1, -26), Size = UDim2.new(1, -20, 0, 18), TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false }))
 end
 
 local function onHandbrake(_, state)

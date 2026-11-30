@@ -5,7 +5,7 @@
     open at a time; opening one closes the others and the office computer.
 
         local window = Window.new({ Name = "UpgradesMenu", Title = token, Subtitle = token,
-            Icon = "\u{2B06}\u{FE0F}", Accent = Color3, Size = Vector2.new(1040, 720), OpenKey = "UpgradesOpen" })
+            Icon = "\u{2B06}\u{FE0F}", Accent = Color3, Art = "arrow" (Kit.icon id, optional), Header = Color3 (optional), Size = Vector2.new(1040, 720), OpenKey = "UpgradesOpen" })
         window.Content  -- Frame to build into
         window.open() / window.close() / window.toggle() / window.isOpen()
         window.toast(text, tone)
@@ -29,6 +29,7 @@ local Window = {}
 local windows = {} -- every window, to close the others
 
 local TITLE_HEIGHT = 64
+local MIN_SCALE = 0.92 -- see rescale()
 
 function Window.closeAll(except)
     for _, window in windows do
@@ -66,75 +67,81 @@ function Window.new(options)
         Parent = gui,
     })
     dim:SetAttribute("PressSound", "None")
+    local Kit = Ui.Kit
+    local B = Kit.Bright
+    local WHITE = Color3.new(1, 1, 1)
     local frame = Ui.new("Frame", {
         Name = "Window",
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
         Size = UDim2.fromOffset(size.X, size.Y),
-        BackgroundColor3 = T.Background,
+        BackgroundColor3 = WHITE,
         BorderSizePixel = 0,
         Active = true, -- clicks inside the window must not reach the dim behind it (it closes)
         Parent = gui,
     })
-    Ui.corner(frame, 20)
-    Ui.stroke(frame, accent:Lerp(T.CardStroke, 0.55), 2)
+    Ui.corner(frame, 22)
+    -- options.Dark: a tool window whose content is built for the dark theme (admin codes)
+    Ui.new("UIGradient", { Name = "Body", Rotation = 90, Color = if options.Dark then ColorSequence.new(T.Surface, T.Background) else ColorSequence.new(B.Body, B.BodyDeep), Parent = frame })
+    Kit.ink(frame, 4)
     local scale = Ui.new("UIScale", { Parent = frame })
+    if not options.Dark then
+        Kit.pattern(frame)
+    end
 
+    -- bright header: lighter top, the window's colour, a dark line under it
+    local head = Kit.vivid(options.Header or accent)
+    local headTop, headBottom = head:Lerp(WHITE, 0.16), head:Lerp(Color3.new(0, 0, 0), 0.14)
     local bar = Ui.new("Frame", {
         Name = "TitleBar",
         Size = UDim2.new(1, 0, 0, TITLE_HEIGHT),
-        BackgroundColor3 = T.Surface,
+        BackgroundColor3 = WHITE,
         BorderSizePixel = 0,
         Parent = frame,
     })
-    Ui.corner(bar, 20)
-    Ui.new("Frame", { Position = UDim2.new(0, 0, 1, -20), Size = UDim2.new(1, 0, 0, 20), BackgroundColor3 = T.Surface, BorderSizePixel = 0, Parent = bar })
-    Ui.new("Frame", { Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = accent, BackgroundTransparency = 0.4, BorderSizePixel = 0, ZIndex = 2, Parent = bar })
-    local chip = Ui.chip(bar, options.Icon or "", 42, accent:Lerp(T.Card, 0.7), {
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 16, 0.5, 0),
-        ZIndex = 2,
+    Ui.corner(bar, 22)
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(headTop, headBottom), Parent = bar })
+    Ui.new("Frame", { Position = UDim2.new(0, 0, 1, -22), Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = headBottom:Lerp(headTop, 0.3), BorderSizePixel = 0, Parent = bar })
+    local shine = Ui.new("Frame", { Position = UDim2.fromOffset(16, 6), Size = UDim2.new(1, -32, 0, 5), BackgroundColor3 = WHITE, BackgroundTransparency = 0.55, BorderSizePixel = 0, ZIndex = 2, Parent = bar })
+    Ui.corner(shine, 3)
+    Ui.new("Frame", { Name = "Line", Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = B.Ink, BorderSizePixel = 0, ZIndex = 3, Parent = bar })
+    -- oversized tilted icon breaking out of the top-left corner
+    local chip = Ui.new("Frame", {
+        Name = "Chip",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromOffset(40, 28),
+        Size = UDim2.fromOffset(86, 86),
+        BackgroundTransparency = 1,
+        Rotation = -10,
+        ZIndex = 6,
+        Parent = frame,
     })
-    chip.Glyph.ZIndex = 2
-    Ui.text(bar, options.Title or "", 22, {
-        Position = UDim2.fromOffset(70, 10),
-        Size = UDim2.new(1, -150, 0, 26),
-        Font = Enum.Font.GothamBlack,
-        TextWrapped = false,
-        ZIndex = 2,
+    local art = options.Art and Kit.icon(chip, options.Art, 86, { Size = UDim2.fromScale(1, 1), ZIndex = 6 })
+    if not art then
+        Ui.text(chip, options.Icon or "", 60, { Name = "Glyph", Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = 6 })
+    end
+    Kit.title(bar, options.Title or "", 30, {
+        Name = "Title",
+        Position = UDim2.fromOffset(92, if options.Subtitle then 5 else 14),
+        Size = UDim2.new(1, -160, 0, 34),
+        ZIndex = 4,
     })
     if options.Subtitle then
-        Ui.text(bar, options.Subtitle, 12, {
-            Position = UDim2.fromOffset(70, 37),
-            Size = UDim2.new(1, -150, 0, 16),
-            TextColor3 = T.SubText,
+        Ui.fit(Ui.text(bar, options.Subtitle, 14, {
+            Name = "Subtitle",
+            Position = UDim2.fromOffset(94, 39),
+            Size = UDim2.new(1, -164, 0, 18),
+            Font = Enum.Font.GothamBold,
+            TextColor3 = B.Ink,
             TextWrapped = false,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 2,
-        })
+            ZIndex = 4,
+        }))
     end
-    local closeButton = Ui.new("TextButton", {
-        Name = "Close",
+    local closeButton = Kit.closeX(bar, nil, {
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -14, 0.5, 0),
-        Size = UDim2.fromOffset(44, 44),
-        BackgroundColor3 = T.Tile,
-        AutoButtonColor = false,
-        Font = Enum.Font.GothamBold,
-        Text = "\u{D7}",
-        TextSize = 28,
-        TextColor3 = T.SubText,
-        ZIndex = 2,
-        Parent = bar,
+        Position = UDim2.new(1, -12, 0.5, -1),
+        ZIndex = 5,
     })
-    Ui.corner(closeButton, 12)
-    Ui.stroke(closeButton)
-    closeButton.MouseEnter:Connect(function()
-        Anim.tween(closeButton, 0.12, { BackgroundColor3 = T.Danger, TextColor3 = T.Text })
-    end)
-    closeButton.MouseLeave:Connect(function()
-        Anim.tween(closeButton, 0.12, { BackgroundColor3 = T.Tile, TextColor3 = T.SubText })
-    end)
 
     local content = Ui.new("Frame", {
         Name = "Content",
@@ -150,19 +157,22 @@ function Window.new(options)
     local toastLabel = Ui.new("TextLabel", {
         AnchorPoint = Vector2.new(0.5, 1),
         Position = UDim2.new(0.5, 0, 1, -18),
-        Size = UDim2.fromOffset(0, 42),
+        Size = UDim2.fromOffset(0, 46),
         AutomaticSize = Enum.AutomaticSize.X,
-        BackgroundColor3 = T.Tile,
-        Font = Enum.Font.GothamBold,
-        TextSize = 16,
-        TextColor3 = T.Text,
+        BackgroundColor3 = WHITE,
+        Font = Enum.Font.FredokaOne,
+        TextSize = 18,
+        TextColor3 = WHITE,
         Visible = false,
         ZIndex = 20,
         Parent = frame,
     })
-    Ui.corner(toastLabel, 21)
+    Ui.corner(toastLabel, 14)
     Ui.padding(toastLabel, 0, 22)
-    local toastStroke = Ui.stroke(toastLabel)
+    Kit.textInk(toastLabel, 2)
+    local toastEdge = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 44, 1, 0), Position = UDim2.fromOffset(-22, 0), ZIndex = 20, Parent = toastLabel })
+    Ui.corner(toastEdge, 14)
+    Kit.ink(toastEdge, 3)
     local toastId = 0
     function self.toast(text, tone)
         local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
@@ -172,12 +182,10 @@ function Window.new(options)
         end
         toastId += 1
         local myId = toastId
-        local fg, bg = Ui.tone(tone or "none")
         toastLabel.Text = text
-        toastLabel.TextColor3 = if tone then fg else T.Text
-        toastLabel.BackgroundColor3 = if tone then bg else T.Tile
-        toastStroke.Color = if tone then fg:Lerp(bg, 0.45) else T.CardStroke
+        toastLabel.BackgroundColor3 = if tone == "bad" then B.Red elseif tone == "good" then B.Green elseif tone == "warn" then B.Orange else B.Purple
         toastLabel.Visible = true
+        Anim.pop(toastLabel)
         Sfx.play(if tone == "bad" then "Error" elseif tone == "good" then "Success" else "Notify")
         task.delay(2.6, function()
             if toastId == myId then
@@ -191,7 +199,18 @@ function Window.new(options)
         local camera = Workspace.CurrentCamera
         if camera then
             local viewport = camera.ViewportSize
-            scale.Scale = math.clamp(math.min((viewport.X - 40) / size.X, (viewport.Y - 40) / size.Y), 0.4, 1.2)
+            -- Never shrink below MIN_SCALE (a 48 px button stays a 44 px touch target and 14 px
+            -- text stays readable): on a phone the window gets narrower and shorter instead and
+            -- its content scrolls. Sections lay out with scale widths, so they follow.
+            local margin = if viewport.Y < 500 then 20 else 40
+            local fit = math.min((viewport.X - margin) / size.X, (viewport.Y - margin) / size.Y)
+            local value = math.clamp(fit, MIN_SCALE, 1.2)
+            scale.Scale = value
+            Ui.Kit.textScale(frame, value, 14) -- Ui.fit text follows the window's scale (not below 14 px)
+            frame.Size = UDim2.fromOffset(
+                math.min(size.X, math.floor((viewport.X - margin) / value)),
+                math.min(size.Y, math.floor((viewport.Y - margin) / value))
+            )
         end
     end
 
@@ -209,8 +228,8 @@ function Window.new(options)
         gui.Enabled = true
         Sfx.play("Swipe")
         local target = scale.Scale
-        scale.Scale = target * 0.93
-        Anim.tween(scale, 0.3, { Scale = target }, Enum.EasingStyle.Back)
+        scale.Scale = target * 0.82
+        Anim.tween(scale, 0.32, { Scale = target }, Enum.EasingStyle.Back)
         if options.OpenKey then
             UiBus.set(options.OpenKey, true)
         end

@@ -9,8 +9,9 @@
 ]]
 
 local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -20,15 +21,20 @@ local Rebirth = require(Shared:WaitForChild("Rebirth"))
 
 local Client = script.Parent.Parent
 local Ui = require(Client:WaitForChild("Computer"):WaitForChild("ComputerUi"))
+local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local UiBus = require(Util:WaitForChild("UiBus"))
-local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L, K = Locale.get, Locale.token
 
-local BUTTON = 78
+-- Same button, size, gap and margin as the HUD's side buttons (Kit.navButton): the row
+-- here and the column there read as one piece of navigation.
+local BUTTON = 64
+local BUTTON_COMPACT = 48 -- phones: icon only
+local GAP = 8
+local MARGIN = 14
 local BUTTONS = {
     { Id = "Starter", Icon = "\u{2B50}", Color = Color3.fromRGB(255, 200, 40), Action = "ToggleStarterPack", OpenState = "StarterOpen" },
     { Id = "Daily", Icon = "\u{1F381}", Color = Color3.fromRGB(255, 110, 170), Action = "ToggleDaily", OpenState = "DailyOpen" },
@@ -52,56 +58,45 @@ function TopBarController.start()
     local bar = Ui.new("Frame", {
         Name = "Bar",
         AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -16, 0, 12),
+        Position = UDim2.new(1, -MARGIN, 0, MARGIN),
         Size = UDim2.fromOffset(0, BUTTON),
         AutomaticSize = Enum.AutomaticSize.X,
         BackgroundTransparency = 1,
         Parent = gui,
     })
-    local list = Ui.list(bar, 10, Enum.FillDirection.Horizontal)
+    local list = Ui.list(bar, GAP, Enum.FillDirection.Horizontal)
     list.HorizontalAlignment = Enum.HorizontalAlignment.Right
     local scale = Ui.new("UIScale", { Parent = bar })
 
+    -- Roblox's own player list sits in the same corner and swallows every click on these
+    -- buttons (and on the side buttons under them when the server is full). The game has
+    -- its own Top 10 and Team windows, so the list is turned off.
+    task.spawn(function()
+        for _ = 1, 10 do
+            if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, false) then
+                break
+            end
+            task.wait(0.5)
+        end
+    end)
+
     local entries = {}
     for index, spec in BUTTONS do
-        local button = Ui.new("TextButton", {
+        local nav = Kit.navButton(bar, {
             Name = "TopButton_" .. spec.Id,
-            LayoutOrder = index,
-            Size = UDim2.fromOffset(BUTTON, BUTTON),
-            BackgroundColor3 = T.Card,
-            BackgroundTransparency = 0.04,
-            AutoButtonColor = false,
-            Text = "",
-            Parent = bar,
+            Icon = spec.Icon,
+            Text = K("top." .. spec.Id),
+            Color = spec.Color,
+            Order = index,
+            Size = BUTTON,
+            OnClick = function()
+                UiBus.call(spec.Action)
+            end,
         })
-        Ui.corner(button, BUTTON / 2)
-        local stroke = Ui.stroke(button, spec.Color:Lerp(T.Card, 0.35), 2.5)
-        local icon = Ui.text(button, spec.Icon, 34, { Name = "Icon", Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 44), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false })
-        Ui.fit(Ui.text(button, K("top." .. spec.Id), 11, { Name = "Label", Position = UDim2.new(0, 6, 1, -26), Size = UDim2.new(1, -12, 0, 16), Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false }))
-        local badge = Ui.text(button, "!", 13, {
-            Name = "Badge",
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, 4, 0, -4),
-            Size = UDim2.fromOffset(24, 24),
-            BackgroundColor3 = T.Danger,
-            BackgroundTransparency = 0,
-            Font = Enum.Font.GothamBlack,
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextWrapped = false,
-            Visible = false,
-            ZIndex = 3,
-        })
-        Ui.corner(badge, 12)
-        Ui.stroke(badge, Color3.new(1, 1, 1), 1.5)
-        Anim.press(button, "Click")
-        button.Activated:Connect(function()
-            UiBus.call(spec.Action)
-        end)
-        local entry = { Button = button, Stroke = stroke, Icon = icon, Badge = badge, Spec = spec }
+        local entry = { Button = nav.Button, Stroke = nav.Stroke, Icon = nav.Icon, Badge = nav.Badge, Spec = spec, Nav = nav }
         entries[spec.Id] = entry
         UiBus.observe(spec.OpenState, function(open)
-            button.BackgroundColor3 = if open then spec.Color:Lerp(T.Card, 0.7) else T.Card
-            stroke.Color = if open then spec.Color else spec.Color:Lerp(T.Card, 0.35)
+            nav.setOpen(open == true)
         end)
     end
 
@@ -140,11 +135,11 @@ function TopBarController.start()
     local boost = Ui.text(gui, "", 15, {
         Name = "Boost",
         AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -16, 0, 12 + BUTTON + 8),
+        Position = UDim2.new(1, -MARGIN, 0, MARGIN + BUTTON + GAP),
         Size = UDim2.fromOffset(170, 34),
         BackgroundColor3 = Color3.fromRGB(40, 32, 8),
         BackgroundTransparency = 0,
-        Font = Enum.Font.GothamBlack,
+        Font = Kit.Font.Display,
         TextColor3 = Color3.fromRGB(255, 214, 60),
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
@@ -152,11 +147,11 @@ function TopBarController.start()
     })
     Ui.corner(boost, 17)
     Ui.stroke(boost, Color3.fromRGB(255, 200, 40), 1.5)
-    local currentScale = 1
+    local currentScale, currentSize = 1, BUTTON
     local function publishBottom()
-        local bottom = 12 + BUTTON * currentScale
+        local bottom = MARGIN + currentSize * currentScale
         if boost.Visible then
-            bottom = 12 + (BUTTON + 8) * currentScale + boost.Size.Y.Offset
+            bottom += GAP * currentScale + boost.Size.Y.Offset
         end
         UiBus.set("TopBarBottom", math.ceil(bottom))
     end
@@ -190,24 +185,41 @@ function TopBarController.start()
 
     local function fit()
         local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-        local s = math.clamp(viewport.X / 1600, 0.6, 1.05)
+        -- phones: icon-only buttons at full size, like the side buttons
+        local compact = viewport.Y < Kit.CompactHeight
+        local s = if compact then 1 else Kit.hudScale(viewport)
+        local size = if compact then BUTTON_COMPACT else BUTTON
+        for _, entry in entries do
+            entry.Nav.setCompact(compact, size)
+        end
+        bar.Size = UDim2.fromOffset(0, size)
+        list.Padding = UDim.new(0, if compact then 6 else GAP)
         scale.Scale = s
-        currentScale = s
-        boost.Position = UDim2.new(1, -16, 0, 12 + (BUTTON + 8) * s)
+        currentScale, currentSize = s, size
+        boost.Position = UDim2.new(1, -MARGIN, 0, MARGIN + (size + GAP) * s)
         publishBottom()
     end
     Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
     fit()
 
-    -- gentle bob on the starter star
-    local t = 0
-    RunService.RenderStepped:Connect(FrameBudget.wrap("TopBar", function(dt)
-        t += dt
-        if starter.Button.Visible then
-            starter.Icon.Rotation = math.sin(t * 3) * 12
-            starter.Stroke.Transparency = (math.sin(t * 4) + 1) * 0.25
+    -- The starter star rocks gently while the button shows (two looping tweens, no per-frame
+    -- code); they stop when the pack is owned.
+    local rock = TweenService:Create(starter.Icon, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 12 })
+    local glow = TweenService:Create(starter.Stroke, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.5 })
+    local function shine()
+        if starter.Button.Visible and Anim.enabled() then
+            starter.Icon.Rotation = -12
+            rock:Play()
+            glow:Play()
+        else
+            rock:Cancel()
+            glow:Cancel()
+            starter.Icon.Rotation = 0
+            starter.Stroke.Transparency = 0
         end
-    end))
+    end
+    starter.Button:GetPropertyChangedSignal("Visible"):Connect(shine)
+    shine()
 end
 
 return TopBarController
