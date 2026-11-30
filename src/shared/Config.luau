@@ -352,6 +352,13 @@ local Config = {
         },
     },
 
+    -- Pop-ups that open by themselves wait this many seconds of play after the intro (and
+    -- for nothing else to be open, Client/Util/PopupGate): let the player play first.
+    Popups = {
+        DailyAfterSeconds = 45,
+        StarterPackAfterSeconds = 240,
+    },
+
     -- Starter Pack (StarterPackService): sold for Robux with a game pass. Put the pass id
     -- here once it is made on the Creator Hub (Monetization > Passes). While it is 0 the
     -- pack can only be "bought" in Studio, for testing.

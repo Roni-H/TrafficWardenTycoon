@@ -24,6 +24,8 @@ local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
+local PopupGate = require(Util:WaitForChild("PopupGate"))
+local Config = require(Shared:WaitForChild("Config"))
 
 local L, K = Locale.get, Locale.token
 local GOLD = Color3.fromRGB(255, 200, 50)
@@ -266,29 +268,11 @@ function DailyController.start()
         end
     end)
 
-    -- the server asks to show it (a reward is waiting); wait for the intro / other popups
+    -- the server asks to show it (a reward is waiting): after a little play (Config.Popups),
+    -- never on top of the Starter Pack offer
     Remotes.get("DailyRewardOpen").OnClientEvent:Connect(function()
         task.spawn(function()
-            task.wait(1)
-            while UiBus.get("IntroPlaying") do
-                task.wait(0.5)
-            end
-            -- brand-new players first get hooked: no pop-ups until the guide has shown the office and property
-            while true do
-                local tutorial = ClientState.get("Tutorial")
-                local busy = UiBus.get("TabletOpen") or UiBus.get("UpgradesOpen") or UiBus.get("CarsOpen")
-                    or UiBus.get("PhoneOpen") or UiBus.get("ComputerOpen")
-                if not busy and not (tutorial and tutorial.Step and tutorial.Step <= 6) then -- 6 = Property (TutorialService.STEPS)
-                    break
-                end
-                task.wait(1)
-            end
-            -- the Starter Pack offer comes first; the daily reward right after it
-            task.wait(4)
-            while UiBus.get("StarterOpen") do
-                task.wait(0.5)
-            end
-            task.wait(0.8)
+            PopupGate.wait(Config.Popups.DailyAfterSeconds, { "StarterOpen" })
             DailyController.open()
         end)
     end)

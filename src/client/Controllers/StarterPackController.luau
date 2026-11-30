@@ -26,6 +26,8 @@ local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
+local PopupGate = require(Util:WaitForChild("PopupGate"))
+local Config = require(Shared:WaitForChild("Config"))
 local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
 
 local L, K = Locale.get, Locale.token
@@ -235,7 +237,7 @@ function StarterPackController.start()
         end
     end)
 
-    -- once per session, right after the intro
+    -- once per session, after a few minutes of play (Config.Popups)
     local shown = false
     Remotes.get("StarterPackOpen").OnClientEvent:Connect(function()
         if shown then
@@ -243,21 +245,7 @@ function StarterPackController.start()
         end
         shown = true
         task.spawn(function()
-            task.wait(1)
-            while UiBus.get("IntroPlaying") do
-                task.wait(0.5)
-            end
-            -- brand-new players first get hooked: no pop-ups until the guide has shown the office and property
-            while true do
-                local tutorial = ClientState.get("Tutorial")
-                local busy = UiBus.get("TabletOpen") or UiBus.get("UpgradesOpen") or UiBus.get("CarsOpen")
-                    or UiBus.get("PhoneOpen") or UiBus.get("ComputerOpen")
-                if not busy and not (tutorial and tutorial.Step and tutorial.Step <= 6) then -- 6 = Property (TutorialService.STEPS)
-                    break
-                end
-                task.wait(1)
-            end
-            task.wait(1.5)
+            PopupGate.wait(Config.Popups.StarterPackAfterSeconds, { "DailyOpen" })
             local pack = ClientState.get("StarterPack")
             if not (pack and pack.Owned) then
                 StarterPackController.open()

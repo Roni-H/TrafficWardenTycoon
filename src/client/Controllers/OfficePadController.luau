@@ -649,7 +649,14 @@ local function sync()
             local pad = makePad("Desk", cf.Position + Vector3.new(0, 0.2, 0), Color3.fromRGB(70, 220, 120), "\u{1F5A5}\u{FE0F}", L("office.pad_desk"), cost)
             pad.Action = function()
                 local remote = Remotes.getFunction("HQAction")
-                return remote:InvokeServer("autoPlace", { item = "Workstation" })
+                local ok, result = remote:InvokeServer("autoPlace", { item = "Workstation" })
+                -- the desk appears right where the player stands on the pad: step out of it
+                -- once it is drawn
+                local Unstuck = require(script.Parent:WaitForChild("UnstuckController"))
+                for _, delay in { 0.25, 0.8 } do
+                    task.delay(delay, Unstuck.free)
+                end
+                return ok, result
             end
         end
     end
