@@ -35,15 +35,15 @@ local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChi
 
 local L, K = Locale.get, Locale.token
 
--- Must match TutorialService.STEPS (v3): one car, then straight into the office.
-local STEPS = { "Inspect", "Decide", "Desk", "Hire", "Property", "Upgrade", "Level5", "PatrolCar", "Level10" }
+-- Must match TutorialService.STEPS (v4): one car, the first repair, then into the office.
+local STEPS = { "Inspect", "Decide", "Repair", "Desk", "Hire", "Property", "Upgrade", "Level5", "PatrolCar", "Level10" }
 local ICONS = {
-    Inspect = "\u{1F50D}", Decide = "\u{1F9FE}", Desk = "\u{1F5A5}\u{FE0F}", Hire = "\u{1F9D1}\u{200D}\u{1F4BC}",
+    Inspect = "\u{1F50D}", Decide = "\u{1F9FE}", Repair = "\u{1F527}", Desk = "\u{1F5A5}\u{FE0F}", Hire = "\u{1F9D1}\u{200D}\u{1F4BC}",
     Property = "\u{1F3E0}", Upgrade = "\u{2B06}\u{FE0F}", Level5 = "\u{2B50}", PatrolCar = "\u{1F693}", Level10 = "\u{1F3C6}",
 }
 -- Where the world arrow points for each step.
 local TARGET = {
-    Inspect = "Car", Decide = "Car",
+    Inspect = "Car", Decide = "Car", Repair = "RepairKit",
     Desk = "Pad_Desk", Hire = "Pad_Hire",
     Property = "Office", -- only while the player is away from the lot
 }
@@ -352,6 +352,9 @@ function TutorialController.start()
                 return nil -- on the lot: the Property button is lit instead
             end
             return PlotLayout.myPoint(Vector3.new(0, 3, -30))
+        elseif kind == "RepairKit" then
+            local kit = UiBus.get("RepairKit") -- RepairController's toolbox
+            return kit and kit.Parent and kit:GetPivot().Position + Vector3.new(0, 2, 0)
         elseif kind == "Computer" then
             local screen = CollectionService:GetTagged(Config.Company.ComputerTag)[1]
             return screen and screen.Position

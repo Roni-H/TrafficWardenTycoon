@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Onboarding = require(Shared:WaitForChild("Onboarding"))
 local PlotLayout = require(Shared:WaitForChild("PlotLayout"))
 
 local Client = script.Parent.Parent
@@ -46,7 +47,11 @@ local function mineSource()
     local view = ClientState.get("HQView")
     local company = ClientState.get("Company")
     local name = (view and view.CompanyName ~= "" and view.CompanyName) or (company and company.Name) or ""
-    return ClientState.get("HQ"), (view and view.Level) or ClientState.get("Level"), { Name = name }, (view and view.Upgrades) or ClientState.get("Upgrades")
+    -- a new player's own office is the uncle's run-down one until the first repair
+    -- (a party co-owner works in someone else's office: that one is never run-down)
+    local tutorial = ClientState.get("Tutorial")
+    local rundown = PlotLayout.myPlot() == PlotLayout.ownPlot() and Onboarding.isRundown(tutorial and tutorial.Step)
+    return ClientState.get("HQ"), (view and view.Level) or ClientState.get("Level"), { Name = name, Rundown = rundown }, (view and view.Upgrades) or ClientState.get("Upgrades")
 end
 
 local function startMine()
@@ -115,7 +120,7 @@ function HQRenderer.start()
     local player = Players.LocalPlayer
     PlotLayout.waitOwnPlot()
     startMine()
-    for _, key in { "HQ", "HQView", "Level", "Company", "Upgrades" } do
+    for _, key in { "HQ", "HQView", "Level", "Company", "Upgrades", "Tutorial" } do
         ClientState.observe(key, function()
             if mine then
                 mine.render()

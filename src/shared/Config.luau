@@ -214,8 +214,8 @@ local Config = {
     -- New-player guide (TutorialService). Every finished step pays a little, so the first
     -- minutes are a run of rewards and level-ups.
     Tutorial = {
-        StepXp = { Inspect = 10, Decide = 40, Desk = 30, Hire = 45, Property = 40, Upgrade = 40, Level5 = 60, PatrolCar = 80, Level10 = 100 },
-        StepMoney = { Inspect = 10, Decide = 60, Desk = 40, Hire = 60, Property = 60, Upgrade = 80, Level5 = 150, PatrolCar = 200, Level10 = 500 },
+        StepXp = { Inspect = 10, Decide = 40, Repair = 30, Desk = 30, Hire = 45, Property = 40, Upgrade = 40, Level5 = 60, PatrolCar = 80, Level10 = 100 },
+        StepMoney = { Inspect = 10, Decide = 60, Repair = 20, Desk = 40, Hire = 60, Property = 60, Upgrade = 80, Level5 = 150, PatrolCar = 200, Level10 = 500 },
     },
 
     -- Parking signs in the map, made readable on the client (SignController).
@@ -227,6 +227,10 @@ local Config = {
     -- Opening cinematic and welcome (IntroController on the client).
     Intro = {
         SkipHoldSeconds = 0.6, -- hold Space (or the skip button) this long to skip
+        -- The first repair (Shared/Onboarding): the new company sign. The first ticket always
+        -- pays more than this (guide steps Inspect + Decide alone pay 70), so it is
+        -- affordable right after the first car even after a wrong answer.
+        RepairCost = 50,
     },
 
     Violations = {

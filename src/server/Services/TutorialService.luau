@@ -6,13 +6,15 @@
 
       1 Inspect    walk to the car the arrow shows, press E (CarInspected)
       2 Decide     pick the right answer (the first car is always a Rare one: big reveal)
-      3 Desk       walk onto the green desk pad in your office (first desk is free)
-      4 Hire       hold E on the blue pad: hire your first office warden (free)
-      5 Property   open the property tablet and build something / change the look
-      6 Upgrade    buy a first upgrade
-      7 Level5     reach level 5
-      8 PatrolCar  buy a patrol car (GearChanged)
-      9 Level10    reach level 10 -> done
+      3 Repair     hold E at the toolbox by the door: the uncle's run-down office gets its
+                   new company sign (RepairSign, Config.Intro.RepairCost, Shared/Onboarding)
+      4 Desk       walk onto the green desk pad in your office (first desk is free)
+      5 Hire       hold E on the blue pad: hire your first office warden (free)
+      6 Property   open the property tablet and build something / change the look
+      7 Upgrade    buy a first upgrade
+      8 Level5     reach level 5
+      9 PatrolCar  buy a patrol car (GearChanged)
+     10 Level10    reach level 10 -> done
 
     Progress is saved in data.Tutorial = { Step, Count, V }; Step > #STEPS means finished.
     The client (TutorialController) draws the card, the world arrow and the UI spotlight.
@@ -29,7 +31,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
 local Gear = require(ReplicatedStorage.Shared.Gear)
+local Locale = require(ReplicatedStorage.Shared.Locale)
+local Onboarding = require(ReplicatedStorage.Shared.Onboarding)
+local PlotLayout = require(ReplicatedStorage.Shared.PlotLayout)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
@@ -39,13 +45,23 @@ local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local TutorialService = {}
 
-local VERSION = 3
-local STEPS = { "Inspect", "Decide", "Desk", "Hire", "Property", "Upgrade", "Level5", "PatrolCar", "Level10" }
+local VERSION = 4
+local STEPS = { "Inspect", "Decide", "Repair", "Desk", "Hire", "Property", "Upgrade", "Level5", "PatrolCar", "Level10" }
 TutorialService.STEPS = STEPS
 local INDEX = {}
 for index, id in STEPS do
     INDEX[id] = index
 end
+assert(INDEX.Repair == Onboarding.REPAIR_STEP, "Onboarding.REPAIR_STEP must match TutorialService.STEPS")
+
+-- Saves from older guides: step index there -> step index now. v2 -> v3, then v3 -> v4.
+-- v2: Inspect, Decide, Three, Desk, Hire, Upgrade, Level5, PatrolCar, Level10
+-- v3: Inspect, Decide, Desk, Hire, Property, Upgrade, Level5, PatrolCar, Level10
+local MIGRATE = {
+    [2] = { 1, 2, 3, 3, 4, 6, 7, 8, 9 },
+    -- a v3 save past Decide has its office already: it skips Repair (never run-down)
+    [3] = { 1, 2, 4, 5, 6, 7, 8, 9, 10 },
+}
 
 local function state(player)
     local data = DataService.get(player)
@@ -145,7 +161,12 @@ local function catchUp(player)
         if data.Level >= 10 then
             setStep(player, #STEPS + 1)
         elseif tutorial.Step <= INDEX.Decide and (data.TotalTickets or 0) >= 1 then
-            setStep(player, INDEX.Desk)
+            -- the first ticket is in: on to the repair (TicketsChanged can come before
+            -- TicketIssued, so this must not jump past Repair)
+            setStep(player, INDEX.Repair)
+        elseif step == "Repair" and PlotLayout.hqPlotOf(player) ~= PlotLayout.plotOf(player) then
+            -- works in a party owner's office: that office is not theirs to repair
+            setStep(player, INDEX.Desk, true)
         elseif step == "Desk" and hasDesk(data) then
             setStep(player, INDEX.Hire)
         elseif step == "Hire" and hasStaff(data) then
@@ -200,15 +221,19 @@ function TutorialService.setup(player)
     end
     -- skipping steps of an old save on join pays nothing
     paying[player] = false
-    if tutorial and tutorial.V ~= VERSION then
-        -- saves from the old 9-step guide: restart at the closest new step, catchUp skips the rest
-        -- v2 order: Inspect, Decide, Three, Desk, Hire, Upgrade, Level5, PatrolCar, Level10
-        local fromV2 = { 1, 2, 3, 3, 4, 6, 7, 8, 9 }
-        tutorial.V = VERSION
-        if tutorial.Step <= #STEPS then
-            tutorial.Step = fromV2[tutorial.Step] or tutorial.Step
+    -- saves from an older guide: restart at the closest step now, catchUp skips the rest
+    while tutorial and (tutorial.V or 2) < VERSION do
+        local from = tutorial.V or 2
+        local map = MIGRATE[from]
+        if map then
+            if tutorial.Step > #map then
+                tutorial.Step = #STEPS + 1 -- finished there, finished here
+            else
+                tutorial.Step = map[tutorial.Step] or tutorial.Step
+            end
             tutorial.Count = 0
         end
+        tutorial.V = from + 1
     end
     catchUp(player)
     paying[player] = nil
@@ -242,6 +267,36 @@ function TutorialService.start()
         end
         setStep(player, #STEPS + 1, true)
         return true
+    end
+
+    -- Guide step Repair: the new company sign for the uncle's run-down office.
+    local repairing = {} -- [player] = true while a repair is being paid (no double charge)
+    Remotes.getFunction("RepairSign").OnServerInvoke = function(player)
+        if current(player) ~= "Repair" or repairing[player] then
+            return { ok = false }
+        end
+        local _, data = state(player)
+        local plot = PlotLayout.plotOf(player)
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not data or not plot or not root then
+            return { ok = false }
+        end
+        local kit = PlotLayout.point(plot, Onboarding.kitPoint(data.Level or 1))
+        local offset = root.Position - kit
+        if Vector2.new(offset.X, offset.Z).Magnitude > Onboarding.REPAIR_DISTANCE then
+            return { ok = false, reason = Locale.token("repair.too_far") }
+        end
+        local cost = Config.Intro.RepairCost
+        repairing[player] = true
+        local paid = EconomyService.spend(player, cost)
+        if paid then
+            advanceFrom(player, "Repair")
+        end
+        repairing[player] = nil
+        if not paid then
+            return { ok = false, reason = Locale.token("repair.need_money", { amount = Format.money(cost) }) }
+        end
+        return { ok = true }
     end
     game:GetService("Players").PlayerRemoving:Connect(function(player)
         visits[player] = nil

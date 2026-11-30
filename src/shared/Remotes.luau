@@ -52,6 +52,7 @@ local FUNCTION_NAMES = {
     -- Patrol car (see GearService).
     "GearCall", -- (action: "callCar" | "dismissCar") -> { ok, reason? }
     "TutorialSkip", -- () -> boolean, ends the new-player guide (see TutorialService)
+    "RepairSign", -- () -> { ok, reason? } guide step Repair: buy the new company sign (see TutorialService)
     "QuestSkip", -- (questId: string) -> { ok, reason? } (see GoalService)
     "TaskAction", -- (action: "pin", taskId: string) -> { ok, reason? } (see TaskService)
     "StoreBuy", -- (itemId: string) -> { ok, reason?, prompted? } Robux store (see MonetizationService)

@@ -47,6 +47,7 @@ local RebirthController = require(Controllers.RebirthController)
 local VehicleController = require(Controllers.VehicleController)
 local RideController = require(Controllers.RideController)
 local QualityController = require(Controllers.QualityController)
+local RepairController = require(Controllers.RepairController)
 
 -- The intro covers the screen first; it runs in its own thread while the rest starts.
 IntroController.start()
@@ -54,6 +55,7 @@ LocaleController.start()
 NotificationController.start()
 SignController.start()
 task.spawn(HQRenderer.start) -- waits for the player's plot
+task.spawn(RepairController.start) -- waits for the player's plot too
 BuildController.start()
 PhoneController.start()
 ComputerController.start()
@@ -86,3 +88,6 @@ RebirthController.start()
 VehicleController.start()
 RideController.start()
 QualityController.start()
+
+-- Every controller is up: the loading screen (ReplicatedFirst) can fade out now.
+Players.LocalPlayer:SetAttribute("ClientReady", true)

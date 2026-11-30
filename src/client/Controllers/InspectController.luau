@@ -3,8 +3,8 @@
     InspectController - the simple ticket screen. Press E at a parked car and this opens:
       * the car (plate, model, area, time)
       * five clue tiles that say in plain words what the sign, the payment, the parking
-        disc, the permit and the car's position are (new players get the important one
-        highlighted)
+        disc, the permit and the car's position are (the wrong one is always shown in red,
+        on every car and rarity, and the answers read from it get a red outline)
       * 3-4 big answers: the violations that fit, and "Parked legally". They always come in
         the clue tiles' order with "Parked legally" last, so they never jump around; each
         answer carries the icon of the clue it is read from, and pointing at an answer
@@ -144,7 +144,7 @@ function InspectController.start()
             TextXAlignment = Enum.TextXAlignment.Center,
             TextWrapped = false,
         })
-        clueTiles[index] = { Frame = tile, Stroke = stroke, Icon = icon, Title = title, Value = value, Verdict = verdict, Id = nil, BaseStroke = T.CardStroke }
+        clueTiles[index] = { Frame = tile, Stroke = stroke, Icon = icon, Title = title, Value = value, Verdict = verdict, Id = nil, BaseStroke = T.CardStroke, BaseThickness = 1 }
     end
 
     local question = Ui.text(content, K("inspect.question"), 15, { Size = UDim2.new(1, 0, 0, 20), Font = Enum.Font.GothamBold, LayoutOrder = 3, TextXAlignment = Enum.TextXAlignment.Center })
@@ -159,7 +159,7 @@ function InspectController.start()
         for _, tile in clueTiles do
             local on = clueId ~= nil and tile.Id == clueId
             tile.Stroke.Color = if on then T.Accent else tile.BaseStroke
-            tile.Stroke.Thickness = if on then 3 else 1
+            tile.Stroke.Thickness = if on then 3 else tile.BaseThickness
         end
     end
     for index = 1, 4 do
@@ -197,7 +197,8 @@ function InspectController.start()
         end)
         button.MouseLeave:Connect(function()
             Anim.tween(button, 0.1, { BackgroundColor3 = T.Tile })
-            stroke.Color = T.CardStroke
+            -- the answer read from the red clue keeps its red outline
+            stroke.Color = if button:GetAttribute("Bad") then T.Red else T.CardStroke
             highlightClue(nil)
         end)
         answerButtons[index] = { Button = button, Stroke = stroke, Icon = icon, Name = name, Desc = desc, Reward = reward }
@@ -534,8 +535,16 @@ function InspectController.start()
                 local fg, bg = Ui.tone(if clue.Tone == "none" then nil else clue.Tone)
                 tile.Frame.BackgroundColor3 = if clue.Tone == "none" then T.Card else bg
                 tile.BaseStroke = if clue.Tone == "none" then T.CardStroke else fg
+                -- the wrong clue stands out at a glance: thick red frame
+                tile.BaseThickness = if clue.Tone == "bad" then 3 else 1
                 tile.Value.TextColor3 = if clue.Tone == "none" then T.Text else fg
                 tile.Verdict.Text = if clue.Tone == "bad" then "\u{26A0}\u{FE0F}" elseif clue.Tone == "good" then "\u{2714}\u{FE0F}" else ""
+            end
+        end
+        local badClue = nil
+        for _, clue in view.Clues do
+            if clue.Tone == "bad" then
+                badClue = clue.Id
             end
         end
         highlightClue(nil)
@@ -545,6 +554,9 @@ function InspectController.start()
             if answer then
                 entry.Button:SetAttribute("Choice", answer.Id)
                 entry.Button:SetAttribute("Clue", answer.Clue)
+                local bad = badClue ~= nil and answer.Clue == badClue
+                entry.Button:SetAttribute("Bad", bad)
+                entry.Stroke.Color = if bad then T.Red else T.CardStroke
                 entry.Icon.Text = answer.Icon or "\u{1F9FE}"
                 Locale.bind(entry.Name, "Text", answer.Name)
                 Locale.bind(entry.Desc, "Text", answer.Desc)

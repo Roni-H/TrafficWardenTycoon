@@ -251,7 +251,7 @@ function DailyController.start()
                 local tutorial = ClientState.get("Tutorial")
                 local busy = UiBus.get("TabletOpen") or UiBus.get("UpgradesOpen") or UiBus.get("CarsOpen")
                     or UiBus.get("PhoneOpen") or UiBus.get("ComputerOpen")
-                if not busy and not (tutorial and tutorial.Step and tutorial.Step <= 5) then
+                if not busy and not (tutorial and tutorial.Step and tutorial.Step <= 6) then -- 6 = Property (TutorialService.STEPS)
                     break
                 end
                 task.wait(1)

@@ -26,6 +26,7 @@ messages and in-game text are in **English**.
   in Studio. Delete it there by hand.
 
 ```
+src/first/    -> ReplicatedFirst                   LoadingScreen.client.luau (runs before anything else)
 src/shared/   -> ReplicatedStorage.Shared          Config, Types, Remotes, Format, Upgrades
 src/server/   -> ServerScriptService.Server        Main.server.luau + Services/*
 src/client/   -> StarterPlayerScripts.Client       Main.client.luau + Controllers/*

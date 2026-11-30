@@ -60,7 +60,7 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
 - [x] Päivityskauppa-UI (client): `StoreController.luau` + `Computer/Sections/Shop.luau`
 - [x] Oikeat automallit, rarity-järjestelmä (harvinaiset/legendaariset autot GearServicessä)
 - [x] Äänet: `Util/Sfx.luau`, `Controllers/AudioController.luau`
-- [x] Tutoriaali: `TutorialService` – 9 askelta (inspect → desk → hire → property → upgrade →
+- [x] Tutoriaali: `TutorialService` – 10 askelta (inspect → decide → repair → desk → hire → property → upgrade →
       patrol car → level 5/10)
 - [x] Kävelynopeuden ja palkkioiden balansointi – ks. "Tehty 11/2026" (sakot +50 %, daily/tehtävät
       x1,5, työntekijät +25 %)
@@ -297,6 +297,20 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
         `ShoveIt:2`), lauta pyörähti ilmassa, ei virheitä. Kickflipiä/heelflipiä ei osunut arvontaan
 - [ ] Testaa playtestissä: laudat (asento R6-hahmolla ei ole tehty), tietokoneen siirto rakennustilassa,
       pienentyvä guide, iso minimappi ajossa, inspect autosta
+
+## Tehty 30.11.2026 – koodi tehty, playtest Rojon kanssa vielä tekemättä
+
+- [x] **Väärä vihje aina punaisena**: tarkastusnäkymän punainen vihje + punainen reunus oikeaan
+      vastaukseen kaikilla tasoilla ja rarityillä (ennen vain alle tason 10)
+- [x] **Latausruutu** (`src/first/LoadingScreen.client.luau`, ReplicatedFirst): pelin key art
+      himmennettynä, nimi, ohut latausviiva, tila englanniksi; odottaa `ClientReady`-attribuuttia
+- [x] **Uusi avaus: sedän toimisto** (ks. GAME_DESIGN "Avaus"): uusi `IntroController`,
+      `RepairController`, `Shared/Onboarding`, rähjäinen toimisto `HQRendererCore`ssa, oppaaseen
+      askel 3 Repair (`TutorialService` v4, vanhat v2/v3-tallennukset siirretään), `RepairSign`-remote,
+      tekstit `*_locale_onboarding` (8 kieltä). Vanhan intron tekstit poistettu.
+- [ ] **Playtest**: uusi pelaaja (Studio = tyhjä data): intro → eka auto → kyltin korjaus alle 30 s;
+      palaava pelaaja ei näe introa eikä rähjäistä toimistoa; skip-nappi; puhelimen näyttö
+- [ ] Tarkista ettei key art -kuvan Lamborghini-logo kaada moderointia (`rbxassetid://85461314420473`)
 
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 

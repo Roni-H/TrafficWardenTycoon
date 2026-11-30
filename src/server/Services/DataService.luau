@@ -57,7 +57,7 @@ local function defaultData()
         Owned = {}, -- [itemId] = count
         Equipped = {}, -- [slot] = itemId
         HQ = { Layout = 1, Style = {}, Items = {}, NextId = 1 },
-        Tutorial = { Step = 1, Count = 0, V = 3 }, -- see TutorialService
+        Tutorial = { Step = 1, Count = 0, V = 4 }, -- see TutorialService
         Quests = {}, -- see GoalService
         QuestSerial = 0,
         Visits = 0, -- joins so far (TutorialService: "Welcome" vs "Welcome back")

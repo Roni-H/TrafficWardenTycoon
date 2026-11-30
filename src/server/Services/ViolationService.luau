@@ -332,10 +332,11 @@ end
 -- Chooses spot + car facts for one new car. Returns spot, carData, truth (nil = legal).
 local function chooseCar(player, origin)
     local level = playerLevel(player)
-    -- New players (guide steps 1-3) get easy cars right next to them, even across the street.
+    -- New players (guide steps 1-4: Inspect, Decide, Repair, Desk) get easy cars right next to
+    -- them, even across the street.
     local data = DataService.get(player)
     local step = data and data.Tutorial and data.Tutorial.Step or 99
-    local spots = candidateSpots(player, level, origin, if step <= 3 then 7 else nil)
+    local spots = candidateSpots(player, level, origin, if step <= 4 then 7 else nil)
     if #spots == 0 then
         return nil
     end
@@ -354,7 +355,7 @@ local function chooseCar(player, origin)
     end
     local observed = nowMinute()
 
-    if step <= 3 then
+    if step <= 4 then
         table.sort(spots, function(x, y)
             return (x.Position - origin).Magnitude < (y.Position - origin).Magnitude
         end)
@@ -1560,7 +1561,6 @@ local CLUE_OF = {
     WrongPermit = "Permit", DisabledBay = "Permit", LoadingZone = "Permit",
     Sidewalk = "Position", DoubleParked = "Position", OutsideLines = "Position",
 }
-local HINT_LEVEL = 10 -- below this level the clue that matters is highlighted
 -- Answers are always listed in the clue tiles' order (and "Parked legally" last), so a
 -- violation keeps its place on screen from car to car instead of jumping around.
 local CLUE_ORDER = { Sign = 1, Payment = 2, Disc = 3, Permit = 4, Position = 5 }
@@ -1592,11 +1592,10 @@ local function inspectView(player, plateArg)
     local level = playerLevel(player)
     local truth = case.Violation and case.Violation.Id
     local reason = truth and CLUE_OF[truth]
-    local hint = level < HINT_LEVEL
+    -- Every car, every level and every rarity: the clue that is wrong is shown in red (and a
+    -- legal car shows all green), so ticketing is about reading the car, not guessing.
+    local hint = true
     local function tone(category)
-        if not hint then
-            return "none"
-        end
         if reason == category then
             return "bad"
         end
