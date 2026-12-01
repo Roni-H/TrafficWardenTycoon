@@ -1,3 +1,5 @@
+-- DISABLED in Studio (Enabled = false) since 2026-12-01: replaced by src/client/Traffic/TrafficCars
+-- (in the repo, steers cars to city events). Kept for reference only.
 -- Client-side ambient traffic: cars follow the right-hand lanes, turn at junctions,
 -- use the roundabout, keep distance and stop for players and drivable cars.
 local RunService = game:GetService("RunService")

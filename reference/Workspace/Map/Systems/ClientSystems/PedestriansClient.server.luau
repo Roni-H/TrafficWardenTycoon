@@ -3,8 +3,8 @@
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local D = require(script.Parent:WaitForChild("CityData"))
-local NUM = 90
-local SHOW_R = 230
+local NUM = 30 -- was 90: a few people, less work (2026-12-01)
+local SHOW_R = 170
 local INSET = 7.2
 local Y = D.SWY
 local folder = Instance.new("Folder") folder.Name = "Pedestrians" folder.Parent = workspace

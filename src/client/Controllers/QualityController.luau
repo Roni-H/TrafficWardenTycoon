@@ -5,7 +5,9 @@
     On a phone (touch, no keyboard) or when the player has set Roblox's graphics quality low
     (1-4 of 10), the costly full-screen effects in Lighting are switched off on this client
     only: SunRays, Bloom and DepthOfField. ColorCorrection and Atmosphere stay - they are
-    cheap and set the city's look. Changing the graphics slider re-checks at once.
+    cheap and set the city's look. Global shadows go too: with ~30 000 shadow-casting parts
+    in the city they are one of the biggest costs on a weak GPU. Changing the graphics
+    slider re-checks at once.
 ]]
 
 local Lighting = game:GetService("Lighting")
@@ -17,6 +19,7 @@ local HEAVY = { SunRaysEffect = true, BloomEffect = true, DepthOfFieldEffect = t
 local LOW_QUALITY = 4 -- Roblox quality levels 1..LOW_QUALITY count as low
 
 local original = {} -- [effect] = Enabled as the map set it
+local originalShadows = nil -- Lighting.GlobalShadows as the map set it
 
 local function isPhone(): boolean
     return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -45,6 +48,10 @@ local function apply()
             effect.Enabled = original[effect] and not light
         end
     end
+    if originalShadows == nil then
+        originalShadows = Lighting.GlobalShadows
+    end
+    Lighting.GlobalShadows = originalShadows and not light
 end
 
 function QualityController.start()

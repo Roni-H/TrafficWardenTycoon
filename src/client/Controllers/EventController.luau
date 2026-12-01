@@ -3,7 +3,13 @@
     EventController - banner for the running city event (EventService on the server puts
     it on Workspace attributes): name, area, reward multiplier and time left. Players
     below the event's level see when it opens.
+
+    The event's hotspot (CityEventCenter) gets a beacon in the world, seen from across the
+    city: a pulsing beam of light, a glowing ring over the busy streets (HotspotRadius) and
+    the event's icon and name on top. Cars drive there (Client/Traffic/TrafficCars).
 ]]
+
+local TweenService = game:GetService("TweenService")
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,7 +28,58 @@ local ClientState = require(Util:WaitForChild("ClientState"))
 
 local K = Locale.token
 
-local ICONS = { Rush = "\u{1F6A6}", Concert = "\u{1F3B6}" }
+local BEAM_HEIGHT = 160
+local BEACON_COLOR = Color3.fromRGB(255, 204, 0)
+
+-- The beacon over an event's hotspot (drawn on this client only).
+local function buildBeacon(center, eventType)
+    local folder = Instance.new("Folder")
+    folder.Name = "EventBeacon"
+    local function part(size, cframe, transparency, shape)
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.CastShadow = false
+        p.Material = Enum.Material.Neon
+        p.Color = BEACON_COLOR
+        p.Shape = shape or Enum.PartType.Cylinder
+        p.Size = size
+        p.CFrame = cframe
+        p.Transparency = transparency
+        p.Parent = folder
+        return p
+    end
+    local ground = center.Y
+    -- the beam: a tall cylinder standing up (a cylinder's axis is its X)
+    local beam = part(Vector3.new(BEAM_HEIGHT, 6, 6), CFrame.new(center.X, ground + BEAM_HEIGHT / 2, center.Z) * CFrame.Angles(0, 0, math.rad(90)), 0.55)
+    local radius = Config.Events.HotspotRadius or 110
+    local ring = part(Vector3.new(0.2, radius * 2, radius * 2), CFrame.new(center.X, ground + 0.35, center.Z) * CFrame.Angles(0, 0, math.rad(90)), 0.9)
+    TweenService:Create(beam, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.8 }):Play()
+    TweenService:Create(ring, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.96 }):Play()
+    -- icon and name on top, readable from far away
+    local anchor = part(Vector3.new(1, 1, 1), CFrame.new(center.X, ground + BEAM_HEIGHT * 0.55, center.Z), 1, Enum.PartType.Block)
+    local board = Instance.new("BillboardGui")
+    board.Size = UDim2.fromOffset(240, 70)
+    board.AlwaysOnTop = true
+    board.MaxDistance = 3000
+    board.LightInfluence = 0
+    board.Adornee = anchor
+    board.Parent = anchor
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.Font = Enum.Font.FredokaOne
+    label.TextScaled = true
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.TextStrokeTransparency = 0.2
+    label.TextStrokeColor3 = Color3.fromRGB(60, 40, 0)
+    Locale.bind(label, "Text", Locale.format("{icon} {name}", { icon = eventType.Icon or "\u{2B50}", name = K("event." .. eventType.Id .. ".name") }))
+    label.Parent = board
+    folder.Parent = Workspace
+    return folder
+end
 
 local EventController = {}
 
@@ -99,11 +156,28 @@ function EventController.start()
 
     local shownId = nil
     local endingTold = nil -- id .. end time of the event we already said is ending
+    local beacon, beaconKey = nil, nil
+    local function refreshBeacon(eventType, live)
+        local center = Workspace:GetAttribute("CityEventCenter")
+        local key = if live and eventType and typeof(center) == "Vector3" then eventType.Id .. tostring(center) else nil
+        if key == beaconKey then
+            return
+        end
+        if beacon then
+            beacon:Destroy()
+            beacon = nil
+        end
+        beaconKey = key
+        if key then
+            beacon = buildBeacon(center, eventType)
+        end
+    end
     local function refresh()
         local id = Workspace:GetAttribute("CityEvent") or ""
         local eventType = typesById[id]
         local ends = Workspace:GetAttribute("CityEventEnds") or 0
         local left = ends - Workspace:GetServerTimeNow()
+        refreshBeacon(eventType, eventType ~= nil and left > 0)
         if not eventType or left <= 0 then
             if banner.Visible then
                 Anim.tween(banner, 0.25, { Position = UDim2.new(0, -270, 0, bannerY) })
@@ -124,7 +198,7 @@ function EventController.start()
             banner.Visible = true
             banner.Position = UDim2.new(0, -270, 0, bannerY)
             Anim.tween(banner, 0.4, { Position = UDim2.new(0, 14, 0, bannerY) }, Enum.EasingStyle.Back)
-            icon.Text = ICONS[id] or "\u{2B50}"
+            icon.Text = eventType.Icon or "\u{2B50}"
             Locale.bind(title, "Text", K("event." .. id .. ".name"))
         end
         if unlocked then

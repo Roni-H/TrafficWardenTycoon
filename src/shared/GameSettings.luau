@@ -43,10 +43,12 @@ local GameSettings = {
     LevelXpPerLevel = 15,
 
     -- PARKED CARS IN THE CITY ------------------------------------------------------------
-    CarsBase = 36, -- cars on the server: CarsBase + CarsPerPlayer x players ...
-    CarsPerPlayer = 12,
-    CarsMax = 130, -- ... but never more than this (server performance!)
-    CarsNearPlayer = 8, -- each player always has at least this many cars close by
+    -- Every parked car is drawn on every player's device (the map shows them all), so the
+    -- total matters more than it seems: 6 players = 24 + 10 x 6 = 84 cars.
+    CarsBase = 24, -- cars on the server: CarsBase + CarsPerPlayer x players ...
+    CarsPerPlayer = 10,
+    CarsMax = 90, -- ... but never more than this (performance on every device!)
+    CarsNearPlayer = 6, -- each player always has at least this many cars close by
     CarLifetimeSeconds = 240, -- an untouched car drives off after this long
 
     -- OFFICE STAFF (hired wardens) -------------------------------------------------------
@@ -70,9 +72,15 @@ local GameSettings = {
     RunnerSeconds = 9, -- time to decide before the runner reaches the car
     ExcuseChance = 0.15, -- chance the driver argues after a ticket (level 3+)
 
+    -- LIFE IN THE CITY (drawn on each player's own device: no cost for the server) ------
+    TrafficCars = 8, -- cars driving the streets around the player (computer)
+    TrafficCarsPhone = 4, -- ... on a phone
+    ParkArriveSeconds = 6, -- a new parked car first drives into its bay; it can be ticketed after this
+
     -- CITY EVENTS ------------------------------------------------------------------------
-    EventEverySeconds = 600, -- a new city event this often ...
+    EventEverySeconds = 360, -- a new city event this often ...
     EventLastsSeconds = 180, -- ... lasting this long
+    EventFirstAfterSeconds = 120, -- the first one this long after the server starts
 
     -- POP-UPS (they wait this long after joining, so the player plays first) -------------
     DailyRewardAfterSeconds = 45,

@@ -356,16 +356,23 @@ local function chooseCar(player, origin, near)
         end
         spots = close
     end
-    -- During a city event most new cars go to the event's area (if it is near enough).
+    -- During a city event most new cars go to the event's hotspot (else its area), if it is
+    -- near enough: the street fills up and the cars are seen driving in.
     local event = EventService.forPlayer(player)
-    if event and random:NextNumber() < 0.65 then
-        local inArea = {}
+    if event and not near and random:NextNumber() < (Config.Events.HotspotShare or 0.65) then
+        local hot, inArea = {}, {}
+        local radius = Config.Events.HotspotRadius or 110
         for _, spot in spots do
             if (spot:GetAttribute("AreaId") or "CityCenter") == event.Area then
                 table.insert(inArea, spot)
+                if event.Center and (spot.Position - event.Center).Magnitude <= radius then
+                    table.insert(hot, spot)
+                end
             end
         end
-        if #inArea > 0 then
+        if #hot > 0 then
+            spots = hot
+        elseif #inArea > 0 then
             spots = inArea
         end
     end
@@ -478,11 +485,18 @@ local function localize(text, key)
     text.Text = Locale.get(key)
 end
 
+-- Plates, discs and permit cards: with up to Violations.MaxCount cars (all streamed to every
+-- client, for the map) these are the cars' biggest cost, so each one is drawn only close up
+-- (the inspection and the phone camera look from a few studs) and at a modest resolution.
+local CAR_TEXT_DISTANCE = 45
+local CAR_TEXT_PPS = 60
+
 local function surfaceGui(part, face, ppu)
     local gui = Instance.new("SurfaceGui")
     gui.Face = face or Enum.NormalId.Front
     gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-    gui.PixelsPerStud = ppu or 100
+    gui.PixelsPerStud = math.min(ppu or 100, CAR_TEXT_PPS)
+    gui.MaxDistance = CAR_TEXT_DISTANCE
     gui.LightInfluence = 0.25
     gui.Parent = part
     return gui
@@ -969,6 +983,13 @@ local function spawnFor(player, near)
     car:SetAttribute("Plate", plate) -- only the plate is public; the truth stays here
     car:SetAttribute("OwnerId", player.UserId) -- the warden this car was spawned for (tutorial arrow)
     car:SetAttribute("RarityId", rarity.Id) -- every car has a rarity (Basic = the common one)
+    -- It drives into its bay first (Client/Traffic/Arrivals draws that): no inspecting before
+    -- ArriveUntil. Ground = where the car stands, its front along LookVector.
+    local arriveSeconds = Config.Life.ArriveSeconds or 0
+    car:SetAttribute("Ground", groundCF)
+    if arriveSeconds > 0 then
+        car:SetAttribute("ArriveUntil", Workspace:GetServerTimeNow() + arriveSeconds)
+    end
     local params = bodyParams(body)
     -- The details are placed with rays against the body, so it must be in the world.
     car.Parent = violationsFolder
@@ -1039,6 +1060,15 @@ local function spawnFor(player, near)
     prompt.RequiresLineOfSight = false
     prompt.Parent = body
     case.Prompt = prompt
+    if arriveSeconds > 0 then
+        case.ArriveUntil = car:GetAttribute("ArriveUntil")
+        prompt.Enabled = false
+        task.delay(arriveSeconds, function()
+            if not case.Despawning and prompt.Parent then
+                prompt.Enabled = true
+            end
+        end)
+    end
     prompt.Triggered:Connect(function(who)
         if not case.Ticketed and not inVehicle(who) then
             case.LastTouch = os.clock()
@@ -1241,6 +1271,7 @@ local function buildTowTruck(cframe)
     CollectionService:AddTag(beacon, HAZARD_TAG)
     for _, face in { Enum.NormalId.Left, Enum.NormalId.Right } do
         local gui = surfaceGui(cab, face, 40)
+        gui.MaxDistance = 150 -- the tow truck's sign is read from across the street
         local text = label(gui, { Size = UDim2.fromScale(0.9, 0.4), Position = UDim2.fromScale(0.05, 0.3), TextColor3 = Color3.fromRGB(30, 30, 34) })
         localize(text, "tow.truck_text")
     end
@@ -1386,6 +1417,9 @@ local function getCase(plateArg)
     if case and case.Despawning and not case.Ticketed then
         return nil
     end
+    if case and case.ArriveUntil and Workspace:GetServerTimeNow() < case.ArriveUntil then
+        return nil -- still driving into its bay
+    end
     return case
 end
 
@@ -1396,6 +1430,7 @@ local function onScan(player)
     local best, bestDistance = nil, StatService.get(player, "ScanDistance")
     for _, case in cases do
         local finished = case.Ticketed or case.Despawning or case.Cleared[player.UserId] or case.Failed[player.UserId]
+            or (case.ArriveUntil and Workspace:GetServerTimeNow() < case.ArriveUntil)
         if not finished then
             local distance = distanceTo(player, case)
             if distance <= bestDistance then

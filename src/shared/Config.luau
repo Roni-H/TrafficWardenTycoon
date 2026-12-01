@@ -253,7 +253,7 @@ local Config = {
         BaseCount = S.CarsBase,
         PerPlayer = S.CarsPerPlayer,
         -- Hard ceiling, also during Rush/Concert events (CarMultiplier). Today's worst case is
-        -- (36 + 12 x 6 plots) x 1.6 = 173, so capped; raise this with care if PlotLayout.Count grows,
+        -- (24 + 10 x 6 plots) x 1.25 = 105, so capped; raise this with care if PlotLayout.Count grows,
         -- every car is server parts plus replication to every player.
         MaxCount = S.CarsMax,
         SpawnIntervalSeconds = 1,
@@ -355,17 +355,43 @@ local Config = {
             TrueChance = 0.4, -- share of excuses that are true
         },
     },
-    -- City events: every IntervalSeconds one runs for DurationSeconds in one area.
+    -- City events: every IntervalSeconds one runs for DurationSeconds in one area, around a
+    -- hotspot (a busy street of that area, HotspotRadius studs): most new cars park there,
+    -- and they are seen driving in (Client/Traffic). Icon = the banner's and the beacon's.
     Events = {
-        FirstDelaySeconds = 240,
+        FirstDelaySeconds = S.EventFirstAfterSeconds,
         IntervalSeconds = S.EventEverySeconds,
         DurationSeconds = S.EventLastsSeconds,
+        HotspotRadius = 110,
+        HotspotShare = 0.75, -- share of an event player's new cars that go to the hotspot
+        HotspotAwayFromHQ = 60, -- studs: never a hotspot in (or this close to) the HQ Park
         Types = {
-            { Id = "Rush", UnlockLevel = 38, RewardMultiplier = 1.5, CarMultiplier = 1.5, VipChance = 0,
+            { Id = "Market", UnlockLevel = 3, RewardMultiplier = 1.3, CarMultiplier = 1.15, VipChance = 0, Icon = "🛍️",
+              Areas = { "CityCenter", "Downtown" } },
+            { Id = "Festival", UnlockLevel = 7, RewardMultiplier = 1.5, CarMultiplier = 1.2, VipChance = 0, Icon = "🎪",
+              Areas = { "CityCenter", "Northside", "Downtown" } },
+            { Id = "Rush", UnlockLevel = 12, RewardMultiplier = 1.5, CarMultiplier = 1.25, VipChance = 0, Icon = "🚦",
               Areas = { "CityCenter", "Downtown", "Northside", "Westside" } },
-            { Id = "Concert", UnlockLevel = 48, RewardMultiplier = 2, CarMultiplier = 1.6, VipChance = 0.3,
+            { Id = "Football", UnlockLevel = 20, RewardMultiplier = 1.8, CarMultiplier = 1.25, VipChance = 0.1, Icon = "⚽",
+              Areas = { "CityCenter", "ArenaDistrict" } },
+            { Id = "Concert", UnlockLevel = 30, RewardMultiplier = 2, CarMultiplier = 1.25, VipChance = 0.3, Icon = "🎶",
               Areas = { "ArenaDistrict" } },
         },
+    },
+
+    -- Life in the city (Client/Traffic: drawn on each client only). Counts are the most at
+    -- once around the player; far ones are taken away and new ones start out of sight.
+    Life = {
+        Cars = S.TrafficCars,
+        CarsPhone = S.TrafficCarsPhone,
+        CarRadius = 320, -- cars live within this many studs of the camera
+        CarSpawnMin = 110, -- ... and start at least this far away (no popping in)
+        CarSpeed = 30, -- studs per second on a straight street
+        TurnSpeed = 13, -- through a crossing
+        EventCars = 3, -- extra cars near a running event's hotspot
+        ArriveSeconds = S.ParkArriveSeconds, -- a new parked car drives into its bay first
+        ArriveSeeDistance = 220, -- only players this close see it drive in (others: parked)
+        ArriveAtOnce = 4, -- at most this many seen driving in at the same time (the rest: parked)
     },
 
     -- Daily login streak (DailyService). One claim per UTC day; missing a day starts the

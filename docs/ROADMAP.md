@@ -421,6 +421,46 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
       (myöskään suoralla remote-kutsulla); ei virheitä Outputissa
 - [ ] Vielä testaamatta: puhelimen Roblox-nappi, "No thanks" ja laskurin loppuminen
 
+## Tehty 1.12.2026 – elämää kaupunkiin
+
+- [x] Liikenne pelaajan ympärillä (`Client/Traffic/TrafficCars`, tieverkko `Shared/Roads` +
+      `Shared/RoadGraph`, leivottu `tools/bake-roads.luau`), automallit
+      `ReplicatedStorage.TrafficKit` (`TrafficService`). Kartan Studio-skripti TrafficClient on pois
+      käytöstä; PedestriansClient jää
+- [x] Uudet sakotettavat autot ajavat ruutuunsa ennen kuin niitä voi tarkastaa (`Arrivals`,
+      `ArriveUntil` + `Ground`-attribuutit, `ViolationService.getCase`)
+- [x] Tapahtumia enemmän: 5 tyyppiä (taso 3:sta alkaen), 6 minuutin välein, keskipiste, jonne autot
+      ajavat ja pysäköivät, sekä valopylväs (`EventService`, `EventController`). Tekstit
+      `*_locale_events` (myös Rush- ja Concert-nimet, jotka puuttuivat 6 kielestä)
+- [x] **Playtest Studiossa 1.12.2026**: 16 autoa liikkuu ajosuuntaan (11–32 st/s); parkkiin ajava auto
+      etenee 56 → 0 studia noin 5 sekunnissa, ja nappi aktivoituu vasta sen jälkeen; Market-tapahtuman
+      valopylväs näkyy; Traffic 0,09 ms, Arrivals 0,02 ms ja kävelijät 0,06 ms ruutua kohden;
+      ei virheitä Outputissa
+- [ ] Vielä testaamatta: puhelin (8 autoa), useampi pelaaja, autojen ajo liikenneympyrän läpi
+      (risteyksenä), auton poisajo sakon jälkeen (ei vielä tehty)
+
+## Tehty 1.12.2026 – lagi pois, tapahtumat pois HQ-alueelta
+
+- [x] Parkkiautoja vähemmän mutta riittävästi kuudelle pelaajalle: 24 + 10 pelaajaa kohden, enintään 90
+      (ennen 36 + 12, enintään 130), ja lähellä aina vähintään 6. Tapahtumien autokerroin on 1,15–1,25
+- [x] Autojen kilvet ja muut SurfaceGuit piirretään vain lähelle (MaxDistance 45, ennen rajaton) ja
+      60 px/studi (ennen 100–120)
+- [x] Liikennettä 8 autoa (puhelimella 4) ilman varjoja, tapahtumaan 3 lisäautoa; kartan kävelijöitä
+      30 (ennen 90, Studio-skripti + reference-kopio); enintään 4 autoa ajaa parkkiin kerrallaan
+- [x] Tapahtuman keskipiste ei koskaan HQ-alueella (`EventService.inHQPark`); testattu 6 kertaa
+- [ ] Mittaamatta: todellinen FPS-ero (Studio rajoittaa taustalla 15 fps:ään), puhelin
+
+## Tehty 1.12.2026 – nopeat optimoinnit
+
+- [x] Streaming-kohdesäde 450 → 300 (Workspace.StreamingTargetRadius, karttamuutos Studiossa)
+- [x] Puhelimilla ja matalilla grafiikka-asetuksilla myös GlobalShadows pois (`QualityController`)
+- [x] 60 SurfaceGuille ilman piirtoetäisyyttä MaxDistance 150 (ruokarekat, parkourin checkpointit,
+      rakennusten kyltit; karttamuutos)
+- [x] Varjo pois 189 lasi-/läpinäkyvältä ja ohuelta koristeosalta (karttamuutos). Kartassa
+      ~29 000 varjon heittävää osaa ovat rakennusten isoja kappaleita, joten tästä ei saa enempää
+- [ ] Mittaamatta oikealla palvelimella (MicroProfiler Ctrl+F6); isommat optimoinnit: parkkiautojen
+      Persistent-streaming kartan omalla listalla, rakennusten näkymättömät sisäosat
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. Max Players = 6 (kriittinen, ks. Vaihe 4)

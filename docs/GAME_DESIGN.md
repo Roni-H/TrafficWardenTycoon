@@ -100,6 +100,32 @@ Sakottaminen on välillä pieni kohtaus eikä vain napin painallus. **Ei koskaan
 - Studio-testaus: pelaajan attribuutti `DevDriver` = `"Runner"` / `"Excuse"` pakottaa tapahtuman
   (vain Studiossa, ei oppaan aikana, tekosyyhyn 45 s vastausaika).
 
+## Elämää kaupungissa (LifeController, Client/Traffic, vain pelaajan omalla koneella)
+
+- **Liikenne** (`TrafficCars`): autot ajavat kaduilla omalla kaistallaan (oikeanpuoleinen liikenne),
+  kaartavat risteyksissä ja valitsevat risteyksessä satunnaisen kadun. Ne hidastavat toisen auton
+  perässä ja pysähtyvät pelaajan ja partioauton eteen. Pelaajan lähellä on 8 autoa (puhelimella 4),
+  kaukaiset poistetaan ja uudet syntyvät näkymättömiin. Tieverkko on leivottu
+  (`Shared/RoadGraph`, `tools/bake-roads.luau`; leivo uudelleen, jos kadut muuttuvat). Kartan vanha
+  Studio-skripti TrafficClient on pois käytöstä (Enabled = false).
+- **Jalankulkijat**: kartan oma Studio-skripti PedestriansClient (30 kevyttä kävelijää, ennen 90).
+- **Suorituskyky**: jokainen parkkiauto piirretään jokaisella pelaajalla (kartta näyttää ne kaikki),
+  joten niitä on 24 + 10 pelaajaa kohden, enintään 90. 6 pelaajalla autoja on 84, ja jokaisen
+  lähellä on aina vähintään 6 autoa. Kilvet, kiekot ja luvat (SurfaceGui) piirretään vain 45 studin
+  päähän ja 60 px/studi tarkkuudella. Tapahtumien autokerroin on 1,15–1,25 (ennen 1,4–1,6).
+  Liikenteen autoilla ei ole varjoja, ja enintään 4 autoa ajaa parkkiin näkyvästi kerrallaan.
+- **Autot ajavat parkkiin** (`Arrivals`): uusi sakotettava auto ajaa ensin kadun kaistaa pitkin
+  ruutuunsa noin 5 sekunnissa (`GameSettings.ParkArriveSeconds` = 6). Palvelin pitää napin pois päältä
+  siihen asti (`ArriveUntil`), eikä autoa voi skannata tai tarkastaa sitä ennen. Yli 260 studin päässä
+  oleva pelaaja näkee auton jo valmiiksi parkissa.
+- **Tapahtumat** (`EventService`): uusi tapahtuma 6 minuutin välein (ensimmäinen 2 min jälkeen), 3 min
+  kerrallaan. Tyypit: Market day (taso 3), Street festival (7), Rush hour (12), Football match (20)
+  ja Arena concert (30). Tapahtuma valitsee alueen, jonka joku pelaajista on avannut. Jokaisella
+  tapahtumalla on keskipiste (`CityEventCenter`): vilkas katu, ei koskaan HQ-alueella tai 60 studia
+  lähempänä sitä. Sen ympärille pysäköi 75 % tapahtuman uusista autoista, liikenne ajaa sinne
+  useammin ja paikalle tulee 3 ylimääräistä autoa. Paikalla
+  näkyy sykkivä valopylväs, rengas ja ikoni nimen kanssa koko kaupunkiin (`EventController`).
+
 ## Pidemmän aikavälin silmukka (tycoon-osuus)
 
 - **Warden HQ** – pelaajan oma tontti, jonne ostetaan rakennuksia napeilla (perinteinen tycoon-tyyli):
