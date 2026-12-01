@@ -38,8 +38,8 @@ local TEXT = Color3.fromRGB(240, 240, 242)
 local MUTED = Color3.fromRGB(120, 122, 130)
 local TRACK = Color3.fromRGB(38, 40, 46)
 local ACCENT = Color3.fromRGB(255, 204, 0) -- warden yellow, the only UI colour on the screen
--- key art (source file: assets-src/loading-background.png, 1672x941)
-local BACKGROUND_IMAGE = "rbxassetid://85461314420473"
+-- key art (source file: assets-src/loading-background.jpg, 2000x1125)
+local BACKGROUND_IMAGE = "rbxassetid://96254091874312"
 local IMAGE_DIM = 0.55 -- transparency of the black layer over the art: lower = darker
 
 local function new(className, props)
@@ -103,9 +103,19 @@ local shadeGradient = new("UIGradient", {
 })
 _ = shadeGradient
 local fading = false -- set when the screen starts to go: a late image must not fade in then
+local artShownAt = nil -- os.clock() when the art started to fade in
+local ART_WAIT = 3 -- wait at most this much past MIN_SECONDS for the art to arrive ...
+local ART_SHOW = 1.5 -- ... and then show it at least this long
 task.spawn(function()
-    pcall(ContentProvider.PreloadAsync, ContentProvider, { art })
-    if art.Parent and art.IsLoaded and not fading then
+    -- the fetch status, not art.IsLoaded: IsLoaded only turns true once the image has been
+    -- drawn, and at ImageTransparency 1 it never is (so the art never faded in)
+    local fetched = false
+    -- (the ImageLabel itself: a bare "rbxassetid://" string fetches as the wrong type and fails)
+    pcall(ContentProvider.PreloadAsync, ContentProvider, { art }, function(_, status)
+        fetched = status == Enum.AssetFetchStatus.Success
+    end)
+    if art.Parent and fetched and not fading then
+        artShownAt = os.clock()
         tween(art, 0.6, { ImageTransparency = 0 })
         tween(dim, 0.6, { BackgroundTransparency = IMAGE_DIM })
         tween(shade, 0.6, { BackgroundTransparency = 0.1 })
@@ -257,6 +267,10 @@ end, 0.8, 0.95)
 stage = "loading.status.ready"
 progress = 1
 while os.clock() - startedAt < MIN_SECONDS do
+    task.wait()
+end
+-- the key art is the point of this screen: give it a moment to arrive and be seen
+while os.clock() - startedAt < MIN_SECONDS + ART_WAIT and (not artShownAt or os.clock() - artShownAt < ART_SHOW) do
     task.wait()
 end
 task.wait(0.4) -- let the line reach the end
