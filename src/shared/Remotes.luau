@@ -52,12 +52,14 @@ local FUNCTION_NAMES = {
     -- Patrol car (see GearService).
     "GearCall", -- (action: "callCar" | "dismissCar") -> { ok, reason? }
     "TutorialSkip", -- () -> boolean, ends the new-player guide (see TutorialService)
+    "AssistantGraduate", -- () -> boolean, Sgt. Max said goodbye after the guide (see TutorialService)
     "RepairSign", -- () -> { ok, reason? } guide step Repair: buy the new company sign (see TutorialService)
     "QuestSkip", -- (questId: string) -> { ok, reason? } (see GoalService)
     "TaskAction", -- (action: "pin", taskId: string) -> { ok, reason? } (see TaskService)
     "StoreBuy", -- (itemId: string) -> { ok, reason?, prompted? } Robux store (see MonetizationService)
     "InspectCar", -- (plate: string) -> view? : the simple inspection panel (see ViolationService)
     "QuickDecide", -- (plate: string, choice: violationId | "Legal") -> { ok, ... }
+    "DriverResponse", -- (plate: string, choice: "Stand" | "LetGo") -> { ok, Outcome?, Amount?, Xp? } see DriverService
     "RideToggle", -- (kind: "Skateboard" | "Scooter" | nil) -> { ok, reason?, riding? } see RideService
     "PartyAction", -- (action, args) -> { ok, reason? } see PartyService
     "DailyClaim", -- () -> { ok, reason?, day?, reward? } see DailyService

@@ -9,6 +9,7 @@ return {
     ["ride.Scooter"] = "E-scooter",
     ["ride.locked"] = "{name} \u{b7} Lv {level}",
     ["ride.get_off"] = "Get off",
+    ["ride.lv"] = "Lv {level}",
     ["ride.reason.seated"] = "You can't ride while sitting",
     ["ride.reason.parkour"] = "Sky Runner is climbed on foot",
     ["hq.item.ComputerDesk"] = "Computer desk",

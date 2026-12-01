@@ -368,6 +368,7 @@ function TabletController.start()
 
     launcher.Activated:Connect(toggle)
     UiBus.register("ToggleTablet", toggle) -- the HUD's Property button
+    UiBus.register("CloseTablet", close) -- the guide, once its Property step is done
     closeButton.Activated:Connect(close)
     dim.Activated:Connect(close)
     UserInputService.InputBegan:Connect(function(input, processed)

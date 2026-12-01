@@ -332,8 +332,14 @@ end
 
 -- The bar ------------------------------------------------------------------------------------
 
+-- A small column of round icon buttons on the right, just left of the HUD's side buttons
+-- (bottom right on a computer; on a phone higher up, clear of the jump button). A locked
+-- ride shows a lock and its level; the active one glows amber.
+local BUTTON = 44
+
 local function buildBar()
     local T = Ui.Theme
+    local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
     local gui = Ui.new("ScreenGui", {
         Name = "RideBar",
         ResetOnSpawn = false,
@@ -343,25 +349,23 @@ local function buildBar()
     })
     local bar = Ui.new("Frame", {
         Name = "Bar",
-        AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -14),
-        Size = UDim2.fromOffset(0, 46),
-        AutomaticSize = Enum.AutomaticSize.X,
+        AnchorPoint = Vector2.new(0.5, 0),
+        Size = UDim2.fromOffset(BUTTON + 10, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = T.Surface,
-        BackgroundTransparency = 0.12,
+        BackgroundTransparency = 0.25,
         BorderSizePixel = 0,
         Parent = gui,
     })
     Ui.corner(bar, 16)
-    Ui.stroke(bar, T.CardStroke, 1.5)
-    Ui.padding(bar, 5, 6)
-    local list = Ui.list(bar, 6, Enum.FillDirection.Horizontal)
-    list.VerticalAlignment = Enum.VerticalAlignment.Center
+    Ui.stroke(bar, T.CardStroke, 1)
+    Ui.padding(bar, 5, 5)
+    Ui.list(bar, 6, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Center)
     local scale = Ui.new("UIScale", { Parent = bar })
 
-    local keyHint = Ui.text(bar, R.ToggleKey.Name, 12, {
+    local keyHint = Ui.text(bar, R.ToggleKey.Name, 11, {
         Name = "Key",
-        Size = UDim2.fromOffset(24, 24),
+        Size = UDim2.fromOffset(22, 18),
         BackgroundColor3 = T.Text,
         BackgroundTransparency = 0,
         Font = Enum.Font.FredokaOne,
@@ -371,44 +375,46 @@ local function buildBar()
         LayoutOrder = 0,
         Visible = UserInputService.KeyboardEnabled,
     })
-    Ui.corner(keyHint, 7)
+    Ui.corner(keyHint, 6)
 
     local buttons = {}
     for index, kind in R.Order do
         local spec = R.Kinds[kind]
         local button = Ui.new("TextButton", {
             Name = "Ride_" .. kind,
-            Size = UDim2.fromOffset(0, 36),
-            AutomaticSize = Enum.AutomaticSize.X,
+            Size = UDim2.fromOffset(BUTTON, BUTTON),
             BackgroundColor3 = T.Tile,
             AutoButtonColor = false,
             Text = "",
             LayoutOrder = index,
             Parent = bar,
         })
-        Ui.corner(button, 12)
-        local stroke = Ui.stroke(button, T.CardStroke, 1.5)
-        Ui.padding(button, 0, 10)
-        local inner = Ui.list(button, 6, Enum.FillDirection.Horizontal)
-        inner.VerticalAlignment = Enum.VerticalAlignment.Center
-        Ui.text(button, spec.Icon, 20, {
-            Size = UDim2.fromOffset(24, 30),
+        Ui.corner(button, BUTTON // 2)
+        local stroke = Ui.stroke(button, T.CardStroke, 2)
+        local icon = Ui.text(button, spec.Icon, 22, {
+            Size = UDim2.fromScale(1, 1),
             TextXAlignment = Enum.TextXAlignment.Center,
             TextWrapped = false,
-            LayoutOrder = 1,
         })
-        local label = Ui.text(button, K("ride." .. kind), 13, {
-            Size = UDim2.fromOffset(0, 30),
-            AutomaticSize = Enum.AutomaticSize.X,
-            Font = Enum.Font.GothamBold,
+        -- locked: a lock and the level, small, under the icon
+        local lock = Ui.text(button, "", 10, {
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.new(0.5, 0, 1, 2),
+            Size = UDim2.new(1, 6, 0, 14),
+            BackgroundColor3 = T.Background,
+            BackgroundTransparency = 0.1,
+            Font = Enum.Font.GothamBlack,
+            TextColor3 = T.SubText,
+            TextXAlignment = Enum.TextXAlignment.Center,
             TextWrapped = false,
-            LayoutOrder = 2,
+            Visible = false,
         })
+        Ui.corner(lock, 7)
         Anim.press(button, "Click")
         button.Activated:Connect(function()
             toggle(kind)
         end)
-        buttons[kind] = { Button = button, Stroke = stroke, Label = label, Spec = spec }
+        buttons[kind] = { Button = button, Stroke = stroke, Icon = icon, Lock = lock, Spec = spec }
     end
 
     function refreshBar()
@@ -416,18 +422,28 @@ local function buildBar()
         for kind, entry in buttons do
             local locked = level < entry.Spec.UnlockLevel
             local active = riding == kind
-            entry.Button.BackgroundColor3 = if active then T.AccentDeep:Lerp(T.Card, 0.55) else T.Tile
+            entry.Button.BackgroundColor3 = if active then T.AccentDeep:Lerp(T.Card, 0.45) else T.Tile
             entry.Stroke.Color = if active then T.Accent elseif kind == chosen then T.SubText else T.CardStroke
+            entry.Icon.TextTransparency = if locked then 0.55 else 0
+            entry.Lock.Visible = locked
             if locked then
-                Locale.bind(entry.Label, "Text", K("ride.locked", { name = K("ride." .. kind), level = entry.Spec.UnlockLevel }))
-                entry.Label.TextColor3 = T.Muted
-            else
-                Locale.bind(entry.Label, "Text", if active then K("ride.get_off") else K("ride." .. kind))
-                entry.Label.TextColor3 = if active then T.Accent else T.Text
+                Locale.bind(entry.Lock, "Text", Locale.format("\u{1F512} {lv}", { lv = K("ride.lv", { level = entry.Spec.UnlockLevel }) }))
             end
         end
     end
     ClientState.observe("Level", refreshBar)
+
+    -- under the HUD's side buttons (Property is the last one), in line with them; the HUD
+    -- keeps room for it there (HudController RIDE_RESERVE)
+    local function place()
+        local x = UiBus.get("HudSideColumnX") or 46
+        local bottom = UiBus.get("HudSideBottom") or 400
+        bar.Position = UDim2.new(1, -x, 0, bottom + 10 * (UiBus.get("HudSideScale") or 1))
+    end
+    for _, key in { "HudSideColumnX", "HudSideBottom", "HudSideScale" } do
+        UiBus.observe(key, place)
+    end
+    place()
 
     -- off the screen while it is in the way: in a car, the big map, the computer, the intro
     local function refreshVisible()
@@ -441,7 +457,7 @@ local function buildBar()
     local function fit()
         local camera = Workspace.CurrentCamera
         local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
-        scale.Scale = math.clamp(viewport.Y / 900, 0.7, 1)
+        scale.Scale = if touch then 1 else math.clamp(viewport.Y / 900, 0.7, 1)
     end
     Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
     fit()

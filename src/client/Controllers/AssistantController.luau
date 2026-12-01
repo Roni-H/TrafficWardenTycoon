@@ -20,6 +20,12 @@
     screen. Nothing here is saved: the guide steps on the server stay the source of truth,
     so old saves and skipping (the guide's Skip button) work as before.
 
+    The goodbye: when the guide is done (level 10), Max calls the player back over the radio
+    and waits by the door with a big "!" seen from anywhere in the city. Talking to him then
+    plays a last scene (well done, better cars = more XP, keep building, open new areas, have
+    fun and get to work); he waves and walks off for good (TutorialService marks the save
+    Graduated, so he is not there on the next visit either).
+
     Texts: assistant.* (locales/*_locale_assistant).
 ]]
 
@@ -37,6 +43,7 @@ local HQLayout = require(Shared:WaitForChild("HQLayout"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local Onboarding = require(Shared:WaitForChild("Onboarding"))
 local PlotLayout = require(Shared:WaitForChild("PlotLayout"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Client = script.Parent.Parent
 local AssistantFolder = Client:WaitForChild("Assistant")
@@ -93,6 +100,7 @@ local YELLOW = Color3.fromRGB(255, 204, 0)
 local BUSY = {
     "TabletOpen", "UpgradesOpen", "CarsOpen", "PhoneOpen", "ComputerOpen", "MapOpen", "PartyOpen",
     "LeaderboardOpen", "StarterOpen", "DailyOpen", "IntroPlaying", "WelcomeShowing", "InspectOpen",
+    "ExcuseOpen", -- a driver's excuse (DriverController)
 }
 
 local AssistantController = {}
@@ -110,6 +118,9 @@ local carHighlight = nil
 local nearCarHinted = false
 local tipIndex = 0
 local talkSerial = 0 -- the latest radio play (AssistantTalking stays on until it ends)
+local callMarker = nil -- the "!" over Max while he waits to say goodbye
+local leaving = false -- the goodbye is playing / Max is walking off
+local talkPrompt = nil
 
 local function tween(object, seconds, goal, style, direction)
     local t = TweenService:Create(object, TweenInfo.new(seconds, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.InOut), goal)
@@ -133,6 +144,16 @@ local function currentStep()
         return nil
     end
     return STEPS[tutorial.Step] or "Done"
+end
+
+local function graduated()
+    local tutorial = ClientState.get("Tutorial")
+    return tutorial ~= nil and tutorial.Graduated == true
+end
+
+-- Guide done, goodbye not said yet: Max waits by the door for the player.
+local function waitingForGoodbye()
+    return currentStep() == "Done" and not graduated()
 end
 
 local function busy(allowInspect)
@@ -219,6 +240,9 @@ local function walkTo(final)
             local position = from:Lerp(to, travelled / distance)
             rig:place(CFrame.lookAt(position, position + direction))
         end
+        if not rig then
+            return -- gone meanwhile
+        end
         rig:setWalking(false)
         if walking == serial then
             walking = nil
@@ -289,6 +313,42 @@ local function buildTag()
     corner.CornerRadius = UDim.new(0, 14)
     corner.Parent = bubble
     bubble.Parent = tag
+
+    -- the call to say goodbye: a bouncing "!" seen from across the city
+    callMarker = Instance.new("BillboardGui")
+    callMarker.Name = "Call"
+    callMarker.Size = UDim2.fromOffset(54, 54)
+    callMarker.StudsOffset = Vector3.new(0, 5.2, 0)
+    callMarker.AlwaysOnTop = true
+    callMarker.MaxDistance = 3000
+    callMarker.LightInfluence = 0
+    callMarker.Adornee = rig.Parts.Head
+    callMarker.Enabled = false
+    callMarker.Parent = rig.Model
+    local mark = Instance.new("TextLabel")
+    mark.AnchorPoint = Vector2.new(0.5, 0.5)
+    mark.Position = UDim2.fromScale(0.5, 0.5)
+    mark.Size = UDim2.fromScale(0.9, 0.9)
+    mark.BackgroundColor3 = YELLOW
+    mark.Font = Enum.Font.FredokaOne
+    mark.TextScaled = true
+    mark.TextColor3 = Color3.fromRGB(30, 34, 44)
+    mark.Text = "!"
+    local markCorner = Instance.new("UICorner")
+    markCorner.CornerRadius = UDim.new(1, 0)
+    markCorner.Parent = mark
+    local markStroke = Instance.new("UIStroke")
+    markStroke.Thickness = 3
+    markStroke.Color = Color3.new(1, 1, 1)
+    markStroke.Parent = mark
+    mark.Parent = callMarker
+    TweenService:Create(mark, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Position = UDim2.fromScale(0.5, 0.3) }):Play()
+end
+
+local function refreshCall()
+    if callMarker then
+        callMarker.Enabled = waitingForGoodbye() and not scene
+    end
 end
 
 local function setTalking(talking)
@@ -361,6 +421,13 @@ local function onStep(step)
     if step == "Inspect" then
         return -- the welcome said it; the "hold E" hint comes near the car
     end
+    if step == "Done" then
+        refreshCall()
+        if waitingForGoodbye() then
+            say({ { Text = K("assistant.grad.call", { name = player.DisplayName }) } })
+        end
+        return
+    end
     say(stepLines(step))
 end
 
@@ -424,6 +491,12 @@ local function shotFor(kind, car)
         local side = toCar:Cross(up)
         local from = head - toCar * 7 + side * 5 + up * 3
         return CFrame.lookAt(from, target:Lerp(head, 0.2) - up * 2.5), 55
+    elseif kind == "CarClose" and car then
+        -- near the car itself, a little above (nothing of the office porch in the way)
+        local target = car.Position
+        local toMax = flat(head - target)
+        local side = toMax:Cross(up)
+        return CFrame.lookAt(target + toMax * 16 + side * 7 + up * 6, target), 50
     end
     return nil
 end
@@ -505,9 +578,196 @@ local function welcome()
     return true
 end
 
+-- Goodbye scene ------------------------------------------------------------------------
+local function confetti()
+    if not rig then
+        return
+    end
+    local emitter = Instance.new("ParticleEmitter")
+    emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    emitter.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, YELLOW),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(80, 200, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 90, 160)),
+    })
+    emitter.Size = NumberSequence.new(0.5, 0.1)
+    emitter.Lifetime = NumberRange.new(1, 1.6)
+    emitter.Speed = NumberRange.new(14, 22)
+    emitter.SpreadAngle = Vector2.new(45, 45)
+    emitter.Acceleration = Vector3.new(0, -24, 0)
+    emitter.Rate = 0
+    emitter.LightEmission = 0.6
+    emitter.EmissionDirection = Enum.NormalId.Top
+    emitter.Parent = rig.Parts.Head
+    emitter:Emit(60)
+    task.delay(2, function()
+        emitter:Destroy()
+    end)
+end
+
+-- A happy little hop (two quick bounces of the whole rig).
+local function hop()
+    if not rig then
+        return
+    end
+    local root = rig.Parts.Root
+    local home = rig.Base * CFrame.new(0, 3, 0)
+    task.spawn(function()
+        for _ = 1, 2 do
+            tween(root, 0.16, { CFrame = home * CFrame.new(0, 1.4, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out).Completed:Wait()
+            tween(root, 0.16, { CFrame = home }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
+        end
+    end)
+end
+
+-- Max fades away and is gone for good (the panel stays for other radio lines).
+local function leave()
+    if not rig then
+        return
+    end
+    local model = rig.Model
+    for _, part in model:GetDescendants() do
+        if part:IsA("BasePart") and part.Transparency < 1 then
+            tween(part, 0.9, { Transparency = 1 })
+        elseif part:IsA("Decal") then
+            tween(part, 0.9, { Transparency = 1 })
+        elseif part:IsA("BillboardGui") then
+            part.Enabled = false
+        end
+    end
+    rig = nil
+    task.delay(1, function()
+        if folder then
+            folder:Destroy()
+            folder = nil
+        end
+    end)
+end
+
+local function goodbye()
+    local root = rootPart()
+    local camera = Workspace.CurrentCamera
+    if scene or not (rig and panel and root) then
+        return
+    end
+    scene = true
+    leaving = true
+    walking = nil
+    rig:setWalking(false)
+    refreshCall()
+    if talkPrompt then
+        talkPrompt.Enabled = false
+    end
+    local tag = rig.Model:FindFirstChild("Tag")
+    if tag then
+        tag.Enabled = false
+    end
+    UiBus.set("AssistantTalking", true) -- the pop-ups wait (PopupGate)
+    CharacterLock.lock("Assistant")
+    -- a clean screen for the scene, like the intro: only the panel (AboveIntro) shows
+    local playerGui = player:WaitForChild("PlayerGui")
+    local hidden = {}
+    local function hideOthers()
+        for _, child in playerGui:GetChildren() do
+            if child:IsA("ScreenGui") and child.Enabled and not child:GetAttribute("AboveIntro") then
+                hidden[child] = true
+                child.Enabled = false
+            end
+        end
+    end
+    hideOthers()
+    local hideConnection = RunService.RenderStepped:Connect(hideOthers)
+    faceTowards(root.Position)
+    root.CFrame = CFrame.lookAt(root.Position, Vector3.new(rig.Base.Position.X, root.Position.Y, rig.Base.Position.Z))
+    local savedFov = camera.FieldOfView
+    camera.CameraType = Enum.CameraType.Scriptable
+
+    -- the nearest parked car: "the fancier the car..." (no car close: Max just nods)
+    local street = nil
+    local violations = Workspace:FindFirstChild("Violations")
+    local best = 120
+    for _, car in if violations then violations:GetChildren() else {} do
+        local distance = (car:GetPivot().Position - root.Position).Magnitude
+        if distance < best then
+            best = distance
+            street = { Position = car:GetPivot().Position }
+        end
+    end
+    local lines = {
+        { Text = K("assistant.grad.1", { name = player.DisplayName }), Shot = "Hello", Gesture = "Cheer" },
+        { Text = K("assistant.grad.2"), Shot = if street then "CarClose" else "Close", Gesture = if street then "Street" else "Nod" },
+        { Text = K("assistant.grad.3"), Shot = "Office", Gesture = "Office" },
+        { Text = K("assistant.grad.4"), Shot = "Close", Gesture = "Nod" },
+        { Text = K("assistant.grad.5"), Shot = "Hello", Gesture = "Wave" },
+    }
+    local function onLine(_, line)
+        if line.Gesture == "Office" then
+            faceTowards(PlotLayout.myPoint(Vector3.new(0, 0, 0)), 0.35)
+            task.delay(0.3, function()
+                rig:gesture("Point")
+            end)
+        elseif line.Gesture == "Street" then
+            faceTowards(street.Position, 0.35)
+            task.delay(0.3, function()
+                rig:gesture("Point")
+            end)
+        else
+            faceTowards(root.Position, 0.35)
+            rig:gesture(line.Gesture)
+            if line.Gesture == "Cheer" then
+                Sfx.play("LevelUp")
+                confetti()
+                hop()
+            end
+        end
+        task.wait(0.05)
+        local cframe, fov = shotFor(line.Shot, street)
+        if cframe then
+            Sfx.play("Swipe")
+            tween(camera, 1.4, { CFrame = cframe, FieldOfView = fov })
+        end
+    end
+    panel:play(lines, { Mode = "Scene", OnLine = onLine, OnTalking = setTalking })
+
+    -- the save first, so Max is gone on the next visit even if the player leaves now
+    task.spawn(function()
+        pcall(function()
+            Remotes.getFunction("AssistantGraduate"):InvokeServer()
+        end)
+    end)
+    camera.CameraType = Enum.CameraType.Custom
+    camera.FieldOfView = savedFov
+    hideConnection:Disconnect()
+    for child in hidden do
+        if child.Parent then
+            child.Enabled = true
+        end
+    end
+    CharacterLock.unlock("Assistant")
+    scene = false
+    UiBus.set("AssistantTalking", false)
+    if not rig then
+        return
+    end
+    -- a last wave, then Max walks off along the pavement and is gone
+    rig:gesture("Rest")
+    local from = rig.Base.Position
+    local away = ground(from + rig.Base.RightVector * 30 + rig.Base.LookVector * 4)
+    walkTo(CFrame.lookAt(away, away + flat(away - from)))
+    local started = os.clock()
+    while walking and os.clock() - started < 6 do
+        task.wait(0.1)
+    end
+    leave()
+end
+
 -- Talking to Max (E) ---------------------------------------------------------------------
 local function talk()
     if scene then
+        return
+    end
+    if waitingForGoodbye() then
+        task.spawn(goodbye)
         return
     end
     local root = rootPart()
@@ -548,6 +808,7 @@ local function buildMax()
     Locale.tagPrompt(prompt, "prompt.assistant_talk", "assistant.name")
     prompt.Parent = rig.Parts.Torso
     prompt.Triggered:Connect(talk)
+    talkPrompt = prompt
 
     local portraitModel, portraitHead = rig:portrait()
     panel = DialoguePanel.new(portraitModel, portraitHead)
@@ -555,6 +816,17 @@ end
 
 function AssistantController.start()
     UiBus.register("AssistantWelcome", welcome)
+    -- other controllers let Max comment (keys of assistant.* lines), e.g. the first excuse
+    UiBus.register("AssistantSay", function(keys)
+        if scene or type(keys) ~= "table" then
+            return
+        end
+        local lines = {}
+        for _, key in keys do
+            table.insert(lines, { Text = K(key) })
+        end
+        say(lines)
+    end)
     task.spawn(function()
         if not PlotLayout.waitOwnPlot(30) then
             return
@@ -564,7 +836,11 @@ function AssistantController.start()
         while not (ClientState.get("Tutorial") and ClientState.get("Visit")) and waited < 8 do
             waited += task.wait(0.2)
         end
+        if graduated() then
+            return -- Max said his goodbye: he is not at the HQ any more
+        end
         buildMax()
+        refreshCall()
 
         -- the guide moves on: Max says what's next
         local lastStep = currentStep()
@@ -574,6 +850,10 @@ function AssistantController.start()
                 lastStep = step
                 onStep(step)
             end
+            refreshCall()
+            if graduated() and rig and not scene and not leaving then
+                leave() -- the guide was skipped (or the goodbye played in another session)
+            end
         end)
         -- a returning player in the middle of the guide: where were we?
         local visit = ClientState.get("Visit")
@@ -581,6 +861,12 @@ function AssistantController.start()
             task.delay(5, function()
                 if currentStep() == lastStep then
                     sayStep(lastStep, true)
+                end
+            end)
+        elseif waitingForGoodbye() then
+            task.delay(5, function()
+                if waitingForGoodbye() then
+                    say({ { Text = K("assistant.grad.call", { name = player.DisplayName }) } })
                 end
             end)
         end

@@ -245,10 +245,10 @@ local Config = {
 
         -- Cars on the server: BaseCount + PerPlayer per player, spread over the players and
         -- only in areas their company has opened, MinDistance..SpawnRadius studs from them.
-        BaseCount = 20,
-        PerPlayer = 10,
+        BaseCount = 36,
+        PerPlayer = 12,
         -- Hard ceiling, also during Rush/Concert events (CarMultiplier). Today's worst case is
-        -- (20 + 10 x 6 plots) x 1.6 = 128; raise this with care if PlotLayout.Count grows,
+        -- (36 + 12 x 6 plots) x 1.6 = 173, so capped; raise this with care if PlotLayout.Count grows,
         -- every car is server parts plus replication to every player.
         MaxCount = 130,
         SpawnIntervalSeconds = 1,
@@ -261,6 +261,12 @@ local Config = {
         -- other parked cars; anything past SpreadDistance studs counts as empty).
         SpreadSamples = 12,
         SpreadDistance = 150,
+        -- ...but a warden always has work close by: while fewer than NearCount of their cars
+        -- park within NearRadius studs of them, the next ones park there (up to NearPerTick
+        -- a second). This is also what fills the street round a new player's HQ at the start.
+        NearCount = 8,
+        NearRadius = 150,
+        NearPerTick = 3,
         ExpireSeconds = 240, -- an untouched car drives off after this long
         TicketHoldSeconds = 1.5,
         DecidedDespawnSeconds = 2, -- a car judged legal / judged wrong drives off this fast
@@ -323,6 +329,26 @@ local Config = {
             Violations = { Hydrant = true, DisabledBay = true, NoParking = true, DoubleParked = true, LoadingZone = true },
         },
         LingerSeconds = 25, -- how long a ticketed car waits for an extra action
+    },
+    -- Drivers who come back to their car (DriverService / DriverController). Never during the
+    -- new-player guide: only once it has reached MinGuideStep.
+    Drivers = {
+        MinGuideStep = 11, -- TutorialService.STEPS index; 11 = the whole guide (10 steps) is done
+        -- Runner: the driver sprints back while you inspect. Decide before they reach the
+        -- car: "Caught in the act!" pays the ticket + RunnerBonus. Too slow: the car drives off.
+        Runner = { UnlockLevel = 2, Chance = 0.12, Seconds = 9, GraceSeconds = 0.6, Bonus = 0.5, Xp = 15 },
+        -- Excuse: after a ticket the driver turns up with a story. One clue shows whether it
+        -- is true. Each outcome changes the (already paid) fine by Factor x the fine.
+        Excuse = {
+            UnlockLevel = 3,
+            Chance = 0.15,
+            Seconds = 14, -- time to answer; no answer = the ticket stands
+            Busted = { Factor = 0.5, Xp = 20 }, -- a lie, and the ticket stands
+            Fooled = { Factor = -1, Xp = 0 }, -- a lie, and you let it go (fine cancelled)
+            Thanks = { Factor = 0.6, Xp = 30 }, -- a real emergency, let go: grateful tip
+            Complaint = { Factor = -0.5, Xp = 0 }, -- a real emergency, ticket stands: complaint
+            TrueChance = 0.4, -- share of excuses that are true
+        },
     },
     -- City events: every IntervalSeconds one runs for DurationSeconds in one area.
     Events = {

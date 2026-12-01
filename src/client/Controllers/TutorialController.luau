@@ -60,6 +60,8 @@ local COLLAPSE_SECONDS = 9 -- a step's card shrinks to one line after this long
 local REOPEN_SECONDS = 12 -- ... and this long after the player opens it again
 -- Steps that just wait for the player to level up: nothing to read for a long time.
 local WAIT_STEPS = { Level5 = true, Level10 = true }
+-- Steps done by buying something in a window: that window closes when the step is done.
+local CLOSE_AFTER = { Property = "CloseTablet", Upgrade = "CloseUpgrades", PatrolCar = "CloseCars" }
 local WAIT_COLLAPSE_SECONDS = 3
 
 local TutorialController = {}
@@ -397,6 +399,12 @@ function TutorialController.start()
         local finished = step == nil
         local changed = lastStepIndex ~= nil and index ~= lastStepIndex
         local first = lastStepIndex == nil
+        -- the thing the step asked for was just bought: close its window, so the player is
+        -- straight back in the world (a moment later, so the purchase is seen)
+        local closeWindow = changed and index > lastStepIndex and CLOSE_AFTER[STEPS[lastStepIndex] or ""]
+        if closeWindow then
+            task.delay(0.9, UiBus.call, closeWindow)
+        end
         lastStepIndex = index
         currentStep = step
 

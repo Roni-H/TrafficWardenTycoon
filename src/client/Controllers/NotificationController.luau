@@ -30,7 +30,7 @@ local UiBus = require(Util:WaitForChild("UiBus"))
 local K = Locale.token
 
 local BAR_HEIGHT = 44 -- a touch target: tapping the bar opens the history
-local BAR_BOTTOM = 62 -- above the vehicle bar (RideController), below the HUD toasts
+local BAR_BOTTOM = 12 -- at the bottom edge: Sgt. Max's radio panel sits above it (DialoguePanel)
 local BAR_MAX_WIDTH = 560
 local PILL_WIDTH = 64
 local SHOW_SECONDS = 4
@@ -347,11 +347,7 @@ function NotificationController.start()
             notify(value)
         end
     end)
-    Remotes.get("LevelUp").OnClientEvent:Connect(function(level)
-        if type(level) == "number" then
-            notify(K("notif.level", { level = level }), { Quiet = true, Tone = "good" })
-        end
-    end)
+    -- (a level-up has its own toast above the minimap, HudController: no second one here)
 end
 
 return NotificationController

@@ -353,6 +353,49 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
       väliaikaistiedoston kautta (Claude Coden Edit/sed) – Rojo piti käynnistää uudelleen ja
       Studion Rojo-liitännäinen yhdistää uudelleen
 
+## Tehty 1.12.2026 – kuljettajat palaavat autolle + vähemmän UI:ta tiellä
+
+- [x] **Kuljettajareaktiot** (ks. GAME_DESIGN "Kuljettajat palaavat autolle"): uusi
+      `DriverService` (palvelin päättää ja maksaa, `DriverResponse`-remote), `DriverController` +
+      `Client/Drivers/DriverRig` (siviilihahmo, puhekupla). Juoksija ja tekosyy; `ViolationService`
+      sai vain kytkennät (`onInspect`, `escaped`, `rewardFactor`, `afterTicket`, `clueText`).
+      Säädöt `Config.Drivers`, tekstit `*_locale_drivers` (8 kieltä). Ei oppaan aikana
+- [x] Tekosyy pienenä puhekuplana kuljettajan pään yllä, napit Hylkää / Anna sakko (ei isoa
+      paneelia); ponnahdusikkunat ja Maxin radio odottavat sen ajan (`ExcuseOpen`)
+- [x] **Skeittivalikko** pieneksi pyöreiden nappien pystyriviksi oikealle sivunappien viereen
+      (`RideController`; puhelimella hyppynapin yläpuolelle), lukittu näyttää 🔒 + tason (`ride.lv`)
+- [x] **Level up** pieneksi "dopamiini"-toastiksi minimapin yläpuolelle (kultatähti ponnahtaa,
+      kipinät, kiilto, LevelUp-ääni, yksi rivi avauksista; `HudController`). Alareunan
+      "Level X reached!" -ilmoitus poistettu (`NotificationController`)
+- [x] **Playtest Studiossa 1.12.2026**: juoksija (karkaa / kiinni +50 %), tekosyy Busted ja Fooled
+      (raha muuttui oikein), oppaan aikana ei kuljettajaa (testikoukullakin), level up -toast ja
+      skeittivalikko näkyvät; ei virheitä Outputissa
+- [ ] Vielä testaamatta: tekosyyn Thanks/Complaint pelaten, juoksija puhelimella, kupla
+      kosketusnäytöllä; Studion MCP-kuvakaappaus ei näytä `AlwaysOnTop`-billboardeja (tarkista
+      silmällä)
+
+## Tehty 1.12.2026 – Maxin hyvästit, enemmän autoja, UI pois tieltä
+
+- [x] **Ilmoituspalkki** ruudun alareunaan (12 px), Maxin radiopaneeli sen yläpuolelle: eivät
+      enää peitä toisiaan (`NotificationController`, `DialoguePanel:place`)
+- [x] **Menopelinapit Propertyn alle** samaan sarakkeeseen (`HudController` julkaisee
+      `HudSideBottom`/`HudSideColumnX` ja jättää tilaa `RIDE_RESERVE`, `RideController`)
+- [x] **Opas sulkee ikkunan oston jälkeen**: Property → tabletti, Upgrade → Upgrades, PatrolCar →
+      Cars (`TutorialController` CLOSE_AFTER, UiBus `CloseTablet`/`CloseUpgrades`/`CloseCars`)
+- [x] **Enemmän autoja ja aina lähellä**: BaseCount 20 → 36, PerPlayer 10 → 12; jos pelaajan
+      lähellä (150 studia) on alle 8 hänen autoaan, seuraavat pysäköivät sinne (3/s) – täyttää
+      myös uuden pelaajan HQ:n kadut heti (`Config.Violations.Near*`, `ViolationService.spawnTick`).
+      Lukitut kaupunginosat pysyvät tyhjinä kunnes yritys avaa ne (AreaGate estää pääsyn)
+- [x] **Maxin hyvästit tasolla 10** (ks. GAME_DESIGN "Avaus" kohta 6): radio kutsuu HQ:lle, "!"
+      Maxin yllä, viimeinen kohtaus, Max kävelee pois ja on poissa (`Tutorial.Graduated`,
+      `AssistantGraduate`), tekstit `*_locale_graduation` (8 kieltä). Studio-koukku `DevGuideStep`
+- [x] **Playtest Studiossa 1.12.2026**: 36 autoa 25 s:ssa, 10 alle 150 studin päässä HQ:lta;
+      Upgrades sulkeutui askeleen vaihtuessa; menopelinapit Propertyn alla; hyvästikohtaus
+      alusta loppuun (UI piilossa, kamera autoon), Max käveli pois ja katosi; ei virheitä Outputissa
+- [ ] Vielä testaamatta: tabletin ja Cars-ikkunan sulkeutuminen oikealla ostolla, sivusarake
+      pienellä/puhelimen näytöllä menopelinappien kanssa, palvelimen kuorma 6 pelaajalla
+      (130 auton katto ennallaan)
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. Max Players = 6 (kriittinen, ks. Vaihe 4)

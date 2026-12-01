@@ -50,6 +50,7 @@ local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
 local EventService = require(script.Parent.EventService)
+local DriverService = require(script.Parent.DriverService)
 
 local ViolationService = {}
 
@@ -101,6 +102,7 @@ for _, violation in V.Types do
 end
 
 local offerExtras -- defined with the extras below
+local CLUE_OF, CLUE_ICON, clueText -- defined with the inspection panel below (onTicket uses them)
 
 -- Zone a violation needs (nil = any zone, decided by the pose).
 local ZONE_FOR = {
@@ -330,7 +332,7 @@ local function roomAround(spot)
 end
 
 -- Chooses spot + car facts for one new car. Returns spot, carData, truth (nil = legal).
-local function chooseCar(player, origin)
+local function chooseCar(player, origin, near)
     local level = playerLevel(player)
     -- New players (guide steps 1-4: Inspect, Decide, Repair, Desk) get easy cars right next to
     -- them, even across the street.
@@ -339,6 +341,20 @@ local function chooseCar(player, origin)
     local spots = candidateSpots(player, level, origin, if step <= 4 then 7 else nil)
     if #spots == 0 then
         return nil
+    end
+    -- a car for the street round the player (spawnTick: too few of theirs close by)
+    if near then
+        local close = {}
+        for _, spot in spots do
+            local offset = spot.Position - origin
+            if Vector2.new(offset.X, offset.Z).Magnitude <= V.NearRadius then
+                table.insert(close, spot)
+            end
+        end
+        if #close == 0 then
+            return nil
+        end
+        spots = close
     end
     -- During a city event most new cars go to the event's area (if it is near enough).
     local event = EventService.forPlayer(player)
@@ -908,12 +924,12 @@ local function despawn(case, delay)
     Debris:AddItem(case.Car, delay or 0)
 end
 
-local function spawnFor(player)
+local function spawnFor(player, near)
     local root = rootOf(player)
     if not root or #carModels == 0 then
         return false
     end
-    local spot, carData, truth = chooseCar(player, root.Position)
+    local spot, carData, truth = chooseCar(player, root.Position, near)
     if not spot then
         return false
     end
@@ -1078,10 +1094,42 @@ local function activeCount()
     return n
 end
 
--- Gives a new car to the player who has the fewest.
+-- How many of the player's open cars are parked within NearRadius of them.
+local function nearCountFor(player)
+    local root = rootOf(player)
+    if not root then
+        return math.huge
+    end
+    local n = 0
+    for _, case in cases do
+        if case.Owner == player and not case.Despawning and not case.Ticketed then
+            local offset = case.GroundCF.Position - root.Position
+            if Vector2.new(offset.X, offset.Z).Magnitude <= V.NearRadius then
+                n += 1
+            end
+        end
+    end
+    return n
+end
+
+-- First work close by for anyone with too little of it (a new player at their HQ, someone
+-- who just drove across town); otherwise a new car for the player who has the fewest.
 local function spawnTick()
     local players = Players:GetPlayers()
     if #players == 0 or activeCount() >= maxCars() then
+        return
+    end
+    local spawnedNear = false
+    for _, player in players do
+        local missing = V.NearCount - nearCountFor(player)
+        for _ = 1, math.min(missing, V.NearPerTick) do
+            if activeCount() >= maxCars() or not spawnFor(player, true) then
+                break
+            end
+            spawnedNear = true
+        end
+    end
+    if spawnedNear then
         return
     end
     local share = math.ceil(maxCars() / #players)
@@ -1502,7 +1550,9 @@ local function onTicket(player, plateArg, violationId)
     case.Car:SetAttribute("Ticketed", true)
     showRarityTag(case)
 
-    local multiplier = EventService.rewardMultiplier(player, case.AreaId) * rewardBonus(case)
+    -- a driver who ran back and was beaten to it pays extra (DriverService)
+    local driverFactor = DriverService.rewardFactor(player, case)
+    local multiplier = EventService.rewardMultiplier(player, case.AreaId) * rewardBonus(case) * driverFactor
     local reward = math.floor(violation.Reward * StatService.get(player, "TicketReward") * multiplier + 0.5)
     notify:FireClient(
         player,
@@ -1538,6 +1588,18 @@ local function onTicket(player, plateArg, violationId)
         ticketCounter += 1
         ticketNo = string.format("PV-%05d", ticketCounter)
     end
+    local caught = driverFactor > 1
+    if caught then
+        DriverService.caught(player)
+    end
+    -- the driver may turn up with an excuse about the clue that was wrong
+    local clue = CLUE_OF[violation.Id]
+    local excuse = DriverService.afterTicket(player, case, reward, clue and {
+        Clue = clue,
+        Icon = CLUE_ICON[clue],
+        Title = K("clue.title." .. clue),
+        Text = clueText(case, clue),
+    })
     return {
         ok = true,
         TicketNo = ticketNo,
@@ -1546,6 +1608,8 @@ local function onTicket(player, plateArg, violationId)
         Location = case.Record.Location,
         Reward = reward,
         IssuedAt = os.time(),
+        Caught = caught,
+        Excuse = excuse,
     }
 end
 
@@ -1554,7 +1618,7 @@ end
 -- QuickDecide(plate, choice) -> photos are taken automatically, then ticket / clear.
 
 -- Which clue shows each violation.
-local CLUE_OF = {
+CLUE_OF = {
     Unpaid = "Payment", ExpiredMeter = "Payment",
     NoParking = "Sign", Hydrant = "Sign", WrongHours = "Sign",
     NoDisc = "Disc", DiscExpired = "Disc",
@@ -1564,7 +1628,7 @@ local CLUE_OF = {
 -- Answers are always listed in the clue tiles' order (and "Parked legally" last), so a
 -- violation keeps its place on screen from car to car instead of jumping around.
 local CLUE_ORDER = { Sign = 1, Payment = 2, Disc = 3, Permit = 4, Position = 5 }
-local CLUE_ICON = { Sign = "\u{1F6A6}", Payment = "\u{1F4B3}", Disc = "\u{1F552}", Permit = "\u{1F3AB}", Position = "\u{1F697}" }
+CLUE_ICON = { Sign = "\u{1F6A6}", Payment = "\u{1F4B3}", Disc = "\u{1F552}", Permit = "\u{1F3AB}", Position = "\u{1F697}" }
 local TYPE_ORDER = {}
 for index, violation in V.Types do
     TYPE_ORDER[violation.Id] = index
@@ -1576,6 +1640,21 @@ local function signText(spot)
     local max = spot:GetAttribute("MaxMinutes")
     local maxText = if max then (if max % 60 == 0 then (max // 60) .. " h" else max .. " min") else ""
     return K("clue.sign." .. zone, { hours = hours, max = maxText })
+end
+
+-- What a clue tile says about a car (the same texts as the inspection panel's tiles).
+clueText = function(case, clueId)
+    local data = case.Data
+    if clueId == "Sign" then
+        return signText(case.Spot)
+    elseif clueId == "Payment" then
+        return case.Record.PaymentText
+    elseif clueId == "Disc" then
+        return if data.Disc then K("clue.disc.time", { time = ParkingRules.minuteText(data.Disc) }) else K("clue.disc.none")
+    elseif clueId == "Permit" then
+        return case.Record.PermitText
+    end
+    return K("clue.pose." .. (data.Pose or "Normal"))
 end
 
 local function inspectView(player, plateArg)
@@ -1679,6 +1758,7 @@ local function inspectView(player, plateArg)
         Clues = clues,
         Answers = answers,
         Hint = hint,
+        Driver = DriverService.onInspect(player, case), -- a driver running back? (DriverService)
     }
 end
 
@@ -1699,6 +1779,12 @@ local function quickDecide(player, plateArg, choice)
     -- already decided (double click, or the panel opened again): nothing to pay or score
     if case.Ticketed or case.Cleared[player.UserId] or case.Failed[player.UserId] then
         return { ok = false, Handled = true, reason = K("reason.already_handled") }
+    end
+    -- the driver ran back and got there first: the car drives off, nothing to pay or score
+    if DriverService.escaped(player, case) then
+        case.Failed[player.UserId] = true
+        DriverService.driveOff(case)
+        return { ok = false, Escaped = true, Correct = false, reason = K("driver.escaped") }
     end
     -- the photos are taken for the warden
     case.Photos[player.UserId] = StatService.get(player, "RequiredPhotos")

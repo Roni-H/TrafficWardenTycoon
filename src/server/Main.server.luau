@@ -39,6 +39,7 @@ local ParkourService = require(Services.ParkourService)
 local RebirthService = require(Services.RebirthService)
 local VehicleService = require(Services.VehicleService)
 local RideService = require(Services.RideService)
+local DriverService = require(Services.DriverService)
 
 -- A single broken service must not stop the rest of the chain from starting
 -- (without this, one error here used to abort every later start() call AND
@@ -60,6 +61,7 @@ safeCall("GearService.init", GearService.init)
 safeCall("MonetizationService.init", MonetizationService.init)
 safeCall("CosmeticService.init", CosmeticService.init)
 safeCall("ViolationService.start", ViolationService.start)
+safeCall("DriverService.start", DriverService.start)
 safeCall("CompanyService.start", CompanyService.start)
 safeCall("SettingsService.start", SettingsService.start)
 safeCall("ProgressionService.start", ProgressionService.start)

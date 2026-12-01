@@ -16,7 +16,9 @@
       9 PatrolCar  buy a patrol car (GearChanged)
      10 Level10    reach level 10 -> done
 
-    Progress is saved in data.Tutorial = { Step, Count, V }; Step > #STEPS means finished.
+    Progress is saved in data.Tutorial = { Step, Count, V, Graduated }; Step > #STEPS means
+    finished. Graduated: after the guide Sgt. Max called the player back to the HQ, said his
+    goodbye and left (AssistantController); skipping the guide sends him off as well.
     The client (TutorialController) draws the card, the world arrow and the UI spotlight.
 
     Every step the player really finishes pays Config.Tutorial.StepXp / StepMoney, so the
@@ -237,6 +239,20 @@ function TutorialService.setup(player)
     end
     catchUp(player)
     paying[player] = nil
+    -- Studio-only test hook: the Player attribute DevGuideStep = n puts the guide on step n
+    -- (11 = finished, Max waiting to say goodbye); nothing is paid
+    if game:GetService("RunService"):IsStudio() then
+        player:GetAttributeChangedSignal("DevGuideStep"):Connect(function()
+            local step = tonumber(player:GetAttribute("DevGuideStep"))
+            local current = state(player)
+            if step and current then
+                current.Step = math.clamp(math.floor(step), 1, #STEPS + 1)
+                current.Count = 0
+                current.Graduated = false
+                GameEvents.fire("TutorialChanged", player)
+            end
+        end)
+    end
 end
 
 function TutorialService.start()
@@ -266,6 +282,19 @@ function TutorialService.start()
             return false
         end
         setStep(player, #STEPS + 1, true)
+        tutorial.Graduated = true -- skipped: no goodbye scene either
+        GameEvents.fire("TutorialChanged", player)
+        return true
+    end
+    Remotes.getFunction("AssistantGraduate").OnServerInvoke = function(player)
+        local tutorial = state(player)
+        if not tutorial or tutorial.Step <= #STEPS then
+            return false
+        end
+        if not tutorial.Graduated then
+            tutorial.Graduated = true
+            GameEvents.fire("TutorialChanged", player)
+        end
         return true
     end
 

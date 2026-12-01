@@ -9,6 +9,7 @@ return {
     ["ride.Scooter"] = "Sähköpotkulauta",
     ["ride.locked"] = "{name} \u{b7} Taso {level}",
     ["ride.get_off"] = "Pois laudalta",
+    ["ride.lv"] = "Taso {level}",
     ["ride.reason.seated"] = "Et voi ajaa istuessasi",
     ["ride.reason.parkour"] = "Sky Runner kiivetään jalan",
     ["hq.item.ComputerDesk"] = "Tietokonepöytä",

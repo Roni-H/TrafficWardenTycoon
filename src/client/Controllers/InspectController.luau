@@ -390,8 +390,13 @@ function InspectController.start()
         end
         busy = true
         Sfx.play("Click")
+        local decidedPlate = currentPlate
         local ok, answer = pcall(decideRemote.InvokeServer, decideRemote, currentPlate, choice)
         busy = false
+        -- a driver running back / turning up with an excuse (DriverController)
+        if ok and type(answer) == "table" then
+            UiBus.call("DriverDecided", decidedPlate, answer)
+        end
         if not ok or type(answer) ~= "table" or answer.Handled or answer.Correct == nil then
             -- already decided / car gone: no second result, no second streak
             closePanel()
@@ -430,9 +435,22 @@ function InspectController.start()
                 Locale.bind(resultTitle, "Text", K("inspect.combo", { n = streak }))
                 resultTitle.TextColor3 = Color3.fromRGB(255, 170, 40)
             end
+            if answer.Caught then
+                -- beat the driver who ran back to the car (DriverService)
+                resultIcon.Text = "\u{1F6A8}"
+                Locale.bind(resultTitle, "Text", K("driver.caught"))
+                resultTitle.TextColor3 = Color3.fromRGB(80, 230, 120)
+            end
             Sfx.play("Cash")
             Sfx.playPitched("Success", 1 + math.min(streak - 1, 8) * 0.07)
             confetti(18 + math.min(streak, 6) * 4)
+        elseif answer.Escaped then
+            resultIcon.Text = "\u{1F3C3}"
+            Locale.bind(resultTitle, "Text", K("driver.escaped_title"))
+            resultTitle.TextColor3 = T.Red
+            resultMoney.Text = ""
+            streak = 0
+            Sfx.play("Error")
         else
             resultIcon.Text = "\u{274C}"
             Locale.bind(resultTitle, "Text", K("inspect.wrong"))
@@ -563,6 +581,7 @@ function InspectController.start()
         fit()
         gui.Enabled = true
         UiBus.set("InspectOpen", true)
+        UiBus.call("DriverInspect", view.Plate, view.Driver, currentCar)
         panel.Position = UDim2.new(0.5, 0, 1, 40)
         Anim.tween(panel, 0.3, { Position = UDim2.new(0.5, 0, 1, -18) }, Enum.EasingStyle.Back)
         Sfx.play("Swipe")

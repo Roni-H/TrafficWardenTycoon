@@ -138,6 +138,9 @@ function MenuController.start()
         end
     end)
     UiBus.register("OpenCars", cars.open)
+    -- the guide closes the window once its step is bought (TutorialController)
+    UiBus.register("CloseUpgrades", upgrades.close)
+    UiBus.register("CloseCars", cars.close)
 end
 
 return MenuController

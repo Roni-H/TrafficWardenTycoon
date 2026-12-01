@@ -336,7 +336,8 @@ function DialoguePanel.new(portraitModel, portraitHead)
     return self
 end
 
--- Where the panel sits: scene = on the bottom bar, radio = above the hotbar, or at the top
+-- Where the panel sits: scene = on the bottom bar, radio = above the notification bar
+-- (NotificationController, 12..56 px from the bottom), or at the top
 -- of the screen (Top = true) while a full window like the inspection is open.
 function DialoguePanel:place()
     local scale = self.Scale.Scale
@@ -349,7 +350,7 @@ function DialoguePanel:place()
         self.Holder.Position = UDim2.new(0.5, 0, 0, inset + math.floor((PORTRAIT - HEIGHT + 24) * scale) + 8)
     else
         self.Holder.AnchorPoint = Vector2.new(0.5, 1)
-        self.Holder.Position = UDim2.new(0.5, 0, 1, -math.floor(68 * scale))
+        self.Holder.Position = UDim2.new(0.5, 0, 1, -math.max(math.floor(70 * scale), 62))
     end
 end
 

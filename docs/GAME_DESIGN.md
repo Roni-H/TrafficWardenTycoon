@@ -46,10 +46,22 @@ välilyönti / A) jatkaa: ensimmäinen painallus näyttää koko rivin, toinen s
 5. **Loput oppaan askeleet** (Desk, Hire, Property, Upgrade, Level5, PatrolCar, Level10): aina
    kun askel vaihtuu, Max kehuu edellisestä ja kertoo seuraavan radiossa (paneeli alhaalla,
    etenee itsestään lukuajan jälkeen, ohut palkki näyttää ajan; odottaa piilossa kun jokin
-   ikkuna on auki). Oppaan lopussa "Look at you – a real traffic warden!".
+   ikkuna on auki). Kun askel tehdään ostamalla ikkunassa (Property-tabletti, Upgrades, Cars),
+   ikkuna sulkeutuu itsestään heti oston jälkeen (`TutorialController` CLOSE_AFTER), jotta
+   pelaaja pääsee suoraan takaisin kaupunkiin.
+6. **Maxin hyvästit tasolla 10** (opas valmis): Max kutsuu radiossa "Level 10! Come and see me
+   at the HQ" ja odottaa oven vieressä, pään yllä iso pomppiva keltainen "!" joka näkyy koko
+   kaupunkiin. E Maxin luona → viimeinen kohtaus (kirjelaatikko, muu UI piilossa, hahmo
+   paikallaan): tuuletus + konfetti + hyppy ("olet nyt ammattilainen"), kamera lähimpään
+   autoon ("hienompi auto = isompi XP ja raha"), toimistoon ("rakenna lisää pöytiä ja
+   valvojia"), "avaa uusia kaupunginosia", vilkutus "Have fun – now get to work!". Sitten Max
+   kävelee pois ja häipyy, eikä ole enää päämajalla (`data.Tutorial.Graduated`,
+   `AssistantGraduate`-remote). Oppaan Skip lähettää Maxin pois samalla. Tekstit
+   `assistant.grad.*` (`*_locale_graduation`, 8 kieltä). Studio-testikoukku: Player-attribuutti
+   `DevGuideStep` = n (11 = opas valmis, Max odottaa hyvästejä).
 
-Max ei tallenna mitään: oppaan askeleet ja niiden tallennus ovat edelleen `TutorialService`n
-(v4), joten vanhat tallennukset ja oppaan Skip toimivat kuten ennen. Palaava pelaaja oppaan
+Max tallentaa vain hyvästit (`Tutorial.Graduated`, reconcile täyttää vanhoille); oppaan
+askeleet ja niiden tallennus ovat edelleen `TutorialService`n (v4), joten vanhat tallennukset ja oppaan Skip toimivat kuten ennen. Palaava pelaaja oppaan
 kesken: "Welcome back" + nykyinen askel radiossa (ei kohtausta). Maxin luona **E = Talk**:
 kertoo nykyisen askeleen uudelleen, oppaan jälkeen vinkkejä (6 kpl). Päivittäinen palkinto
 ja Starter Pack odottavat, kun Max puhuu (UiBus `AssistantTalking`, `PopupGate`).
@@ -65,6 +77,28 @@ Kyltti näkyy rikkinäisenä vain pelaajalle itselleen; tasojen mukainen kunto n
 2. Juokse sen luo, pidä **E** pohjassa → sakko
 3. Saat rahaa, auto katoaa, uusi ilmestyy
 4. Osta päivitys → liiku/ansaitse nopeammin → toista
+
+## Kuljettajat palaavat autolle (DriverService / DriverController)
+
+Sakottaminen on välillä pieni kohtaus eikä vain napin painallus. **Ei koskaan oppaan aikana**
+(`Config.Drivers.MinGuideStep` = 11 eli koko opas läpi). Säädöt `Config.Drivers`.
+
+- **Juoksija** (taso 2+, 12 % tarkastuksista): kuljettaja juoksee takaisin autolle huutaen, ja
+  ruudun yläreunassa on pieni punainen laskuri (9 s). Päätös ajoissa → "Caught in the act!",
+  sakko +50 % ja +15 XP, kuljettaja mököttää ja lähtee. Liian hidas → kuljettaja hyppää autoon
+  ja auto ajaa pois, ei rahaa.
+- **Tekosyy** (taso 3+, 15 % oikeista sakoista): sakon jälkeen kuljettaja kävelee pelaajan
+  luo, ja puhekupla hänen päänsä yläpuolella kertoo tarinan sekä yhden asian, jonka pelaaja
+  huomaa (🔎). Napit **Hylkää** (1, sakko pois) / **Anna sakko** (2). Huomattu asia kertoo,
+  onko tarina totta: valhe punaisesta vihjeestä ("Maksoin automaatilla!" – Maksu: ei maksua)
+  tai hätätapaus (lääkäri, eläinlääkäri, vauva, tulipalo), jonka fakta joko tukee tarinaa tai
+  paljastaa sen. Sakko on jo maksettu; tulos muuttaa sitä:
+  valhe + Anna sakko = **Busted** +50 % +20 XP · valhe + Hylkää = **Fooled** −100 % ·
+  tosi + Hylkää = **Thanks** +60 % +30 XP · tosi + Anna sakko = **Complaint** −50 %.
+  Ei vastausta 14 s:ssa = sakko pysyy. Kuljettaja reagoi kuplassa, "+$"/"−$" nousee hänen
+  päänsä yltä ja lyhyt ilmoitus kertoo syyn. Ensimmäisen jälkeen Sgt. Max neuvoo tempun.
+- Studio-testaus: pelaajan attribuutti `DevDriver` = `"Runner"` / `"Excuse"` pakottaa tapahtuman
+  (vain Studiossa, ei oppaan aikana, tekosyyhyn 45 s vastausaika).
 
 ## Pidemmän aikavälin silmukka (tycoon-osuus)
 

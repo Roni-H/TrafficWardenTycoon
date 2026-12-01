@@ -45,7 +45,7 @@ local UiBus = require(Util:WaitForChild("UiBus"))
 
 local L, K = Locale.get, Locale.token
 
-local BANNER_SECONDS = 6
+local BANNER_SECONDS = 4.5 -- the level-up toast above the minimap
 local TOAST_SECONDS = 3
 local MAX_TOASTS = 3
 local TOAST_HEIGHT = 46
@@ -58,6 +58,7 @@ local GOAL_TOP = 10
 local SIDE_BUTTON = 64
 local SIDE_COMPACT = 48 -- phones: icon-only buttons
 local SIDE_GAP = 8
+local RIDE_RESERVE = 150 -- the ride buttons under the side column (RideController)
 
 local PURPLE = Color3.fromRGB(160, 124, 255)
 local PURPLE_DEEP = Color3.fromRGB(108, 72, 224)
@@ -754,98 +755,153 @@ function HudController.start()
     -- A non-table value (e.g. false) hides the bar; a nil is never sent by StateUpdate.
     ClientState.observe("NextGoal", renderGoal)
 
-    -- Level-up banner: the new level and what it opened -----------------------------------
-    -- compact card under the round top-right buttons (TopBarController) and left of the side
-    -- buttons, worked out when it shows: the side bar grows extra columns on short screens.
-    -- While the guide points at a side button its hand sits left of that button, so the card
-    -- moves past it.
-    local POINTER_ROOM = 190
-    local function bannerPosition()
-        local right = (UiBus.get("HudSideWidth") or 90) + 12
-        local spotlight = player.PlayerGui:FindFirstChild("TutorialSpotlight")
-        if spotlight and spotlight.Enabled then
-            right += POINTER_ROOM
-        end
-        return UDim2.new(1, -right, 0, (UiBus.get("TopBarBottom") or 100) + 16)
-    end
-    local banner = Ui.new("Frame", {
+    -- Level-up toast: a small, punchy card just above the minimap (bottom left; on a phone,
+    -- where the minimap sits top right, just under it). A gold star badge pops in with the new
+    -- level, a shine sweeps across, sparkles fly, and one line says what it opened. It stays
+    -- a few seconds and never covers the middle of the screen.
+    local TOAST_WIDTH = 236
+    local toast = Ui.new("Frame", {
         Name = "LevelUp",
-        AnchorPoint = Vector2.new(1, 0),
-        Position = bannerPosition(),
-        Size = UDim2.fromOffset(280, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundTransparency = 0.02,
+        Size = UDim2.fromOffset(TOAST_WIDTH, 58),
+        BackgroundColor3 = Color3.fromRGB(32, 24, 64),
+        BackgroundTransparency = 0.04,
         Visible = false,
         ZIndex = 5,
         Parent = gui,
     })
-    Kit.surface(banner, PURPLE, 20, 0.55).Color = PURPLE
-    local bannerScale = Ui.new("UIScale", { Parent = banner })
-    Ui.padding(banner, 12, 16)
-    Ui.list(banner, 2, nil, Enum.HorizontalAlignment.Center)
-    local bannerCaption = Ui.text(banner, K("level.up"), 15, {
-        Name = "Caption",
+    Ui.corner(toast, 16)
+    local toastStroke = Ui.stroke(toast, PURPLE, 2)
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(170, 160, 210)), Parent = toast })
+    local levelScale = Ui.new("UIScale", { Parent = toast })
+    local levelHudScale = 1 -- the HUD scale for small screens (rescale), the pop goes up to it
+    -- the shine: a soft white band that sweeps over the card once
+    local shineClip = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 8, Parent = toast })
+    Ui.corner(shineClip, 16)
+    local shine = Ui.new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(-0.3, 0.5),
+        Size = UDim2.new(0, 46, 2, 0),
+        Rotation = 20,
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BackgroundTransparency = 0.55,
+        BorderSizePixel = 0,
+        ZIndex = 8,
+        Parent = shineClip,
+    })
+    Ui.new("UIGradient", {
+        Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }),
+        Parent = shine,
+    })
+    -- the star badge with the level number
+    local star = Ui.new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromOffset(30, 29),
+        Size = UDim2.fromOffset(46, 46),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        ZIndex = 6,
+        Parent = toast,
+    })
+    Ui.corner(star, 23)
+    Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 226, 110), Color3.fromRGB(240, 150, 20)), Parent = star })
+    Ui.stroke(star, Color3.fromRGB(255, 246, 200), 2)
+    local starScale = Ui.new("UIScale", { Parent = star })
+    local starNumber = Ui.text(star, "", 22, {
+        Size = UDim2.fromScale(1, 1),
         Font = Kit.Font.Display,
-        TextColor3 = Kit.Ink.Gold,
+        TextColor3 = Color3.fromRGB(70, 36, 0),
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
-        Size = UDim2.new(1, 0, 0, 20),
-        LayoutOrder = 1,
-        ZIndex = 5,
+        ZIndex = 7,
     })
-    local title = Kit.display(banner, "", 30, {
-        Name = "Title",
-        TextXAlignment = Enum.TextXAlignment.Center,
-        LayoutOrder = 2,
-        ZIndex = 5,
+    Ui.fit(starNumber)
+    local toastTitle = Ui.text(toast, "", 19, {
+        Position = UDim2.fromOffset(60, 7),
+        Size = UDim2.new(1, -68, 0, 24),
+        Font = Kit.Font.Display,
+        TextColor3 = Kit.Ink.Gold,
+        TextWrapped = false,
+        ZIndex = 6,
     })
-    local list = Ui.text(banner, "", 14, {
-        Name = "Unlocks",
+    Ui.fit(toastTitle)
+    local toastUnlock = Ui.text(toast, "", 12, {
+        Position = UDim2.fromOffset(60, 31),
+        Size = UDim2.new(1, -68, 0, 18),
+        Font = Enum.Font.GothamBold,
         TextColor3 = Kit.Ink.Caption,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        LayoutOrder = 3,
-        ZIndex = 5,
+        TextWrapped = false,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 6,
     })
+
+    -- above the minimap (computer) / under it (phone: it sits top right)
+    local function toastPosition()
+        local playerGui = player:FindFirstChild("PlayerGui")
+        local minimapGui = playerGui and playerGui:FindFirstChild("Minimap")
+        local frame = minimapGui and minimapGui:FindFirstChild("Frame")
+        if frame and frame.Visible and frame.AbsoluteSize.X > 0 then
+            local position, size = frame.AbsolutePosition, frame.AbsoluteSize
+            -- (both ScreenGuis sit under the top bar: the same coordinates)
+            local touchLayout = position.Y < Workspace.CurrentCamera.ViewportSize.Y / 2
+            if touchLayout then
+                toast.AnchorPoint = Vector2.new(1, 0)
+                return UDim2.fromOffset(position.X + size.X, position.Y + size.Y + 30)
+            end
+            toast.AnchorPoint = Vector2.new(0, 1)
+            return UDim2.fromOffset(position.X, position.Y - 10)
+        end
+        toast.AnchorPoint = Vector2.new(0, 1)
+        return UDim2.new(0, 16, 1, -260)
+    end
 
     local bannerId = 0
     Remotes.get("LevelUp").OnClientEvent:Connect(function(level)
         bannerId += 1
         local myId = bannerId
-        Locale.bind(bannerCaption, "Text", Locale.format("\u{2B50}  {text}", { text = K("level.up") }))
-        title.Text = Locale.upper(L("level.n", { level = level }))
+        Locale.bind(toastTitle, "Text", Locale.format("{text}!", { text = Locale.upper(L("level.up")) }))
+        starNumber.Text = tostring(level)
         local unlocks = Progression.unlocksAt(level)
-        -- at most three lines: the card stays small
-        local shown = {}
-        for index = 1, math.min(#unlocks, 3) do
-            shown[index] = unlocks[index]
+        local first = unlocks[1]
+        if first then
+            toastUnlock.Text = if #unlocks > 1 then string.format("%s  +%d", first, #unlocks - 1) else first
+        else
+            toastUnlock.Text = L("level.n", { level = level })
         end
-        if #unlocks > 3 then
-            table.insert(shown, "+" .. (#unlocks - 3))
-        end
-        list.Text = table.concat(shown, "\n")
-        list.Visible = #unlocks > 0
-        banner.Visible = true
-        local target = bannerPosition()
-        banner.Position = target + UDim2.fromOffset(340, 0)
-        Anim.tween(banner, 0.35, { Position = target }, Enum.EasingStyle.Back)
-        Anim.pop(levelBadge)
-        Sfx.play("Success")
-        task.delay(0.35, function()
+        local target = toastPosition()
+        toast.Position = target
+        toast.Visible = true
+        -- pop: the card grows in with an overshoot, the star a beat later and bigger
+        levelScale.Scale = 0.4 * levelHudScale
+        starScale.Scale = 0.2
+        Anim.tween(levelScale, 0.35, { Scale = levelHudScale }, Enum.EasingStyle.Back)
+        task.delay(0.12, function()
             if bannerId == myId then
-                Kit.burst(banner, 16)
+                Anim.tween(starScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Elastic)
+                Kit.burst(star, 18)
             end
         end)
+        shine.Position = UDim2.fromScale(-0.3, 0.5)
+        task.delay(0.3, function()
+            if bannerId == myId then
+                Anim.tween(shine, 0.7, { Position = UDim2.fromScale(1.3, 0.5) }, Enum.EasingStyle.Quad)
+            end
+        end)
+        -- the frame pulses gold a couple of times
+        toastStroke.Color = Color3.fromRGB(255, 214, 60)
+        task.delay(1.1, function()
+            if bannerId == myId then
+                Anim.tween(toastStroke, 0.6, { Color = PURPLE })
+            end
+        end)
+        Anim.pop(levelBadge)
+        Sfx.play("LevelUp")
         task.delay(BANNER_SECONDS, function()
             if bannerId ~= myId then
                 return
             end
-            -- slides back out to the right
-            local out = Anim.tween(banner, 0.25, { Position = banner.Position + UDim2.fromOffset(340, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+            local out = Anim.tween(levelScale, 0.2, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
             local function hide()
                 if bannerId == myId then
-                    banner.Visible = false
+                    toast.Visible = false
                 end
             end
             if out then
@@ -1067,6 +1123,8 @@ function HudController.start()
         else
             available = screenHeight - top - 24
         end
+        -- room under the column for the ride buttons (RideController sits them there)
+        available -= RIDE_RESERVE * scale
         local cell = size + SIDE_GAP
         local rows = math.clamp(math.floor((available / scale + SIDE_GAP) / cell), 1, count)
         local columns = math.ceil(count / rows)
@@ -1078,6 +1136,11 @@ function HudController.start()
         -- how much of the right edge the side buttons take (TutorialController keeps its card
         -- clear of it on small screens)
         UiBus.set("HudSideWidth", math.ceil((columns * cell - SIDE_GAP) * scale + MARGIN))
+        -- where the column ends, and the middle of its right-hand row of buttons (from the
+        -- right edge): the ride buttons hang under the last button there
+        UiBus.set("HudSideBottom", math.ceil(top + (math.min(rows, count) * cell - SIDE_GAP) * scale))
+        UiBus.set("HudSideColumnX", math.ceil(MARGIN + size * scale / 2))
+        UiBus.set("HudSideScale", scale)
     end
     -- the HUD's height is only known a moment after it is made (and changes with the window)
     gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -1110,7 +1173,7 @@ function HudController.start()
         stackScale.Scale = hudScale
         goalScale.Scale = hudScale
         toastScale.Scale = hudScale
-        bannerScale.Scale = hudScale
+        levelHudScale = hudScale
         Kit.textScale(stack, hudScale)
         local compact = viewport.Y < COMPACT_HEIGHT
         UiBus.set("CompactTouch", compact and UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
