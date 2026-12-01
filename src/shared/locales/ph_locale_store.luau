@@ -78,7 +78,7 @@ return {
     ["store.ChiefOffice.name"] = "Opisina ng Hepe",
     ["store.ChiefOffice.desc"] = "4 na mabilisang task nang sabay, at laktawan ang isa bawat 30 s",
     ["store.OfflineEarnings.name"] = "Night Shift Crew",
-    ["store.OfflineEarnings.desc"] = "Kumikita ang staff mo ng 100 % (hindi 25 %) habang wala ka, hanggang 8 oras",
+    ["store.OfflineEarnings.desc"] = "Kumikita ang staff mo ng 100 % (hindi 30 %) habang wala ka, hanggang 8 oras",
     ["store.TycoonStyle.name"] = "Style Studio Pro",
     ["store.TycoonStyle.desc"] = "Rainbow TYCOON tag, diamond na pintura, galaxy trail at rainbow underglow",
 

@@ -4,7 +4,12 @@
 
     Tweak numbers here instead of hard-coding them inside services, so balancing
     never requires touching game logic. Safe to require from server and client.
+
+    The most common knobs (money, XP, car counts, staff, offline pay, ...) live in
+    Shared/GameSettings: the values written as S.<Name> below come from there.
 ]]
+
+local S = require(script.Parent.GameSettings)
 
 local Config = {
     GameName = "Traffic Warden Tycoon",
@@ -21,13 +26,13 @@ local Config = {
 
     -- Base values of everything StatService combines.
     Stats = {
-        WalkSpeed = 16,
-        TicketReward = 1, -- multiplier
-        XpGain = 1, -- multiplier
+        WalkSpeed = S.WalkSpeed,
+        TicketReward = S.TicketMoney, -- multiplier
+        XpGain = S.XpMultiplier, -- multiplier
         ScanDistance = 25, -- ANPR scan reaches the nearest car within this many studs
         ActionDistance = 20, -- photos and tickets need the warden this close to the car
         RequiredPhotos = 3, -- evidence photos needed before a ticket can be written
-        EmployeeOutput = 1, -- multiplier on employees' tickets per hour
+        EmployeeOutput = S.StaffOutput, -- multiplier on employees' tickets per hour
         EmployeeSlots = 0, -- workstations placed in the office
         VehicleSlots = 0, -- garage bays placed in the office
         PenaltyFactor = 1, -- multiplier on the warden's own penalties and court fees
@@ -168,9 +173,9 @@ local Config = {
     },
 
     Progression = {
-        MaxLevel = 50,
-        XpBase = 40, -- XP to the next level = XpBase + XpPerLevel * level
-        XpPerLevel = 15,
+        MaxLevel = S.MaxLevel,
+        XpBase = S.LevelXpBase, -- XP to the next level = XpBase + XpPerLevel * level
+        XpPerLevel = S.LevelXpPerLevel,
         -- The first levels come fast so a new player feels the game moving at once:
         -- XP from level n to n + 1 for n = 1..#EarlyXp (a ticket gives ~20 XP).
         EarlyXp = { 20, 30, 45, 60, 75, 95, 115, 135, 160 },
@@ -209,7 +214,7 @@ local Config = {
     },
 
     Economy = {
-        StartingMoney = 0,
+        StartingMoney = S.StartingMoney,
     },
 
     -- New-player guide (TutorialService). Every finished step pays a little, so the first
@@ -231,7 +236,7 @@ local Config = {
         -- The first repair (Shared/Onboarding): the new company sign. The first ticket always
         -- pays more than this (guide steps Inspect + Decide alone pay 70), so it is
         -- affordable right after the first car even after a wrong answer.
-        RepairCost = 50,
+        RepairCost = S.RepairCost,
     },
 
     Violations = {
@@ -245,12 +250,12 @@ local Config = {
 
         -- Cars on the server: BaseCount + PerPlayer per player, spread over the players and
         -- only in areas their company has opened, MinDistance..SpawnRadius studs from them.
-        BaseCount = 36,
-        PerPlayer = 12,
+        BaseCount = S.CarsBase,
+        PerPlayer = S.CarsPerPlayer,
         -- Hard ceiling, also during Rush/Concert events (CarMultiplier). Today's worst case is
         -- (36 + 12 x 6 plots) x 1.6 = 173, so capped; raise this with care if PlotLayout.Count grows,
         -- every car is server parts plus replication to every player.
-        MaxCount = 130,
+        MaxCount = S.CarsMax,
         SpawnIntervalSeconds = 1,
         MinDistance = 14,
         -- Big enough to reach the whole City Center from the HQ park, so the cars cover the
@@ -264,10 +269,10 @@ local Config = {
         -- ...but a warden always has work close by: while fewer than NearCount of their cars
         -- park within NearRadius studs of them, the next ones park there (up to NearPerTick
         -- a second). This is also what fills the street round a new player's HQ at the start.
-        NearCount = 8,
+        NearCount = S.CarsNearPlayer,
         NearRadius = 150,
         NearPerTick = 3,
-        ExpireSeconds = 240, -- an untouched car drives off after this long
+        ExpireSeconds = S.CarLifetimeSeconds, -- an untouched car drives off after this long
         TicketHoldSeconds = 1.5,
         DecidedDespawnSeconds = 2, -- a car judged legal / judged wrong drives off this fast
         PromptDistance = 15, -- measured from the car's centre; cars are ~14 studs long
@@ -294,8 +299,8 @@ local Config = {
 
         -- Share of cars that are parked LEGALLY. Ticketing one costs ComplaintPenalty and
         -- reputation; marking an illegal car as OK costs nothing but the ticket.
-        LegalCarChance = 0.4,
-        ComplaintPenalty = 15,
+        LegalCarChance = S.LegalCarChance,
+        ComplaintPenalty = S.MistakePenalty,
         WrongReasonPenalty = 10, -- right car, wrong violation
 
         -- Weight = relative spawn chance. Reward = base money per ticket. UnlockLevel = the
@@ -336,12 +341,12 @@ local Config = {
         MinGuideStep = 11, -- TutorialService.STEPS index; 11 = the whole guide (10 steps) is done
         -- Runner: the driver sprints back while you inspect. Decide before they reach the
         -- car: "Caught in the act!" pays the ticket + RunnerBonus. Too slow: the car drives off.
-        Runner = { UnlockLevel = 2, Chance = 0.12, Seconds = 9, GraceSeconds = 0.6, Bonus = 0.5, Xp = 15 },
+        Runner = { UnlockLevel = 2, Chance = S.RunnerChance, Seconds = S.RunnerSeconds, GraceSeconds = 0.6, Bonus = 0.5, Xp = 15 },
         -- Excuse: after a ticket the driver turns up with a story. One clue shows whether it
         -- is true. Each outcome changes the (already paid) fine by Factor x the fine.
         Excuse = {
             UnlockLevel = 3,
-            Chance = 0.15,
+            Chance = S.ExcuseChance,
             Seconds = 14, -- time to answer; no answer = the ticket stands
             Busted = { Factor = 0.5, Xp = 20 }, -- a lie, and the ticket stands
             Fooled = { Factor = -1, Xp = 0 }, -- a lie, and you let it go (fine cancelled)
@@ -353,8 +358,8 @@ local Config = {
     -- City events: every IntervalSeconds one runs for DurationSeconds in one area.
     Events = {
         FirstDelaySeconds = 240,
-        IntervalSeconds = 600,
-        DurationSeconds = 180,
+        IntervalSeconds = S.EventEverySeconds,
+        DurationSeconds = S.EventLastsSeconds,
         Types = {
             { Id = "Rush", UnlockLevel = 38, RewardMultiplier = 1.5, CarMultiplier = 1.5, VipChance = 0,
               Areas = { "CityCenter", "Downtown", "Northside", "Westside" } },
@@ -381,8 +386,8 @@ local Config = {
     -- Pop-ups that open by themselves wait this many seconds of play after the intro (and
     -- for nothing else to be open, Client/Util/PopupGate): let the player play first.
     Popups = {
-        DailyAfterSeconds = 45,
-        StarterPackAfterSeconds = 240,
+        DailyAfterSeconds = S.DailyRewardAfterSeconds,
+        StarterPackAfterSeconds = S.StarterPackAfterSeconds,
     },
 
     -- Starter Pack (StarterPackService): sold for Robux with a game pass. Put the pass id
@@ -436,7 +441,7 @@ local Config = {
         DefaultName = "Parking Company",
         ComputerTag = "CompanyComputer", -- tag a Part (the monitor screen) to make it a computer
         UseDistance = 14,
-        DayLengthMinutes = 12,
+        DayLengthMinutes = S.GameDayMinutes,
         StartReputation = 50, -- 0-100, scales ticket income (50 = x1.0)
         CandidateCount = 4,
         MaxTickets = 150,
@@ -444,7 +449,11 @@ local Config = {
         MaxTransactions = 40,
 
         AlwaysOnDuty = true, -- staff work at their desks all the time (no shifts / days off)
-        BaseTicketsPerHour = 1.25, -- per employee on shift, before level / vehicle / area
+        BaseTicketsPerHour = S.StaffTicketsPerHour, -- per employee on shift, before level / vehicle / area
+        -- A new office should feel like it earns: staff write EarlyBoost x more tickets at
+        -- level 1, fading linearly to x1 at EarlyBoostUntil (the balance after that is as before).
+        EarlyBoost = S.StaffEarlyBoost,
+        EarlyBoostUntil = S.StaffEarlyBoostUntilLevel,
         -- Role of a hire: "Office" sits at a desk (needs a workstation), "Field" walks the
         -- streets in uniform (no desk, own limit Progression.Capacity.Field) and writes more.
         Roles = { "Office", "Field" },
@@ -478,7 +487,7 @@ local Config = {
 
         -- Index = level. Salary is paid per company hour on shift.
         Levels = {
-            { UnlockLevel = 1, Salary = 8, HireFee = 100, PromoteCost = 0, Productivity = 1 },
+            { UnlockLevel = 1, Salary = S.JuniorSalary, HireFee = 100, PromoteCost = 0, Productivity = 1 },
             { UnlockLevel = 14, Salary = 13, HireFee = 220, PromoteCost = 300, Productivity = 1.3 },
             { UnlockLevel = 18, Salary = 19, HireFee = 0, PromoteCost = 700, Productivity = 1.6 },
             { UnlockLevel = 26, Salary = 27, HireFee = 0, PromoteCost = 1500, Productivity = 1.9 },

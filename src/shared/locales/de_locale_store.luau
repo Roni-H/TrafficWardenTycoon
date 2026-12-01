@@ -78,7 +78,7 @@ return {
     ["store.ChiefOffice.name"] = "Chefbüro",
     ["store.ChiefOffice.desc"] = "4 Schnellaufgaben gleichzeitig, alle 30 s eine überspringen",
     ["store.OfflineEarnings.name"] = "Nachtschicht-Team",
-    ["store.OfflineEarnings.desc"] = "Dein Team verdient 100 % (nicht 25 %), während du weg bist, bis zu 8 h",
+    ["store.OfflineEarnings.desc"] = "Dein Team verdient 100 % (nicht 30 %), während du weg bist, bis zu 8 h",
     ["store.TycoonStyle.name"] = "Style-Studio Pro",
     ["store.TycoonStyle.desc"] = "Regenbogen-TYCOON-Tag, Diamantlack, Galaxie-Spur und Regenbogen-Unterbodenlicht",
 

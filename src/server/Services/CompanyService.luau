@@ -16,6 +16,9 @@
       CompanyGet()                  -> snapshot (hidden fields such as Ticket.Valid removed)
       CompanyAction(action, args)   -> { ok, reason?, snapshot? }, see ACTIONS below
     Both require the player to stand next to a part tagged Config.Company.ComputerTag.
+
+    Offline: MonetizationService (on join, from data.LastSeen) calls payOffline with the time
+    away and the share; the staff's expected net income per company hour is paid for it.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -500,6 +503,76 @@ local function roleOf(employee)
     return if employee.Role == "Field" then "Field" else "Office"
 end
 
+-- Tickets per company hour for one employee, and the area they work (nil = not working:
+-- no area or a locked one). Vehicle wear is the tick's business, not this function's.
+local function employeeRate(player, company, employee)
+    local area = employee.AreaId and areasById[employee.AreaId]
+    local areaState = area and company.Areas[area.Id]
+    if not area or not areaState or not areaState.Unlocked then
+        return 0, nil, nil
+    end
+    local bonus = 0
+    local vehicle = vehicleOf(company, employee.Id)
+    if vehicle and company.Settings.EmployeesUseVehicles and vehicle.Condition > 0 then
+        local vehicleType = vehicleTypesById[vehicle.TypeId]
+        bonus = vehicleType.Bonus * (if vehicle.Condition < C.LowConditionWarning then 0.5 else 1)
+    end
+    -- the early boost: EarlyBoost at level 1 down to 1 at EarlyBoostUntil
+    local level = levelOf(player)
+    local untilLevel = C.EarlyBoostUntil or 1
+    local early = 1 + ((C.EarlyBoost or 1) - 1) * math.clamp((untilLevel - level) / math.max(untilLevel - 1, 1), 0, 1)
+    local rate = C.BaseTicketsPerHour
+        * early
+        * C.Levels[employee.Level].Productivity
+        * (if roleOf(employee) == "Field" then C.FieldOutput or 1 else 1)
+        * (1 + bonus)
+        * (1 - 0.06 * (area.Difficulty - 1))
+        * StatService.get(player, "EmployeeOutput")
+    return rate, area, vehicle
+end
+
+-- What a ticket pays on average at this level (the weights employeeTicket picks with).
+local function averageReward(player)
+    local level = levelOf(player)
+    local total, weighted = 0, 0
+    for _, violation in Config.Violations.Types do
+        if violation.UnlockLevel <= level then
+            total += violation.Weight
+            weighted += violation.Weight * violation.Reward
+        end
+    end
+    return if total > 0 then weighted / total else 0
+end
+
+-- Offline earnings (MonetizationService decides how long and what share) ------------------
+
+-- Pays the staff's expected net income (tickets minus wages, no tickets / complaints / wear
+-- simulated) for `seconds` away at `share` of normal. Returns amount, staff working.
+function CompanyService.payOffline(player, seconds, share)
+    local company = getCompany(player)
+    if not company or #company.Employees == 0 or seconds <= 0 then
+        return 0, 0
+    end
+    local reward = averageReward(player) * reputationMultiplier(company)
+    local net, staff = 0, 0
+    for _, employee in company.Employees do
+        local rate, area = employeeRate(player, company, employee)
+        if area then
+            staff += 1
+            net += rate * reward * area.IncomeMultiplier
+        end
+        net -= C.Levels[employee.Level].Salary
+    end
+    local hours = seconds / HOUR_SECONDS
+    local amount = math.floor(math.max(net, 0) * hours * share * EconomyService.moneyMultiplier(player) + 0.5)
+    if amount <= 0 or staff == 0 then
+        return 0, staff
+    end
+    earn(player, company, amount, K("tx.offline", { n = staff }))
+    changed(player)
+    return amount, staff
+end
+
 local function tick(player)
     local company = getCompany(player)
     if not company then
@@ -527,17 +600,13 @@ local function tick(player)
         end
         salaries += C.Levels[employee.Level].Salary
 
-        local area = employee.AreaId and areasById[employee.AreaId]
-        local areaState = area and company.Areas[area.Id]
-        if not area or not areaState or not areaState.Unlocked then
+        local rate, area, vehicle = employeeRate(player, company, employee)
+        if not area then
             continue
         end
 
-        local bonus = 0
-        local vehicle = vehicleOf(company, employee.Id)
         if vehicle and company.Settings.EmployeesUseVehicles and vehicle.Condition > 0 then
             local vehicleType = vehicleTypesById[vehicle.TypeId]
-            bonus = vehicleType.Bonus * (if vehicle.Condition < C.LowConditionWarning then 0.5 else 1)
             upkeep += vehicleType.Upkeep
             local before = vehicle.Condition
             vehicle.Condition = math.max(vehicle.Condition - C.VehicleWearPerHour, 0)
@@ -546,12 +615,6 @@ local function tick(player)
             end
         end
 
-        local rate = C.BaseTicketsPerHour
-            * C.Levels[employee.Level].Productivity
-            * (if roleOf(employee) == "Field" then C.FieldOutput or 1 else 1)
-            * (1 + bonus)
-            * (1 - 0.06 * (area.Difficulty - 1))
-            * StatService.get(player, "EmployeeOutput")
         local count = math.floor(rate) + (if random:NextNumber() < rate % 1 then 1 else 0)
         for _ = 1, count do
             income += employeeTicket(player, company, employee, area)

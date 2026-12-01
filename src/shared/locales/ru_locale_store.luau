@@ -78,7 +78,7 @@ return {
     ["store.ChiefOffice.name"] = "Кабинет шефа",
     ["store.ChiefOffice.desc"] = "4 быстрых задания сразу и пропуск одного каждые 30 с",
     ["store.OfflineEarnings.name"] = "Ночная смена",
-    ["store.OfflineEarnings.desc"] = "Команда зарабатывает 100 % (а не 25 %), пока тебя нет, до 8 ч",
+    ["store.OfflineEarnings.desc"] = "Команда зарабатывает 100 % (а не 30 %), пока тебя нет, до 8 ч",
     ["store.TycoonStyle.name"] = "Стиль-студия Pro",
     ["store.TycoonStyle.desc"] = "Радужный тег TYCOON, алмазная краска, галактический след и радужная подсветка",
 

@@ -78,7 +78,7 @@ return {
     ["store.ChiefOffice.name"] = "Bureau du chef",
     ["store.ChiefOffice.desc"] = "4 tâches rapides à la fois, et passe-en une toutes les 30 s",
     ["store.OfflineEarnings.name"] = "Équipe de nuit",
-    ["store.OfflineEarnings.desc"] = "Ton équipe gagne 100 % (pas 25 %) pendant ton absence, jusqu'à 8 h",
+    ["store.OfflineEarnings.desc"] = "Ton équipe gagne 100 % (pas 30 %) pendant ton absence, jusqu'à 8 h",
     ["store.TycoonStyle.name"] = "Studio Style Pro",
     ["store.TycoonStyle.desc"] = "Tag TYCOON arc-en-ciel, peinture diamant, traînée galaxie et néons arc-en-ciel",
 

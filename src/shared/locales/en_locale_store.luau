@@ -80,7 +80,7 @@ return {
     ["store.ChiefOffice.name"] = "Chief's Office",
     ["store.ChiefOffice.desc"] = "4 quick tasks at once, and skip one every 30 s",
     ["store.OfflineEarnings.name"] = "Night Shift Crew",
-    ["store.OfflineEarnings.desc"] = "Your staff earn 100 % (not 25 %) while you are away, for up to 8 h",
+    ["store.OfflineEarnings.desc"] = "Your staff earn 100 % (not 30 %) while you are away, for up to 8 h",
     ["store.TycoonStyle.name"] = "Style Studio Pro",
     ["store.TycoonStyle.desc"] = "Rainbow TYCOON tag, diamond car paint, galaxy trail and rainbow underglow",
 

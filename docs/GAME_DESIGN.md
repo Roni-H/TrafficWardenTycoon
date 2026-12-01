@@ -104,7 +104,17 @@ Sakottaminen on välillä pieni kohtaus eikä vain napin painallus. **Ei koskaan
 
 - **Warden HQ** – pelaajan oma tontti, jonne ostetaan rakennuksia napeilla (perinteinen tycoon-tyyli):
   sakkokone, kahvila (buffit), autojen hinausasema, valvomo
-- **Passiivinen tulo**: valvontakamerat ja palkatut apulaisvalvojat (NPC) sakottavat automaattisesti
+- **Passiivinen tulo**: valvontakamerat ja palkatut apulaisvalvojat (NPC) sakottavat automaattisesti.
+  Alkuboosti: henkilöstö kirjoittaa tasolla 1 1,8x sakkoja, ja boosti hiipuu tasaisesti x1:een
+  tasolle 15 mennessä (`Config.Company.EarlyBoost`/`EarlyBoostUntil`). Tason 1 palkka on 6 $/h
+  (ennen 8 $).
+- **Offline-tulot**: kun pelaaja on poissa, palkatut valvojat tekevät töitä 30 %:lla tavallisesta
+  nettotulosta (−70 %) enintään 4 h ajan. Night Shift Crew -passilla tulot ovat 100 % enintään
+  8 h ajan (`Monetization.Offline`). Laskenta: `CompanyService.payOffline` laskee odotetun
+  nettotulon oikeista työntekijöistä (alue, taso, ajoneuvo, maine, alkuboosti, 2x Money),
+  ja `MonetizationService` laskee poissaoloajan tiedosta `data.LastSeen`. Liittyessä näkyy
+  kortti "While you were away" (`OfflineController`), jossa summa laskee ylöspäin ja Collect.
+  Ilman passia kortti mainitsee passin. Studio-koukku: Player-attribuutti `DevOfflineHours` = n.
 - **Kaupunginosat** avautuvat rahalla/tasolla: Downtown → Satama → Ostoskeskus → Stadion
 - **Ylennys (rebirth)**: Rookie → Officer → Sergeant → Chief (`Config.Rebirth`, RebirthService).
   Vaatii tason 50 ja rahaa: Officer $250 000, Sergeant $750 000, Chief $2 000 000 (summa menee

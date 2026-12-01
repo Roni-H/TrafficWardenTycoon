@@ -97,6 +97,11 @@ Pienet commitit ja usein `main`iin = vähän konflikteja.
 - **Kartta ja mallit elävät Studiossa** (Team Create). Sopikaa kumpi muokkaa mitäkin aluetta.
 - **Balansointi** (hinnat, palkkiot) vain `src/shared/Config.luau`:ssa; sitä muokataan usein,
   joten pitäkää muutokset pieninä ja pushatkaa nopeasti.
+- **Helpoimmat säädöt** ovat `src/shared/GameSettings.luau`:ssa: rahan ja XP:n kertoimet,
+  autojen määrä, työntekijöiden tulot, offline-tulot, kuljettajien todennäköisyydet,
+  ponnahdusikkunoiden ajat ja aloitusraha, jokainen omalla rivillään selityksen kanssa.
+  Tiedoston alussa on lista Studion testikoukuista (`DevLevel`, `DevGuideStep`,
+  `DevOfflineHours` jne.). Config lukee arvot sieltä, joten niitä ei muokata kahteen paikkaan.
 - Älä committaa `.rbxl`-tiedostoja tai avaimia.
 
 ## 5. Kartan teko (Studiossa)

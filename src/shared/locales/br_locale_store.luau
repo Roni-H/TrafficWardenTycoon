@@ -78,7 +78,7 @@ return {
     ["store.ChiefOffice.name"] = "Sala do chefe",
     ["store.ChiefOffice.desc"] = "4 tarefas rápidas de uma vez, e pule uma a cada 30 s",
     ["store.OfflineEarnings.name"] = "Turno da noite",
-    ["store.OfflineEarnings.desc"] = "Sua equipe ganha 100 % (não 25 %) enquanto você está fora, por até 8 h",
+    ["store.OfflineEarnings.desc"] = "Sua equipe ganha 100 % (não 30 %) enquanto você está fora, por até 8 h",
     ["store.TycoonStyle.name"] = "Estúdio de Estilo Pro",
     ["store.TycoonStyle.desc"] = "Tag TYCOON arco-íris, pintura de diamante, rastro galáxia e neon arco-íris",
 

@@ -23,6 +23,7 @@
 ]]
 
 local Locale = require(script.Parent:WaitForChild("Locale"))
+local S = require(script.Parent:WaitForChild("GameSettings")) -- the easy knobs
 
 local RGB = Color3.fromRGB
 local K = Locale.token
@@ -127,10 +128,11 @@ Monetization.FreeCooldownMinutes = 15
 Monetization.BaseIncome = 120 -- $ per minute at level 1
 Monetization.LevelScale = 0.25 -- +25 % of BaseIncome per level
 
--- Offline earnings: what the staff earn while you are away (GoalService income per minute).
+-- Offline earnings: hired staff keep working while you are away, at a share of their normal
+-- net income (CompanyService.payOffline), shown on the "while you were away" card.
 Monetization.Offline = {
-    FreeShare = 0.25, FreeHours = 2, -- everyone
-    PassShare = 1, PassHours = 8, -- with the OfflineEarnings pass
+    FreeShare = S.OfflineShare, FreeHours = S.OfflineHours, -- everyone: -70 %
+    PassShare = S.PassOfflineShare, PassHours = S.PassOfflineHours, -- with the OfflineEarnings pass
     MinMinutes = 5,
 }
 

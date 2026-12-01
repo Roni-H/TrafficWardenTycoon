@@ -18,8 +18,10 @@
                     put on at once when that slot is empty).
       grantRewards  the same contents for redeem codes and the parkour (no purchase).
       Free cash     FreeCash: 30 s of income every Monetization.FreeCooldownMinutes.
-      Offline       on join, the staff's income for the time away (2 h at 25 %, or 8 h at
-                    100 % with the pass), from data.LastSeen.
+      Offline       on join, the staff's income for the time away (4 h at 30 %, or 8 h at
+                    100 % with the pass), from data.LastSeen. CompanyService.payOffline pays
+                    the staff's expected net income; the client's "while you were away" card
+                    (OfflineController) asks for the report with the OfflineEarnings remote.
 
     StoreBuy(id) -> { ok, reason?, prompted? }. While an id is 0: Studio grants for free.
     ClientState key "Store" = { Passes, Boosts = { [kind] = { Seconds, Multiplier } },
@@ -316,34 +318,39 @@ local function processReceipt(receipt)
     return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
--- What the staff earned while the player was away.
-local function payOffline(player)
+-- What the staff earned while the player was away. The report waits for the client's card.
+local offlineReports = {} -- [player] = { Seconds, Amount, Staff, Capped, Hours, Percent, Pass }
+local function payOffline(player, seconds)
     local data = DataService.get(player)
-    if not data or not data.LastSeen then
-        return
+    if not seconds then
+        if not data or not data.LastSeen then
+            return
+        end
+        seconds = os.time() - data.LastSeen
     end
-    local minutes = (os.time() - data.LastSeen) / 60
-    if minutes < OFF.MinMinutes then
+    if seconds < OFF.MinMinutes * 60 then
         return
     end
     local pass = MonetizationService.hasPass(player, "OfflineEarnings")
-    minutes = math.min(minutes, (if pass then OFF.PassHours else OFF.FreeHours) * 60)
-    local ok, perMinute = pcall(function()
-        return require(script.Parent.GoalService).income(player)
+    local hours = if pass then OFF.PassHours else OFF.FreeHours
+    local share = if pass then OFF.PassShare else OFF.FreeShare
+    local paid = math.min(seconds, hours * 3600)
+    local ok, amount, staff = pcall(function()
+        return require(script.Parent.CompanyService).payOffline(player, paid, share)
     end)
-    if not ok or type(perMinute) ~= "number" or perMinute <= 0 then
+    if not ok or type(amount) ~= "number" or amount <= 0 then
         return
     end
-    local passMoney = player:GetAttribute("PassMoney")
-    local multiplier = if type(passMoney) == "number" and passMoney > 0 then passMoney else 1
-    local amount = math.floor(perMinute * minutes * (if pass then OFF.PassShare else OFF.FreeShare) * multiplier)
-    if amount > 0 then
-        EconomyService.addMoney(player, amount)
-        notify(player, K(if pass then "store.offline_pass" else "store.offline_free", {
-            amount = Format.money(amount),
-            time = string.format("%dh %02dm", minutes // 60, math.floor(minutes % 60)),
-        }))
-    end
+    offlineReports[player] = {
+        Seconds = math.floor(seconds),
+        Amount = amount,
+        Staff = staff,
+        Capped = seconds > paid,
+        Hours = hours,
+        Percent = math.floor(share * 100 + 0.5),
+        Pass = pass,
+    }
+    player:SetAttribute("OfflineReport", os.clock()) -- the card asks for it
 end
 
 local function freeIn(data)
@@ -438,6 +445,15 @@ function MonetizationService.setup(player)
             data.LastSeen = os.time()
         end
     end)
+    -- Studio-only test hook: the Player attribute DevOfflineHours = n pays n hours away now
+    if game:GetService("RunService"):IsStudio() then
+        player:GetAttributeChangedSignal("DevOfflineHours"):Connect(function()
+            local hours = tonumber(player:GetAttribute("DevOfflineHours"))
+            if hours and hours > 0 then
+                payOffline(player, hours * 3600)
+            end
+        end)
+    end
 end
 
 local function buyReason(player, item)
@@ -548,8 +564,15 @@ function MonetizationService.start()
             end
         end
     end)
+    -- "While you were away": handed to the client's card once
+    Remotes.getFunction("OfflineEarnings").OnServerInvoke = function(player)
+        local report = offlineReports[player]
+        offlineReports[player] = nil
+        return report
+    end
     Players.PlayerRemoving:Connect(function(player)
         lastIncome[player] = nil
+        offlineReports[player] = nil
         local data = DataService.get(player)
         if data then
             data.LastSeen = os.time()

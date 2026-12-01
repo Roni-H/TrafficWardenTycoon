@@ -53,6 +53,7 @@ local FUNCTION_NAMES = {
     "GearCall", -- (action: "callCar" | "dismissCar") -> { ok, reason? }
     "TutorialSkip", -- () -> boolean, ends the new-player guide (see TutorialService)
     "AssistantGraduate", -- () -> boolean, Sgt. Max said goodbye after the guide (see TutorialService)
+    "OfflineEarnings", -- () -> { Seconds, Amount, Staff, Capped }? once per report (see MonetizationService)
     "RepairSign", -- () -> { ok, reason? } guide step Repair: buy the new company sign (see TutorialService)
     "QuestSkip", -- (questId: string) -> { ok, reason? } (see GoalService)
     "TaskAction", -- (action: "pin", taskId: string) -> { ok, reason? } (see TaskService)

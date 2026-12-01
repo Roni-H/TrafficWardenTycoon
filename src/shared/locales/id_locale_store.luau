@@ -78,7 +78,7 @@ return {
     ["store.ChiefOffice.name"] = "Kantor Kepala",
     ["store.ChiefOffice.desc"] = "4 tugas cepat sekaligus, dan lewati satu setiap 30 dtk",
     ["store.OfflineEarnings.name"] = "Tim Shift Malam",
-    ["store.OfflineEarnings.desc"] = "Stafmu mendapat 100 % (bukan 25 %) saat kamu pergi, hingga 8 jam",
+    ["store.OfflineEarnings.desc"] = "Stafmu mendapat 100 % (bukan 30 %) saat kamu pergi, hingga 8 jam",
     ["store.TycoonStyle.name"] = "Studio Gaya Pro",
     ["store.TycoonStyle.desc"] = "Tag TYCOON pelangi, cat berlian, jejak galaksi, dan lampu kolong pelangi",
 

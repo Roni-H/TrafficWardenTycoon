@@ -27,7 +27,7 @@ messages and in-game text are in **English**.
 
 ```
 src/first/    -> ReplicatedFirst                   LoadingScreen.client.luau (runs before anything else)
-src/shared/   -> ReplicatedStorage.Shared          Config, Types, Remotes, Format, Upgrades
+src/shared/   -> ReplicatedStorage.Shared          GameSettings (easy knobs), Config, Types, Remotes, Format, Upgrades
 src/server/   -> ServerScriptService.Server        Main.server.luau + Services/*
 src/client/   -> StarterPlayerScripts.Client       Main.client.luau + Controllers/*
 reference/    -> (not synced)                      copies of Studio-only scripts (CityGen, MapBaker, MapData)
@@ -45,7 +45,9 @@ docs/                                              design, roadmap, teamwork
   started from `Main.server.luau`. Client equivalent: `Controllers/`. Keep `Main` files thin.
 - **Only `EconomyService` changes money/tickets**; only `DataService` touches DataStores.
 - **All tunable numbers live in `src/shared/Config.luau`** (rewards, costs, timings). Do not
-  hard-code balance numbers in services.
+  hard-code balance numbers in services. The most common knobs (money/XP multipliers, car counts,
+  staff income, offline pay, popup timings, ...) are in `src/shared/GameSettings.luau`, a short
+  commented file Config reads (`S.<Name>`): change those there, not in Config.
 - **All RemoteEvents are declared in `src/shared/Remotes.luau`.** Don't create remotes ad hoc.
 - **Every text the player sees is a key in `src/shared/locales/*_locale.luau`** (8 languages, same
   keys, English is the default). Use `Locale.get` / `Locale.token` (`src/shared/Locale.luau`); the

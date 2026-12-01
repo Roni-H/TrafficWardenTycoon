@@ -396,6 +396,21 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
       pienellä/puhelimen näytöllä menopelinappien kanssa, palvelimen kuorma 6 pelaajalla
       (130 auton katto ennallaan)
 
+## Tehty 1.12.2026 – toimiston valvojat tienaavat enemmän + offline-tulot
+
+- [x] **Alkuboosti henkilöstölle**: 1,8x sakkoja tasolla 1, hiipuu x1:een tasolle 15 mennessä
+      (`Config.Company.EarlyBoost`). Tason 1 palkka 8 → 6. Mitattu: Field-valvoja tasolla 4 tienaa
+      noin 330 $/min (ennen noin 150 $/min)
+- [x] **Offline-tulot −70 %**: ilman passia 30 % (ennen 25 %) enintään 4 h (ennen 2 h), Night Shift Crew
+      -passilla 100 % 8 h. Lasketaan nyt oikeista työntekijöistä (`CompanyService.payOffline`).
+      Ennen laskentaan käytettiin kaikkien sakkotyyppien keskiarvoa (`GoalService.income`).
+      Uusi kortti "While you were away" (`OfflineController`, `OfflineEarnings`-remote,
+      tekstit `*_locale_offline` 8 kielellä) korvaa pelkän ilmoituksen
+- [x] **Playtest Studiossa 1.12.2026**: 1 h → noin 4,8K $, 5 h → katto 2 h, noin 9,5K $, ja
+      kortissa "(max 2 h)" sekä passivinkki; Collect sulkee kortin; ei virheitä Outputissa
+- [ ] Vielä testaamatta: oikea poissaolo oikealla DataStorella (`LastSeen`), passin kanssa,
+      puhelimen näytöllä
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. Max Players = 6 (kriittinen, ks. Vaihe 4)

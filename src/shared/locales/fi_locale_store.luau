@@ -78,7 +78,7 @@ return {
     ["store.ChiefOffice.name"] = "Päällikön toimisto",
     ["store.ChiefOffice.desc"] = "4 pikatehtävää kerralla, ja ohita yksi 30 s välein",
     ["store.OfflineEarnings.name"] = "Yövuoron tiimi",
-    ["store.OfflineEarnings.desc"] = "Henkilöstösi tienaa 100 % (ei 25 %) poissa ollessasi, enintään 8 h",
+    ["store.OfflineEarnings.desc"] = "Henkilöstösi tienaa 100 % (ei 30 %) poissa ollessasi, enintään 8 h",
     ["store.TycoonStyle.name"] = "Tyylistudio Pro",
     ["store.TycoonStyle.desc"] = "Sateenkaari-TYCOON-tagi, timanttimaali, galaksivana ja sateenkaarivalot auton alle",
 
