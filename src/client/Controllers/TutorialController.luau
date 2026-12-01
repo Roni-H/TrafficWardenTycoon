@@ -368,6 +368,16 @@ function TutorialController.start()
         end
         return nil
     end
+    -- The car the arrow leads to (steps Inspect / Decide): Sgt. Max points at it too
+    -- (AssistantController). Returns its PrimaryPart or nil.
+    UiBus.register("TutorialCar", function()
+        local character = player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root or (currentStep ~= "Inspect" and currentStep ~= "Decide") then
+            return nil
+        end
+        return if targetFor(currentStep, root) then stickyCar else nil
+    end)
 
     local function render()
         local tutorial = ClientState.get("Tutorial")

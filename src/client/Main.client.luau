@@ -49,6 +49,7 @@ local RideController = require(Controllers.RideController)
 local QualityController = require(Controllers.QualityController)
 local RepairController = require(Controllers.RepairController)
 local UnstuckController = require(Controllers.UnstuckController)
+local AssistantController = require(Controllers.AssistantController)
 
 -- The intro covers the screen first; it runs in its own thread while the rest starts.
 IntroController.start()
@@ -57,6 +58,7 @@ NotificationController.start()
 SignController.start()
 task.spawn(HQRenderer.start) -- waits for the player's plot
 task.spawn(RepairController.start) -- waits for the player's plot too
+AssistantController.start() -- Sgt. Max: registers the intro's welcome now, waits for the plot
 BuildController.start()
 PhoneController.start()
 ComputerController.start()

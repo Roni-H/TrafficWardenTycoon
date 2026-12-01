@@ -16,6 +16,7 @@ local PopupGate = {}
 local BUSY = {
     "IntroPlaying", "WelcomeShowing", "TabletOpen", "UpgradesOpen", "CarsOpen", "PhoneOpen", "ComputerOpen",
     "InspectOpen", "MapOpen", "PartyOpen", "LeaderboardOpen", "Driving",
+    "AssistantTalking", -- Sgt. Max is saying something (AssistantController)
 }
 local GUIDE_QUIET_UNTIL = 6 -- tutorial steps 1..6 (up to Property, TutorialService.STEPS): no pop-ups
 

@@ -13,20 +13,47 @@ sakkorahoilla valvontaimperiumin: parempia varusteita, apulaisia, kameroita ja u
 "Olen kaupungin pelätyin (ja rikkain) parkkivalvoja." Hauska, kevyt sävy: ylimielinen
 kuljettaja huutaa, viitta heiluu, sakkolappu paukahtaa tuulilasiin.
 
-## Avaus: sedän toimisto (ensimmäiset 30 sekuntia)
+## Avaus: sedän toimisto ja kersantti Max (ensimmäiset minuutit)
 
 Tarina: "Your uncle left you this place. Make it the best Traffic Warden HQ." Uusi pelaaja
 aloittaa sedän rähjäisestä toimistosta (rikkinäinen kyltti roikkuu yhden ketjun varassa,
 likaiset ikkunat, laudat ikkunassa, laatikoita ja jätesäkkejä oven vieressä).
 
+**Sgt. Max** (HQ Assistant) on sedän vanha työpari, joka opettaa pelin: vanha valvoja,
+valkoiset viikset, kultanauhainen lippalakki, olkalaput, huomioliivi ja clipboard
+(`Client/Assistant/AssistantRig`, R6-hahmo, Robloxin omat idle/walk-animaatiot + eleet:
+vilkutus, osoitus, nyökkäys, tuuletus). Hän seisoo vain pelaajan omalla tontilla (vain
+pelaajan omalla clientillä). Puhe näkyy paneelissa (`Client/Assistant/DialoguePanel`):
+Maxin muotokuva nousee paneelin kulmasta, nimikyltti, teksti kirjoittuu kirjain kerrallaan
+pehmein napsahduksin, Next / Got it. Klikkaus/napautus paneeliin, Enter (kohtauksessa myös
+välilyönti / A) jatkaa: ensimmäinen painallus näyttää koko rivin, toinen siirtyy seuraavaan.
+
 1. **0–8 s** kamera esittelee rähjäisen toimiston, ruudulla yksi lyhyt rivi muutaman sekunnin
    (`IntroController`). Välilyönnin pito ohittaa.
-2. **8–10 s** kamera liukuu pelaajan taakse, pelaaja saa ohjauksen ja oppaan nuoli osoittaa
-   ensimmäiseen autoon.
-3. **10–25 s** ensimmäinen sakko: rahaa, ääni ja rarity-paljastus (oppaan askeleet Inspect + Decide).
-4. **25–30 s** ensimmäinen korjaus: oven vieressä on työkalupakki ja tikkaat, E pohjassa →
+2. **Maxin tervetulokohtaus** (`AssistantController`, UiBus `AssistantWelcome`): kirjelaatikko,
+   muu UI piilossa, Skip-nappi. Max seisoo spawnin luona ja kamera vaihtaa kuvaa joka rivillä:
+   - "Welcome, {name}! I'm Sergeant Max – your uncle's old partner." (vilkuttaa, olan yli)
+   - setä valitsi sinut rakentamaan paikan kuntoon (osoittaa toimistoa, kamera ylhäältä)
+   - mitä valvoja tekee: autot pysäköivät väärin, me sakotamme, sakko = rahaa + XP (lähikuva)
+   - "See that car?" – kamera kääntyy ensimmäiseen autoon, joka hohtaa keltaisena, Max osoittaa
+   Sen jälkeen pelaaja katsoo autoa päin, kamera liukuu pelaajan taakse ja Max kävelee oven viereen.
+3. **Ensimmäinen sakko** (oppaan askeleet Inspect + Decide): auton lähellä Max sanoo radiossa
+   "Hold E", tarkastusnäkymässä ruudun yläreunassa "etsi punainen vihje – valitse sama kuvake".
+   Rahaa, ääni ja rarity-paljastus, sitten Max: "Ka-ching! Your first ticket!"
+4. **Ensimmäinen korjaus**: oven vieressä on työkalupakki ja tikkaat, E pohjassa →
    $50 (`Config.Intro.RepairCost`) → uusi yrityskyltti ilmestyy heti, kipinät, ääni ja
    "OPEN FOR BUSINESS!" (oppaan askel Repair, `RepairController`).
+5. **Loput oppaan askeleet** (Desk, Hire, Property, Upgrade, Level5, PatrolCar, Level10): aina
+   kun askel vaihtuu, Max kehuu edellisestä ja kertoo seuraavan radiossa (paneeli alhaalla,
+   etenee itsestään lukuajan jälkeen, ohut palkki näyttää ajan; odottaa piilossa kun jokin
+   ikkuna on auki). Oppaan lopussa "Look at you – a real traffic warden!".
+
+Max ei tallenna mitään: oppaan askeleet ja niiden tallennus ovat edelleen `TutorialService`n
+(v4), joten vanhat tallennukset ja oppaan Skip toimivat kuten ennen. Palaava pelaaja oppaan
+kesken: "Welcome back" + nykyinen askel radiossa (ei kohtausta). Maxin luona **E = Talk**:
+kertoo nykyisen askeleen uudelleen, oppaan jälkeen vinkkejä (6 kpl). Päivittäinen palkinto
+ja Starter Pack odottavat, kun Max puhuu (UiBus `AssistantTalking`, `PopupGate`).
+Tekstit: `assistant.*` (`locales/*_locale_assistant`, 8 kieltä).
 
 Rikkinäinen kyltti ei ole oma tallennuskenttä: se roikkuu niin kauan kuin opas on askelissa
 1–3 (`Shared/Onboarding`). Muu rähjäisyys (romut, laudat, lika) kuuluu tasoihin 1–9 (ks. Toimisto).

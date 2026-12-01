@@ -7,7 +7,10 @@
                grimy windows, junk by the door - HQRendererCore draws it while the guide is
                on steps 1-3). One short line: "Your uncle left you this place. Make it the
                best Traffic Warden HQ." It stays only a few seconds.
-      8-10 s   the camera glides down behind the warden and hands over: the player moves,
+      8 s ->   Sgt. Max, the HQ assistant, greets the new warden (AssistantController's
+               "AssistantWelcome" scene: a few lines, Next / Skip, the camera on him and
+               then on the first car). The UI stays hidden and the warden still meanwhile.
+      then     the camera glides down behind the warden and hands over: the player moves,
                and the guide's arrow (TutorialController) points at the first car.
       10-25 s  the first ticket (guide steps Inspect + Decide: money, sound, rarity reveal).
       25-30 s  the first repair (guide step Repair, RepairController): the toolbox by the
@@ -292,6 +295,16 @@ function IntroController.play()
         skip.Visible = false
         tween(barTop, 0.5, { Position = UDim2.fromScale(0, -BAR) })
         tween(barBottom, 0.5, { Position = UDim2.fromScale(0, 1 + BAR) })
+        -- Sgt. Max takes over the camera and greets the new warden (AssistantController);
+        -- the rest of the UI stays hidden and the character still until he is done.
+        local greeted = false
+        if UiBus.has("AssistantWelcome") then
+            local ok, result = pcall(UiBus.call, "AssistantWelcome")
+            greeted = ok and result == true
+            if not ok then
+                warn("[Intro] assistant welcome failed:", result)
+            end
+        end
         local back = rootPart and rootPart.Parent
             and CFrame.lookAt(rootPart.Position - rootPart.CFrame.LookVector * 13 + Vector3.new(0, 5, 0), rootPart.Position + Vector3.new(0, 1.5, 0))
         if back then
@@ -309,8 +322,11 @@ function IntroController.play()
         CharacterLock.unlock("Intro")
         UiBus.set("IntroPlaying", false)
         Sfx.play("Success")
-        -- no big card here: the guide card and its arrow take over at once
-        UiBus.call("Notify", K("welcome.new", { name = player.DisplayName }), { Icon = "\u{1F44B}", Quiet = true, Tone = "good" })
+        -- no big card here: the guide card and its arrow take over at once (Max has said
+        -- hello already when he greeted)
+        if not greeted then
+            UiBus.call("Notify", K("welcome.new", { name = player.DisplayName }), { Icon = "\u{1F44B}", Quiet = true, Tone = "good" })
+        end
         task.delay(0.6, function()
             gui:Destroy()
         end)

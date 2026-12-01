@@ -56,7 +56,8 @@ function Sfx.play(name)
 end
 
 -- Same sound at another pitch (combo chimes climb with every correct call in a row).
-function Sfx.playPitched(name, speed)
+-- volume (optional) replaces the sound's own volume, e.g. soft typing blips.
+function Sfx.playPitched(name, speed, volume)
     if not Settings.get("Sounds") then
         return
     end
@@ -66,6 +67,9 @@ function Sfx.playPitched(name, speed)
     end
     local copy = sound:Clone()
     copy.PlaybackSpeed = speed
+    if volume then
+        copy.Volume = volume
+    end
     copy.Parent = folder
     copy:Play()
     copy.Ended:Once(function()

@@ -333,6 +333,26 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
 - [ ] Vielä testaamatta: rakennustilan kerrosvalitsin tasoilla 20/30, vanhan tallennuksen
       yläkerran esineiden siirto, puhelimen näyttö atriumissa
 
+## Tehty 1.12.2026 – Sgt. Max, HQ-apuri joka opettaa pelin
+
+- [x] **Opas-hahmo Sgt. Max** (ks. GAME_DESIGN "Avaus"): `Client/Assistant/AssistantRig` (R6-hahmo,
+      idle/walk + eleet), `Client/Assistant/DialoguePanel` (muotokuva, kirjoituskone-teksti,
+      Next/Skip, kohtaus- ja radiotila), `AssistantController` (tervetulokohtaus kameralla
+      intron jälkeen, auto korostetaan ja Max osoittaa sitä, jokaiselle oppaan askeleelle
+      repliikit, punaisen vihjeen vinkki tarkastuksessa, E = Talk: askel uudelleen / vinkit)
+- [x] `IntroController` antaa kameran Maxille (`AssistantWelcome`), `TutorialController`
+      kertoo oppaan auton (`TutorialCar`), `PopupGate` odottaa kun Max puhuu
+      (`AssistantTalking`), `Sfx.playPitched` sai äänenvoimakkuuden. Tallennusmuoto ennallaan
+      (`TutorialService` v4). Tekstit `*_locale_assistant` (8 kieltä, 34 avainta)
+- [x] **Playtest Studiossa 1.12.2026** uutena pelaajana: tervetulokohtaus (4 kuvaa), auto →
+      tarkastus → punainen vihje ylhäällä → Repair → kyltti → Desk → Hire → Property, Skip →
+      "Done"-repliikit, Talk → vinkki; iPhone 17 Pro -simulaattori; ei virheitä Outputissa
+- [ ] Vielä testaamatta: oikea kosketusnäyttö, palaava pelaaja oppaan kesken oikealla
+      DataStorella ("Welcome back" + askel), Upgrade/PatrolCar/Level-askeleiden repliikit pelaten
+- [ ] Huom. Rojo 7.7.1 kaatui (`change_processor.rs:172`) kun tiedostoja tallennettiin
+      väliaikaistiedoston kautta (Claude Coden Edit/sed) – Rojo piti käynnistää uudelleen ja
+      Studion Rojo-liitännäinen yhdistää uudelleen
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. Max Players = 6 (kriittinen, ks. Vaihe 4)
