@@ -89,7 +89,9 @@ local TIP_COUNT = 6
 local STREET = Vector3.new(-5, 0, -99) -- by the spawn point (PlotLayout.spawnCFrame: z -108.5)
 local STREET_FACE = Vector3.new(0, 0, -108.5)
 local DOOR_X = 9.5 -- beside the door, clear of the junk boxes (x 11.5+) and the toolbox (x -8)
-local DOOR_OUT = 6 -- studs in front of the facade
+-- studs in front of the facade: in front of the field-warden hire pad (OfficePadController,
+-- x 10 at 6 studs out, radius 2.6), not on it
+local DOOR_OUT = 11
 
 local WALK_SPEED = 9
 local FACE_PLAYER_DISTANCE = 22

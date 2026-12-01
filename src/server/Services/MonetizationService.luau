@@ -48,6 +48,7 @@ local StatService = require(script.Parent.StatService)
 
 local K = Locale.token
 local OFF = Monetization.Offline
+local STAY = Monetization.StayOffer
 local MAX_RECEIPTS = 200
 
 local MonetizationService = {}
@@ -405,11 +406,47 @@ function MonetizationService.init()
     end)
 end
 
+-- "Don't go yet!" -------------------------------------------------------------------------
+local joinedAt = {} -- [player] = os.clock() of the join (the offer needs some play first)
+
+local function today()
+    return os.time() // 86400
+end
+
+-- The offer as the client shows it. Available: not taken today and played long enough
+-- (in Studio after 10 s, so it can be tested).
+local function stayOffer(player)
+    local data = DataService.get(player)
+    if not data then
+        return { Available = false }
+    end
+    local minPlay = if RunService:IsStudio() then 10 else STAY.MinPlayMinutes * 60
+    local played = os.clock() - (joinedAt[player] or os.clock())
+    return {
+        Available = (data.StayOfferDay or 0) ~= today() and played >= minPlay,
+        -- what the boost adds: income per minute x minutes x the extra multiplier
+        Worth = Monetization.cashFor(STAY.Minutes * (STAY.Multiplier - 1), MonetizationService.income(player)),
+        Minutes = STAY.Minutes,
+        Multiplier = STAY.Multiplier,
+    }
+end
+
+local function claimStayOffer(player)
+    local data = DataService.get(player)
+    if not data or not stayOffer(player).Available then
+        return { ok = false }
+    end
+    data.StayOfferDay = today()
+    EconomyService.addBoost(player, STAY.Multiplier, STAY.Minutes)
+    return { ok = true }
+end
+
 function MonetizationService.setup(player)
     local data = DataService.get(player)
     if not data then
         return
     end
+    joinedAt[player] = os.clock()
     data.Passes = data.Passes or {}
     storeBoosts(data)
     publish(player)
@@ -570,9 +607,16 @@ function MonetizationService.start()
         offlineReports[player] = nil
         return report
     end
+    Remotes.getFunction("StayOffer").OnServerInvoke = function(player, action)
+        if action == "claim" then
+            return claimStayOffer(player)
+        end
+        return stayOffer(player)
+    end
     Players.PlayerRemoving:Connect(function(player)
         lastIncome[player] = nil
         offlineReports[player] = nil
+        joinedAt[player] = nil
         local data = DataService.get(player)
         if data then
             data.LastSeen = os.time()

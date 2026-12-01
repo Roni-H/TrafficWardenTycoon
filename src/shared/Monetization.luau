@@ -139,6 +139,14 @@ Monetization.Offline = {
 -- Quick tasks (GoalService) without / with the ChiefOffice pass.
 Monetization.Quests = { Count = 3, SkipSeconds = 60 }
 
+-- "Don't go yet!": Esc (the Roblox menu) opens a free money boost once per UTC day
+-- (StayOfferController, MonetizationService). Its worth = income per minute x the extra.
+Monetization.StayOffer = {
+    Multiplier = S.StayOfferMultiplier,
+    Minutes = S.StayOfferMinutes,
+    MinPlayMinutes = S.StayOfferMinPlayMinutes,
+}
+
 Monetization.BoostKinds = { "Money", "Staff", "Walk", "Luck", "Xp" }
 -- the stat each StoreBoosts kind adds to (Money is EconomyService's own boost)
 Monetization.BoostStat = { Staff = "EmployeeOutput", Walk = "WalkSpeed", Luck = "Luck", Xp = "XpGain" }

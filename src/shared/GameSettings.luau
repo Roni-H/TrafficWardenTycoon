@@ -78,6 +78,11 @@ local GameSettings = {
     DailyRewardAfterSeconds = 45,
     StarterPackAfterSeconds = 240,
 
+    -- "DON'T GO YET" OFFER (pressing Esc opens it once a day: a free money boost) ----------
+    StayOfferMultiplier = 2, -- the free boost: 2x money ...
+    StayOfferMinutes = 15, -- ... for this many minutes of play
+    StayOfferMinPlayMinutes = 3, -- not before the player has played this long (this visit)
+
     -- NEW-PLAYER GUIDE -------------------------------------------------------------------
     RepairCost = 50, -- the first repair (new company sign), right after the first ticket
 }

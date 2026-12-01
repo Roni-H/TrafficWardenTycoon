@@ -220,6 +220,14 @@ kun id on 0, Studio antaa tuotteen ilmaiseksi testiin.
 - **Boostit** (peliajassa): 2x raha 5 min – 1 päivä, 2x juoksu, 2x henkilöstö, 2x XP, Patrol- ja
   Tycoon-boostipaketit
 - **Koko serverille**: Payday (2x raha kaikille), Money Rain (tuloja kaikille)
+- **"Älä mene vielä!" -tarjous** (`StayOfferController`, `MonetizationService`, `StayOffer`-remote):
+  kun pelaaja avaa Roblox-valikon (Esc, josta myös poistutaan), aukeaa iso tarjouskortti:
+  ILMAINEN 2x rahaboosti 15 min, ja sen arvo näytetään pelaajan omista tuloista ("Worth $1.8K"
+  = tulot/min x 15). Kortissa on 30 s laskuri, sykkivä Claim-nappi ja pieni "No thanks".
+  Tarjous tulee kerran UTC-päivässä (`data.StayOfferDay`) ja vasta 3 min pelin jälkeen (Studiossa
+  10 s), eikä intron aikana. "No thanks" piilottaa sen 5 minuutiksi. Peli ei voi estää
+  Leave-nappia: kortti avautuu valikon taakse ja on heti näkyvissä, kun valikko suljetaan.
+  Säädöt `GameSettings.StayOffer*`, tekstit `*_locale_stay` (8 kieltä)
 - **Oikotiet**: legendaarinen auto, +1 / +4 tasoa
 - **Rahapaketit**: 30 min – 12 h tuloja (summa kasvaa tason ja henkilöstön mukana) + ilmainen 30 s
   tuloja 15 min välein

@@ -19,6 +19,7 @@ local BUSY = {
     "AssistantTalking", -- Sgt. Max is saying something (AssistantController)
     "ExcuseOpen", -- a driver's excuse is waiting for an answer (DriverController)
     "OfflineOpen", -- the "while you were away" card (OfflineController)
+    "StayOfferOpen", -- the "don't go yet" offer (StayOfferController)
 }
 local GUIDE_QUIET_UNTIL = 6 -- tutorial steps 1..6 (up to Property, TutorialService.STEPS): no pop-ups
 

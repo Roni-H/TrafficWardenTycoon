@@ -411,6 +411,16 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
 - [ ] Vielä testaamatta: oikea poissaolo oikealla DataStorella (`LastSeen`), passin kanssa,
       puhelimen näytöllä
 
+## Tehty 1.12.2026 – "Älä mene vielä!" -tarjous
+
+- [x] Esc (Roblox-valikko) avaa kerran päivässä tarjouksen: ilmainen 2x rahaboosti 15 min, ja
+      arvo lasketaan pelaajan tuloista (ks. GAME_DESIGN "Monetisointi"). Palvelin tarkistaa
+      päivän ja peliajan ja antaa boostin (`EconomyService.addBoost`)
+- [x] **Playtest Studiossa 1.12.2026**: kortti näkyi valikon sulkemisen jälkeen ("Worth $1.8K",
+      laskuri), Claim antoi 2x 15:00 -boostin ja ilmoituksen, ja tarjous ei tullut uudestaan
+      (myöskään suoralla remote-kutsulla); ei virheitä Outputissa
+- [ ] Vielä testaamatta: puhelimen Roblox-nappi, "No thanks" ja laskurin loppuminen
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. Max Players = 6 (kriittinen, ks. Vaihe 4)
