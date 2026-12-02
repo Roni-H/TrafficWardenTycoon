@@ -7,7 +7,7 @@
 
     New messages slide in one after another; when nothing is new the bar slides away and is
     not on screen at all. Tapping a message while it shows opens the last messages. Quick feedback for a button
-    press stays a HUD toast (UiBus "Toast").
+    press (UiBus "Toast", HudController) comes here too.
 ]]
 
 local Players = game:GetService("Players")

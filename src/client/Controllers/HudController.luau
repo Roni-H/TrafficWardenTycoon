@@ -9,9 +9,9 @@
                  Cars, Company, Phone, Property, Car, Map) right under the top bar's row.
                  They only call UiBus actions, so the controllers that own the windows
                  stay in charge. Phones get icon-only buttons and a folded tasks card.
-      bottom     Toasts (ScreenGui HudToasts): quick feedback for what the player just did,
-                 max 3, 3 s each (UiBus.call("Toast", token, tone)). Server messages (the
-                 Notify remote) go to the notification bar (NotificationController).
+      toasts    UiBus.call("Toast", token, tone): quick feedback for what the player just did.
+                 It goes to the notification bar (NotificationController) like the server's
+                 Notify messages, so every message shows in one place.
 
     Reads ClientState; never changes game state itself (SKIP asks the server).
     Publishes for other controllers (gui pixels, already scaled):
@@ -21,7 +21,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TextService = game:GetService("TextService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -46,10 +45,6 @@ local UiBus = require(Util:WaitForChild("UiBus"))
 local L, K = Locale.get, Locale.token
 
 local BANNER_SECONDS = 4.5 -- the level-up toast above the minimap
-local TOAST_SECONDS = 3
-local MAX_TOASTS = 3
-local TOAST_HEIGHT = 46
-local TOAST_GAP = 8
 
 local MARGIN = 14
 local STACK_WIDTH = 256
@@ -119,118 +114,15 @@ function HudController.start()
         return frame
     end
 
-    -- Toasts (bottom-centre, newest at the bottom) -------------------------------------------
-    -- Own ScreenGui above the computer / tablet / map, so a message is never hidden.
-    local toastGui = Ui.new("ScreenGui", {
-        Name = "HudToasts",
-        ResetOnSpawn = false,
-        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-        DisplayOrder = 20,
-        Parent = player.PlayerGui,
-    })
-    local toastHolder = Ui.new("Frame", {
-        Name = "Toasts",
-        AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -104),
-        Size = UDim2.fromOffset(0, 0),
-        BackgroundTransparency = 1,
-        Parent = toastGui,
-    })
-    local toastScale = Ui.new("UIScale", { Parent = toastHolder })
-    local toasts = {} -- oldest first: { Frame, Text, Token }
-    local TONE_GLYPHS = { good = "\u{2713}", bad = "!", warn = "!", info = "i" }
-
-    local function layoutToasts()
-        for index, item in toasts do
-            local slot = #toasts - index
-            Anim.tween(item.Frame, 0.25, { Position = UDim2.fromOffset(0, -slot * (TOAST_HEIGHT + TOAST_GAP)) })
-        end
-    end
-
-    local function dismissToast(item)
-        local index = table.find(toasts, item)
-        if not index then
-            return
-        end
-        table.remove(toasts, index)
-        local frame = item.Frame
-        local tween = Anim.tween(frame, 0.22, {
-            GroupTransparency = 1,
-            Position = frame.Position + UDim2.fromOffset(0, -16),
-        }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-        if tween then
-            tween.Completed:Once(function()
-                frame:Destroy()
-            end)
-        else
-            frame:Destroy()
-        end
-        layoutToasts()
-    end
-
-    local function armToast(item)
-        item.Token += 1
-        local token = item.Token
-        task.delay(TOAST_SECONDS, function()
-            if item.Token == token then
-                dismissToast(item)
-            end
-        end)
-    end
-
+    -- Quick feedback (UiBus "Toast") goes to the notification bar like every other message
+    -- (NotificationController), so there is one place on screen for messages.
+    local TONE_ICONS = { good = "✅", bad = "⚠️", warn = "⚠️" }
     local function showToast(message, tone)
-        local text = Locale.resolve(message)
-        if type(text) ~= "string" or text == "" then
-            return
-        end
-        -- The same message again: keep the one on screen a little longer instead of stacking.
-        local newest = toasts[#toasts]
-        if newest and newest.Text == text then
-            armToast(newest)
-            return
-        end
-        local fg = if tone and tone ~= "none" then Ui.tone(tone) else T.Accent
-        local textWidth = math.min(math.ceil(TextService:GetTextSize(text, 16, Enum.Font.GothamBold, Vector2.new(4000, TOAST_HEIGHT)).X) + 4, 560)
-        local frame = Ui.new("CanvasGroup", {
-            Name = "Toast",
-            AnchorPoint = Vector2.new(0.5, 1),
-            Position = UDim2.fromOffset(0, 36),
-            Size = UDim2.fromOffset(9 + 28 + 10 + textWidth + 20, TOAST_HEIGHT),
-            GroupTransparency = 1,
-            Parent = toastHolder,
-        })
-        Kit.surface(frame, fg, TOAST_HEIGHT / 2, 0.72)
-        Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 20), Parent = frame })
-        local list = Ui.list(frame, 10, Enum.FillDirection.Horizontal)
-        list.VerticalAlignment = Enum.VerticalAlignment.Center
-        local chip, glyph = Ui.chip(frame, TONE_GLYPHS[tone] or "i", 28, fg, { LayoutOrder = 1 })
-        chip:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
-        glyph.TextColor3 = T.OnAccent
-        glyph.Font = Enum.Font.GothamBlack
-        Ui.text(frame, text, 16, {
-            Name = "Message",
-            Size = UDim2.fromOffset(textWidth, TOAST_HEIGHT),
-            Font = Enum.Font.GothamBold,
-            TextWrapped = false,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            LayoutOrder = 2,
-        })
-
-        local item = { Frame = frame, Text = text, Token = 0 }
-        table.insert(toasts, item)
-        while #toasts > MAX_TOASTS do
-            dismissToast(toasts[1])
-        end
-        Anim.tween(frame, 0.2, { GroupTransparency = 0 }, Enum.EasingStyle.Quad)
-        layoutToasts()
         if tone == "bad" then
             Sfx.play("Error")
         end
-        armToast(item)
+        UiBus.call("Notify", message, { Tone = if tone and tone ~= "none" then tone else nil, Icon = TONE_ICONS[tone], Quiet = tone == "bad" })
     end
-
-    -- Messages never open the phone or any window. Server messages are in the notification
-    -- bar (NotificationController); toasts are for quick feedback.
     UiBus.register("Toast", showToast)
 
     -- Left stack ---------------------------------------------------------------------------
@@ -1172,7 +1064,6 @@ function HudController.start()
         hudScale = Kit.hudScale(viewport)
         stackScale.Scale = hudScale
         goalScale.Scale = hudScale
-        toastScale.Scale = hudScale
         levelHudScale = hudScale
         Kit.textScale(stack, hudScale)
         local compact = viewport.Y < COMPACT_HEIGHT
