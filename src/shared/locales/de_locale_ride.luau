@@ -12,6 +12,7 @@ return {
     ["ride.lv"] = "Lv {level}",
     ["ride.reason.seated"] = "Im Sitzen kannst du nicht fahren",
     ["ride.reason.parkour"] = "Sky Runner wird zu Fuß geklettert",
+    ["ride.reason.moving"] = "Halte zuerst an, um das Fahrzeug zu wechseln",
     ["hq.item.ComputerDesk"] = "Computertisch",
     ["hq.desc.ComputerDesk"] = "Dein Firmencomputer. Ziehen zum Verschieben, R dreht ihn.",
     ["hq.reason.computer_ground"] = "Der Computer bleibt im Erdgeschoss",

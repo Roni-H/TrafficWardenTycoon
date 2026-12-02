@@ -12,6 +12,7 @@ return {
     ["ride.lv"] = "Lv {level}",
     ["ride.reason.seated"] = "Tidak bisa naik sambil duduk",
     ["ride.reason.parkour"] = "Sky Runner didaki dengan jalan kaki",
+    ["ride.reason.moving"] = "Berhenti dulu untuk ganti kendaraan",
     ["hq.item.ComputerDesk"] = "Meja komputer",
     ["hq.desc.ComputerDesk"] = "Komputer perusahaanmu. Seret untuk memindahkan, R memutar.",
     ["hq.reason.computer_ground"] = "Komputer tetap di lantai dasar",

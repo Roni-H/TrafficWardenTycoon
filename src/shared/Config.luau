@@ -88,6 +88,7 @@ local Config = {
         Order = { "Skateboard", "Scooter" },
         MinOverWalk = 6,
         CooldownSeconds = 0.6,
+        SwitchMaxSpeed = 3, -- studs/s: changing to the other board only (almost) standing still
         StandTurn = 0.45, -- standing still the board pivots at this fraction of TurnSlow
         CameraFollow = 2.5, -- how fast the camera swings in behind a board rolling forward
         -- Riding animations (Client/Ride/RideAnimator). Leans in radians.

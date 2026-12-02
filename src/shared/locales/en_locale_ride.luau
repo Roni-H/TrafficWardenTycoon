@@ -12,6 +12,7 @@ return {
     ["ride.lv"] = "Lv {level}",
     ["ride.reason.seated"] = "You can't ride while sitting",
     ["ride.reason.parkour"] = "Sky Runner is climbed on foot",
+    ["ride.reason.moving"] = "Stop first to switch rides",
     ["hq.item.ComputerDesk"] = "Computer desk",
     ["hq.desc.ComputerDesk"] = "Your company computer. Drag it to move it, R turns it.",
     ["hq.reason.computer_ground"] = "The computer stays on the ground floor",

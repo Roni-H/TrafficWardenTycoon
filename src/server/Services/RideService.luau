@@ -136,6 +136,15 @@ local function onToggle(player, kind)
     if (data.Level or 1) < spec.UnlockLevel then
         return { ok = false, reason = K("level.unlocks_at", { level = spec.UnlockLevel }) }
     end
+    -- switching boards mid-roll: stop first (the client checks too; the velocity replicates
+    -- from the rider's client, so allow a little slack for lag)
+    if current then
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local velocity = root and root.AssemblyLinearVelocity or Vector3.zero
+        if Vector3.new(velocity.X, 0, velocity.Z).Magnitude > R.SwitchMaxSpeed * 2 then
+            return { ok = false, reason = K("ride.reason.moving") }
+        end
+    end
     local ok, reason = mount(player, kind)
     if not ok then
         return { ok = false, reason = reason }

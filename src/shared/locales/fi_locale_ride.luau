@@ -12,6 +12,7 @@ return {
     ["ride.lv"] = "Taso {level}",
     ["ride.reason.seated"] = "Et voi ajaa istuessasi",
     ["ride.reason.parkour"] = "Sky Runner kiivetään jalan",
+    ["ride.reason.moving"] = "Pysähdy ensin vaihtaaksesi menopeliä",
     ["hq.item.ComputerDesk"] = "Tietokonepöytä",
     ["hq.desc.ComputerDesk"] = "Yrityksesi tietokone. Raahaa siirtääksesi, R kääntää.",
     ["hq.reason.computer_ground"] = "Tietokone pysyy pohjakerroksessa",

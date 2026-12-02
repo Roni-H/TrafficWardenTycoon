@@ -12,6 +12,7 @@ return {
     ["ride.lv"] = "Lv {level}",
     ["ride.reason.seated"] = "Hindi ka puwedeng sumakay habang nakaupo",
     ["ride.reason.parkour"] = "Inaakyat ang Sky Runner nang naglalakad",
+    ["ride.reason.moving"] = "Huminto muna bago magpalit ng sasakyan",
     ["hq.item.ComputerDesk"] = "Mesa ng computer",
     ["hq.desc.ComputerDesk"] = "Ang computer ng kumpanya mo. I-drag para ilipat, R para iikot.",
     ["hq.reason.computer_ground"] = "Nasa ground floor lang ang computer",

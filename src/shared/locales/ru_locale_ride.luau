@@ -12,6 +12,7 @@ return {
     ["ride.lv"] = "Ур. {level}",
     ["ride.reason.seated"] = "Нельзя ехать сидя",
     ["ride.reason.parkour"] = "На Sky Runner забираются пешком",
+    ["ride.reason.moving"] = "Сначала остановись, чтобы сменить транспорт",
     ["hq.item.ComputerDesk"] = "Стол с компьютером",
     ["hq.desc.ComputerDesk"] = "Компьютер твоей компании. Перетащи, чтобы переставить, R поворачивает.",
     ["hq.reason.computer_ground"] = "Компьютер стоит только на первом этаже",

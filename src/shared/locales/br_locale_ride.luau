@@ -12,6 +12,7 @@ return {
     ["ride.lv"] = "Nv {level}",
     ["ride.reason.seated"] = "Não dá para andar sentado",
     ["ride.reason.parkour"] = "O Sky Runner se escala a pé",
+    ["ride.reason.moving"] = "Pare primeiro para trocar de veículo",
     ["hq.item.ComputerDesk"] = "Mesa do computador",
     ["hq.desc.ComputerDesk"] = "O computador da sua empresa. Arraste para mover, R gira.",
     ["hq.reason.computer_ground"] = "O computador fica no térreo",

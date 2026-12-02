@@ -267,6 +267,15 @@ end
 
 local refreshBar -- the button bar, below
 
+-- A refused ride goes to the notification bar like every other message (spamming the key
+-- gives one message there: NotificationController drops repeats).
+local function refuse(reason)
+    Sfx.play("Error")
+    if reason then
+        UiBus.call("Notify", reason, { Icon = "\u{26A0}\u{FE0F}", Tone = "bad" })
+    end
+end
+
 local function request(kind)
     if busy then
         return
@@ -279,10 +288,7 @@ local function request(kind)
         return
     end
     if not result.ok then
-        Sfx.play("Error")
-        if result.reason then
-            UiBus.call("Toast", result.reason, "bad")
-        end
+        refuse(result.reason)
     end
 end
 
@@ -290,6 +296,9 @@ local function toggle(kind)
     kind = kind or chosen
     if riding and riding == kind then
         request(nil)
+    elseif riding and math.abs(speed) > R.SwitchMaxSpeed then
+        -- no jumping from the skateboard onto the scooter mid-roll: stop first
+        refuse(K("ride.reason.moving"))
     else
         chosen = kind
         request(kind)
