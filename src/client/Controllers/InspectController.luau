@@ -33,17 +33,30 @@ local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local Sfx = require(Util:WaitForChild("Sfx"))
+local SafeArea = require(Util:WaitForChild("SafeArea"))
 local UiBus = require(Util:WaitForChild("UiBus"))
 
 local L, K = Locale.get, Locale.token
 
 local PANEL_WIDTH = 760
+local PHONE_MAX_WIDTH = 1150 -- phones: the panel widens up to this (before its scale)
+local FINGER_ROOM = 186 -- phones: from the screen's real left edge, the guide's finger + its text
 local CLOSE_DISTANCE = 28
 -- How long the result stays before the panel closes (a click closes it at once).
 local RESULT_SECONDS_RIGHT = 1.1
 local RESULT_SECONDS_WRONG = 1.4
 
+local Config = require(Shared:WaitForChild("Config"))
+
 local InspectController = {}
+
+-- Whether the answer read from the red clue still gets a red outline: only while the player
+-- has written fewer than Config.Intro.AnswerHintTickets tickets (leaderstats Tickets).
+local function answerHint(): boolean
+    local stats = Players.LocalPlayer:FindFirstChild("leaderstats")
+    local tickets = stats and stats:FindFirstChild("Tickets")
+    return tickets == nil or tickets.Value < Config.Intro.AnswerHintTickets
+end
 
 function InspectController.start()
     local player = Players.LocalPlayer
@@ -371,10 +384,99 @@ function InspectController.start()
         end
     end
 
+    -- Coins fly from the result card into the money counter on the HUD (Config.Juice.CoinBurst).
+    -- The counter is found by name (HudController's "Money" labels: the card on a computer,
+    -- the pill on a phone), so the HUD needs no hook for it.
+    local moneyTarget = nil
+    local function findMoneyLabel()
+        if moneyTarget and moneyTarget.Parent and moneyTarget.Visible and moneyTarget.AbsoluteSize.X > 0 then
+            return moneyTarget
+        end
+        moneyTarget = nil
+        local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        for _, object in if playerGui then playerGui:GetDescendants() else {} do
+            if object.Name == "Money" and object:IsA("TextLabel") and object.Visible and object.AbsoluteSize.X > 0 then
+                local layer = object:FindFirstAncestorWhichIsA("LayerCollector")
+                if layer and layer.Enabled then
+                    moneyTarget = object
+                    break
+                end
+            end
+        end
+        return moneyTarget
+    end
+    local coinGui = nil
+    -- the centre of a GuiObject in screen pixels (the top bar inset counts unless its gui ignores it)
+    local function screenCentre(object)
+        local layer = object:FindFirstAncestorWhichIsA("ScreenGui")
+        local inset = if layer and not layer.IgnoreGuiInset then GuiService:GetGuiInset() else Vector2.zero
+        return object.AbsolutePosition + object.AbsoluteSize / 2 + inset
+    end
+    local function coinBurst(amount)
+        local target = findMoneyLabel()
+        if not Config.Juice.CoinBurst or not target or not Anim.enabled() then
+            return
+        end
+        if not coinGui or not coinGui.Parent then
+            coinGui = Ui.new("ScreenGui", {
+                Name = "CoinBurst",
+                ResetOnSpawn = false,
+                IgnoreGuiInset = true,
+                ScreenInsets = Enum.ScreenInsets.None,
+                DisplayOrder = 120,
+                Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui"),
+            })
+        end
+        local from, to = screenCentre(resultMoney), screenCentre(target)
+        for index = 1, amount do
+            -- a drawn gold coin with a "$" (the coin emoji has no glyph in Roblox fonts)
+            local coin = Ui.new("TextLabel", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromOffset(from.X, from.Y),
+                Size = UDim2.fromOffset(30, 30),
+                BackgroundColor3 = Color3.fromRGB(255, 200, 40),
+                BorderSizePixel = 0,
+                Text = "$",
+                Font = Enum.Font.FredokaOne,
+                TextScaled = true,
+                TextColor3 = Color3.fromRGB(170, 110, 10),
+                Parent = coinGui,
+            })
+            Ui.new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = coin })
+            Ui.new("UIStroke", { Color = Color3.fromRGB(200, 130, 20), Thickness = 2, Parent = coin })
+            -- first a small pop outwards, then a curve into the counter, one after another
+            local spread = Vector2.new(math.random(-90, 90), math.random(-70, 10))
+            task.delay((index - 1) * 0.045, function()
+                Anim.tween(coin, 0.22, { Position = UDim2.fromOffset(from.X + spread.X, from.Y + spread.Y) }, Enum.EasingStyle.Quad)
+                task.wait(0.22)
+                Anim.tween(coin, 0.5, { Position = UDim2.fromOffset(to.X, to.Y), Size = UDim2.fromOffset(18, 18) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+                task.wait(0.5)
+                coin:Destroy()
+                if index % 3 == 1 then
+                    Sfx.playPitched("Click", 1.3 + math.random() * 0.3)
+                end
+            end)
+        end
+    end
+
+    local panelX = 0 -- the panel's centre x (fit)
     local function fit()
         local camera = Workspace.CurrentCamera
         local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
-        scale.Scale = math.clamp(math.min((viewport.X - 24) / PANEL_WIDTH, (viewport.Y * 0.62) / 440), 0.5, 1.2)
+        local value = math.clamp(math.min((viewport.X - 24) / PANEL_WIDTH, (viewport.Y * 0.62) / 440), 0.5, 1.2)
+        scale.Scale = value
+        local width, room, left = PANEL_WIDTH, viewport.X - 24, 12
+        if UiBus.get("HudPhone") == true then
+            -- phones: the height limits the scale, so the panel gets wider instead (bigger
+            -- answer buttons), up to the side buttons; the guide's pointing finger keeps its
+            -- room at the left (TutorialController puts it left of the answers)
+            left = math.max(FINGER_ROOM - SafeArea.leftExtra(), 12)
+            room = viewport.X - (UiBus.get("HudRightWidth") or 0) - 12 - left
+            width = math.min(math.floor(room / value), PHONE_MAX_WIDTH)
+        end
+        panel.Size = UDim2.fromOffset(width, 0)
+        panelX = math.floor(left + room / 2)
+        panel.Position = UDim2.new(0, panelX, 1, panel.Position.Y.Offset)
     end
 
     local function closePanel()
@@ -429,6 +531,16 @@ function InspectController.start()
             Locale.bind(resultTitle, "Text", K("inspect.correct"))
             resultTitle.TextColor3 = T.Green
             resultMoney.Text = if answer.Reward then "+" .. Format.money(answer.Reward) elseif answer.xp then "+" .. answer.xp .. " XP" else ""
+            if answer.Reward then
+                -- the reward counts up from zero (and the combo bonus shows after it)
+                local suffix = if answer.ComboBonus then "  \u{1F525}+" .. answer.ComboBonus .. "%" else ""
+                resultMoney:SetAttribute("CountValue", 0)
+                resultMoney.Text = "+" .. Format.money(0) .. suffix
+                Anim.countTo(resultMoney, answer.Reward, function(number)
+                    return "+" .. Format.money(number) .. suffix
+                end, 0.55)
+                coinBurst(math.clamp(math.floor(answer.Reward / 25), 4, 12))
+            end
             streak += 1
             if streak >= 2 then
                 resultIcon.Text = "\u{1F525}"
@@ -568,7 +680,9 @@ function InspectController.start()
             if answer then
                 entry.Button:SetAttribute("Choice", answer.Id)
                 entry.Button:SetAttribute("Clue", answer.Clue)
-                local bad = badClue ~= nil and answer.Clue == badClue
+                -- the red outline on the answer is training wheels: only for the first tickets,
+                -- then the red clue alone tells what is wrong (Config.Intro.AnswerHintTickets)
+                local bad = badClue ~= nil and answer.Clue == badClue and answerHint()
                 entry.Button:SetAttribute("Bad", bad)
                 entry.Stroke.Color = if bad then T.Red else T.CardStroke
                 entry.Icon.Text = answer.Icon or "\u{1F9FE}"
@@ -582,8 +696,8 @@ function InspectController.start()
         gui.Enabled = true
         UiBus.set("InspectOpen", true)
         UiBus.call("DriverInspect", view.Plate, view.Driver, currentCar)
-        panel.Position = UDim2.new(0.5, 0, 1, 40)
-        Anim.tween(panel, 0.3, { Position = UDim2.new(0.5, 0, 1, -18) }, Enum.EasingStyle.Back)
+        panel.Position = UDim2.new(0, panelX, 1, 40)
+        Anim.tween(panel, 0.3, { Position = UDim2.new(0, panelX, 1, -18) }, Enum.EasingStyle.Back)
         Sfx.play("Swipe")
     end
 

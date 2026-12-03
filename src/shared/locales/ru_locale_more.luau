@@ -182,6 +182,7 @@ return {
     ["goal.level"] = "Достигни {level} уровня",
     ["goal.level_area"] = "{area} на {level} уровне",
     ["goal.level_car"] = "Патрульная машина на {level} уровне",
+    ["goal.save_car"] = "Копи на патрульную машину ({level} уровень)",
     ["hire.button"] = "НАНЯТЬ · {price}",
     ["hire.field.desc"] = "Ходит по улицам в форме и штрафует машины. Выписывает на 30% больше!",
     ["hire.field.title"] = "Уличный инспектор",

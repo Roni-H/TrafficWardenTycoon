@@ -43,6 +43,8 @@ function StarterPackController.start()
         Name = "StarterPack",
         ResetOnSpawn = false,
         IgnoreGuiInset = true,
+        -- the dim reaches every edge, under a phone's notch too (the card is centred)
+        ScreenInsets = Enum.ScreenInsets.None,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         DisplayOrder = 15,
         Enabled = false,
@@ -245,11 +247,12 @@ function StarterPackController.start()
         end
         shown = true
         task.spawn(function()
-            PopupGate.wait(Config.Popups.StarterPackAfterSeconds, { "DailyOpen" })
-            local pack = ClientState.get("StarterPack")
-            if not (pack and pack.Owned) then
-                StarterPackController.open()
-            end
+            PopupGate.show(Config.Popups.StarterPackAfterSeconds, { "DailyOpen" }, StarterPackController.open, StarterPackController.close, function()
+                return gui.Enabled
+            end, function()
+                local pack = ClientState.get("StarterPack")
+                return not (pack and pack.Owned)
+            end)
         end)
     end)
 end

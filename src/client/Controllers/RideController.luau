@@ -341,10 +341,12 @@ end
 
 -- The bar ------------------------------------------------------------------------------------
 
--- A small column of round icon buttons on the right, just left of the HUD's side buttons
--- (bottom right on a computer; on a phone higher up, clear of the jump button). A locked
--- ride shows a lock and its level; the active one glows amber.
+-- A small column of round icon buttons on the right, under or beside the HUD's side buttons;
+-- on phones and tablets a row at the left under the money and level, next to the city
+-- event (phones: with the call-car button). A locked ride shows a lock and its level; the
+-- active one glows amber.
 local BUTTON = 44
+local LEFT_MARGIN = 14 -- touch: the row's gap to the left edge (the HUD's margin)
 
 local function buildBar()
     local T = Ui.Theme
@@ -369,7 +371,8 @@ local function buildBar()
     Ui.corner(bar, 16)
     Ui.stroke(bar, T.CardStroke, 1)
     Ui.padding(bar, 5, 5)
-    Ui.list(bar, 6, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Center)
+    local barList = Ui.list(bar, 6, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Center)
+    barList.VerticalAlignment = Enum.VerticalAlignment.Center
     local scale = Ui.new("UIScale", { Parent = bar })
 
     local keyHint = Ui.text(bar, R.ToggleKey.Name, 11, {
@@ -426,6 +429,37 @@ local function buildBar()
         buttons[kind] = { Button = button, Stroke = stroke, Icon = icon, Lock = lock, Spec = spec }
     end
 
+    -- Phones: calling the patrol car sits here with the rides (the HUD's phone column has no
+    -- room for it); everywhere else it is the HUD's Car side button.
+    local carButton = Ui.new("TextButton", {
+        Name = "CallCar",
+        Size = UDim2.fromOffset(BUTTON, BUTTON),
+        BackgroundColor3 = T.Tile,
+        AutoButtonColor = false,
+        Text = "",
+        LayoutOrder = -1,
+        Visible = false,
+        Parent = bar,
+    })
+    Ui.corner(carButton, BUTTON // 2)
+    Ui.stroke(carButton, T.CardStroke, 2)
+    Ui.text(carButton, "\u{1F693}", 22, {
+        Size = UDim2.fromScale(1, 1),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+    })
+    Anim.press(carButton, "Click")
+    carButton.Activated:Connect(function()
+        UiBus.call("CallCar")
+    end)
+    local function refreshPhoneButtons()
+        local phone = UiBus.get("HudPhone") == true
+        carButton.Visible = phone and UiBus.get("HasCar") == true
+        keyHint.Visible = UserInputService.KeyboardEnabled and not phone
+    end
+    UiBus.observe("HudPhone", refreshPhoneButtons)
+    UiBus.observe("HasCar", refreshPhoneButtons)
+
     function refreshBar()
         local level = ClientState.get("Level") or 1
         for kind, entry in buttons do
@@ -445,14 +479,41 @@ local function buildBar()
     -- under the HUD's side buttons (Property is the last one), in line with them; the HUD
     -- keeps room for it there (HudController RIDE_RESERVE)
     local function place()
-        local x = UiBus.get("HudSideColumnX") or 46
         local bottom = UiBus.get("HudSideBottom") or 400
-        bar.Position = UDim2.new(1, -x, 0, bottom + 10 * (UiBus.get("HudSideScale") or 1))
+        -- phones and tablets: a row at the left, under the money / level (and the tasks card
+        -- on a tablet), next to the city event's chip (EventController reads "RideBarRight")
+        local row = UiBus.get("HudPhone") == true or touch
+        barList.FillDirection = if row then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+        bar.AutomaticSize = if row then Enum.AutomaticSize.X else Enum.AutomaticSize.Y
+        bar.Size = if row then UDim2.fromOffset(0, BUTTON + 10) else UDim2.fromOffset(BUTTON + 10, 0)
+        if row then
+            bar.AnchorPoint = Vector2.new(0, 0)
+            bar.Position = UDim2.new(0, LEFT_MARGIN, 0, (UiBus.get("HudLeftBottom") or 150) + 8)
+        elseif UiBus.get("HudRideBelow") == false then
+            -- short screen: beside the column's foot, to its left
+            bar.AnchorPoint = Vector2.new(1, 1)
+            bar.Position = UDim2.new(1, -((UiBus.get("HudSideWidth") or 80) + 8), 0, bottom)
+        else
+            local x = UiBus.get("HudSideColumnX") or 46
+            bar.AnchorPoint = Vector2.new(0.5, 0)
+            bar.Position = UDim2.new(1, -x, 0, bottom + 10 * (UiBus.get("HudSideScale") or 1))
+        end
     end
-    for _, key in { "HudSideColumnX", "HudSideBottom", "HudSideScale" } do
+    for _, key in { "HudSideColumnX", "HudSideBottom", "HudSideScale", "HudRideBelow", "HudSideWidth", "HudPhone", "HudLeftBottom" } do
         UiBus.observe(key, place)
     end
     place()
+    -- touch: where the row ends, so the city event's chip sits right of it (nil = no row)
+    local function publishRight()
+        local row = UiBus.get("HudPhone") == true or touch
+        local shown = row and gui.Enabled and bar.Visible and bar.AbsoluteSize.X > 0
+        UiBus.set("RideBarRight", if shown then math.ceil(bar.AbsolutePosition.X + bar.AbsoluteSize.X) else nil)
+    end
+    bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(publishRight)
+    bar:GetPropertyChangedSignal("AbsolutePosition"):Connect(publishRight)
+    bar:GetPropertyChangedSignal("Visible"):Connect(publishRight)
+    gui:GetPropertyChangedSignal("Enabled"):Connect(publishRight)
+    task.defer(publishRight)
 
     -- off the screen while it is in the way: in a car, the big map, the computer, the intro
     local function refreshVisible()

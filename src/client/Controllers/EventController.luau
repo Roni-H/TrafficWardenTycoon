@@ -2,11 +2,12 @@
 --[[
     EventController - banner for the running city event (EventService on the server puts
     it on Workspace attributes): name, area, reward multiplier and time left. Players
-    below the event's level see when it opens.
+    below the event's level see when it opens. Phones: a small chip (icon + time left)
+    that opens the full banner on a tap.
 
     The event's hotspot (CityEventCenter) gets a beacon in the world, seen from across the
     city: a pulsing beam of light, a glowing ring over the busy streets (HotspotRadius) and
-    the event's icon and name on top. Cars drive there (Client/Traffic/TrafficCars).
+    no floating name (the HUD's chip names it). Cars drive there (Client/Traffic/TrafficCars).
 ]]
 
 local TweenService = game:GetService("TweenService")
@@ -54,29 +55,16 @@ local function buildBeacon(center, eventType)
     local ground = center.Y
     -- the beam: a tall cylinder standing up (a cylinder's axis is its X)
     local beam = part(Vector3.new(BEAM_HEIGHT, 6, 6), CFrame.new(center.X, ground + BEAM_HEIGHT / 2, center.Z) * CFrame.Angles(0, 0, math.rad(90)), 0.55)
-    local radius = Config.Events.HotspotRadius or 110
-    local ring = part(Vector3.new(0.2, radius * 2, radius * 2), CFrame.new(center.X, ground + 0.35, center.Z) * CFrame.Angles(0, 0, math.rad(90)), 0.9)
     TweenService:Create(beam, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.8 }):Play()
-    TweenService:Create(ring, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.96 }):Play()
-    -- icon and name on top, readable from far away
-    local anchor = part(Vector3.new(1, 1, 1), CFrame.new(center.X, ground + BEAM_HEIGHT * 0.55, center.Z), 1, Enum.PartType.Block)
-    local board = Instance.new("BillboardGui")
-    board.Size = UDim2.fromOffset(240, 70)
-    board.AlwaysOnTop = true
-    board.MaxDistance = 3000
-    board.LightInfluence = 0
-    board.Adornee = anchor
-    board.Parent = anchor
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.fromScale(1, 1)
-    label.BackgroundTransparency = 1
-    label.Font = Enum.Font.FredokaOne
-    label.TextScaled = true
-    label.TextColor3 = Color3.new(1, 1, 1)
-    label.TextStrokeTransparency = 0.2
-    label.TextStrokeColor3 = Color3.fromRGB(60, 40, 0)
-    Locale.bind(label, "Text", Locale.format("{icon} {name}", { icon = eventType.Icon or "\u{2B50}", name = K("event." .. eventType.Id .. ".name") }))
-    label.Parent = board
+    -- the glowing ring: a big see-through surface, costly to draw on a phone - left out there
+    local UserInputService = game:GetService("UserInputService")
+    if not (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled) then
+        local radius = Config.Events.HotspotRadius or 110
+        local ring = part(Vector3.new(0.2, radius * 2, radius * 2), CFrame.new(center.X, ground + 0.35, center.Z) * CFrame.Angles(0, 0, math.rad(90)), 0.9)
+        TweenService:Create(ring, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.96 }):Play()
+    end
+    -- (no floating name over the beam: it covered the screen; the HUD's chip names the event)
+    local _ = eventType
     folder.Parent = Workspace
     return folder
 end
@@ -85,14 +73,22 @@ local EventController = {}
 
 function EventController.start()
     local bannerY = 150
+    local bannerX = 14 -- right of the ride buttons on touch screens (RideController)
     local bannerRef = nil
+    local function moveBanner()
+        if bannerRef and bannerRef.Position.X.Offset > 0 then
+            bannerRef.Position = UDim2.new(0, bannerX, 0, bannerY)
+        end
+    end
     UiBus.observe("HudLeftBottom", function(bottom)
         if type(bottom) == "number" and bottom > 0 then
             bannerY = bottom + 8
-            if bannerRef and bannerRef.Position.X.Offset > 0 then
-                bannerRef.Position = UDim2.new(0, 14, 0, bannerY)
-            end
+            moveBanner()
         end
+    end)
+    UiBus.observe("RideBarRight", function(right)
+        bannerX = if type(right) == "number" then right + 8 else 14
+        moveBanner()
     end)
     local player = Players.LocalPlayer
     local T = Ui.Theme
@@ -110,7 +106,7 @@ function EventController.start()
     })
     local banner = Ui.new("Frame", {
         Name = "Banner",
-        Position = UDim2.new(0, 14, 0, bannerY),
+        Position = UDim2.new(0, bannerX, 0, bannerY),
         Size = UDim2.fromOffset(250, 62),
         BackgroundColor3 = T.Surface,
         BorderSizePixel = 0,
@@ -154,7 +150,65 @@ function EventController.start()
         TextWrapped = false,
     })
 
+    -- Phones (UiBus "HudPhone"): only a small chip with the icon and the time left; a tap
+    -- opens the full banner for a few seconds (a second tap closes it).
+    local CHIP = Vector2.new(52, 50)
+    local OPEN_SECONDS = 6
+    local tapArea = Ui.new("TextButton", {
+        Name = "Open",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        AutoButtonColor = false,
+        Text = "",
+        ZIndex = 2,
+        Parent = banner,
+    })
+    local expanded, openSerial = false, 0
+    local function layout()
+        local chip = UiBus.get("HudPhone") == true and not expanded
+        banner.Size = if chip then UDim2.fromOffset(CHIP.X, CHIP.Y) else UDim2.fromOffset(250, 62)
+        title.Visible = not chip
+        detail.Visible = not chip
+        tapArea.Visible = UiBus.get("HudPhone") == true
+        icon.Position = if chip then UDim2.fromOffset(0, 3) else UDim2.fromOffset(10, 0)
+        icon.Size = if chip then UDim2.fromOffset(CHIP.X, 28) else UDim2.new(0, 34, 1, 0)
+        icon.TextSize = if chip then 22 else 24
+        timer.AnchorPoint = if chip then Vector2.new(0.5, 1) else Vector2.new(1, 0)
+        timer.Position = if chip then UDim2.new(0.5, 0, 1, -4) else UDim2.new(1, -10, 0, 8)
+        timer.Size = if chip then UDim2.fromOffset(CHIP.X - 6, 16) else UDim2.fromOffset(52, 18)
+        timer.TextSize = if chip then 13 else 14
+        timer.TextXAlignment = if chip then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
+    end
+    tapArea.Activated:Connect(function()
+        expanded = not expanded
+        openSerial += 1
+        local serial = openSerial
+        layout()
+        Anim.pop(banner)
+        if expanded then
+            task.delay(OPEN_SECONDS, function()
+                if serial == openSerial and expanded then
+                    expanded = false
+                    layout()
+                end
+            end)
+        end
+    end)
+    UiBus.observe("HudPhone", function()
+        expanded = false
+        layout()
+    end)
+
     local shownId = nil
+    -- the level-up toast sits in the same spot above the minimap (HudController): while it
+    -- shows, the event card slides out to the left and comes back after
+    UiBus.observe("LevelToastShowing", function(showing)
+        if not banner.Visible or shownId == nil then
+            return
+        end
+        local x = if showing then -270 else bannerX
+        Anim.tween(banner, 0.3, { Position = UDim2.new(0, x, 0, bannerY) })
+    end)
     local endingTold = nil -- id .. end time of the event we already said is ending
     local beacon, beaconKey = nil, nil
     local function refreshBeacon(eventType, live)
@@ -197,7 +251,9 @@ function EventController.start()
             shownId = id
             banner.Visible = true
             banner.Position = UDim2.new(0, -270, 0, bannerY)
-            Anim.tween(banner, 0.4, { Position = UDim2.new(0, 14, 0, bannerY) }, Enum.EasingStyle.Back)
+            if not UiBus.get("LevelToastShowing") then
+                Anim.tween(banner, 0.4, { Position = UDim2.new(0, bannerX, 0, bannerY) }, Enum.EasingStyle.Back)
+            end
             icon.Text = eventType.Icon or "\u{2B50}"
             Locale.bind(title, "Text", K("event." .. id .. ".name"))
         end

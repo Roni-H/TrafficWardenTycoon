@@ -69,6 +69,16 @@ local occupied = {} -- [spot] = case
 local cases = {} -- [plate] = case
 local ticketCounter = 0
 local callWindows = {} -- [player] = { [remoteName] = { Start = os.clock(), Count = n } }
+-- [player] = right calls in a row in the inspect panel (QuickDecide). A ticket pays
+-- Config.Juice.ComboBonusPerStep more for each, up to ComboMaxSteps; a wrong call or a
+-- driver who got away starts it again. This session only.
+local combo = {}
+
+local function comboFactor(player)
+    local J = Config.Juice
+    local steps = math.min(combo[player] or 0, J.ComboMaxSteps or 0)
+    return 1 + steps * (J.ComboBonusPerStep or 0)
+end
 
 -- A warden sitting in a car (driving or riding along) has to get out to inspect: the prompt
 -- reaches through the car window otherwise. Map cars use a VehicleSeat; the patrol car is a
@@ -295,13 +305,41 @@ local function nearPatrolCar(position)
     return false
 end
 
--- Spots near the player that this player may get a car in.
+-- Where every player stands now (a new car must not appear on top of anyone).
+local function playerPositions()
+    local list = {}
+    for _, other in Players:GetPlayers() do
+        local root = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+        if root then
+            table.insert(list, root.Position)
+        end
+    end
+    return list
+end
+
+-- Is anyone standing on (or right next to) this spot? 7 studs covers half a car plus a
+-- player; it must stay <= the guide's own 7 studs (steps 1-4 put the car right by the player).
+local ON_SPOT = 7
+local function someoneOn(position, players)
+    for _, at in players do
+        local offset = at - position
+        if Vector2.new(offset.X, offset.Z).Magnitude < ON_SPOT then
+            return true
+        end
+    end
+    return false
+end
+
+-- Spots near the player that this player may get a car in. Spots where any player stands
+-- are skipped too: a car that appears without driving in would land on them.
 local function candidateSpots(player, level, origin, minOverride)
     local areas = unlockedAreas(player)
     local minD, maxD = minOverride or V.MinDistance, V.SpawnRadius
+    local standing = playerPositions()
     local list = {}
     for _, spot in CollectionService:GetTagged(V.SpotTag) do
-        if spot:IsA("BasePart") and not occupied[spot] and not spot:GetAttribute("Blocked") and not nearPatrolCar(spot.Position) then
+        if spot:IsA("BasePart") and not occupied[spot] and not spot:GetAttribute("Blocked") and not nearPatrolCar(spot.Position)
+            and not someoneOn(spot.Position, standing) then
             local zone = spot:GetAttribute("Zone")
             local area = spot:GetAttribute("AreaId") or "CityCenter"
             if areas[area] and zone and zoneUnlocked(zone, level) then
@@ -334,8 +372,8 @@ end
 -- Chooses spot + car facts for one new car. Returns spot, carData, truth (nil = legal).
 local function chooseCar(player, origin, near)
     local level = playerLevel(player)
-    -- New players (guide steps 1-4: Inspect, Decide, Repair, Desk) get easy cars right next to
-    -- them, even across the street.
+    -- New players (guide steps 1-4: Inspect, Decide, Repair, Patrol - Shared/Onboarding) get
+    -- easy cars right next to them, even across the street.
     local data = DataService.get(player)
     local step = data and data.Tutorial and data.Tutorial.Step or 99
     local spots = candidateSpots(player, level, origin, if step <= 4 then 7 else nil)
@@ -1587,7 +1625,8 @@ local function onTicket(player, plateArg, violationId)
 
     -- a driver who ran back and was beaten to it pays extra (DriverService)
     local driverFactor = DriverService.rewardFactor(player, case)
-    local multiplier = EventService.rewardMultiplier(player, case.AreaId) * rewardBonus(case) * driverFactor
+    local comboBonus = comboFactor(player)
+    local multiplier = EventService.rewardMultiplier(player, case.AreaId) * rewardBonus(case) * driverFactor * comboBonus
     local reward = math.floor(violation.Reward * StatService.get(player, "TicketReward") * multiplier + 0.5)
     notify:FireClient(
         player,
@@ -1645,6 +1684,7 @@ local function onTicket(player, plateArg, violationId)
         IssuedAt = os.time(),
         Caught = caught,
         Excuse = excuse,
+        ComboBonus = if comboBonus > 1 then math.floor((comboBonus - 1) * 100 + 0.5) else nil, -- percent
     }
 end
 
@@ -1819,6 +1859,7 @@ local function quickDecide(player, plateArg, choice)
     if DriverService.escaped(player, case) then
         case.Failed[player.UserId] = true
         DriverService.driveOff(case)
+        combo[player] = 0
         return { ok = false, Escaped = true, Correct = false, reason = K("driver.escaped") }
     end
     -- the photos are taken for the warden
@@ -1842,6 +1883,7 @@ local function quickDecide(player, plateArg, choice)
     result.TruthName = if truth then K("violation." .. truth) else K("inspect.legal")
     result.TruthDesc = if truth then K("violation." .. truth .. ".desc") else K("inspect.legal_desc")
     result.Correct = (truth == nil and choice == "Legal") or (truth ~= nil and truth == choice)
+    combo[player] = if result.Correct then (combo[player] or 0) + 1 else 0
     -- the rarity reveal is the prize for a right decision: a wrong one learns nothing about it
     if result.Correct then
         local tier = case.Rarity or Rarity.Basic
@@ -1874,6 +1916,7 @@ function ViolationService.start()
     Remotes.getFunction("QuickDecide").OnServerInvoke = quickDecide
     Players.PlayerRemoving:Connect(function(player)
         callWindows[player] = nil
+        combo[player] = nil
     end)
 
     if #carModels == 0 then

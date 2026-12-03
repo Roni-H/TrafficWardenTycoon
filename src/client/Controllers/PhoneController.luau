@@ -9,7 +9,8 @@
         { Id, Name, Icon, Color, Title, Badge = { Text, Tone }?, build(page, ctx) -> { onShow(args)? } }
     and is listed in DOCK or GRID below. Names, titles and messages are Locale tokens.
 
-    Open/close: Config.Phone.ToggleKey (P) or the HUD's Phone button (UiBus "TogglePhone").
+    Not reachable in the game any more: the HUD's gear and P open the Settings window
+    (SettingsController). UiBus "TogglePhone" still opens it, but nothing calls it.
     Nothing else opens it: messages are HUD toasts and inspecting a car has its own panel.
     UiBus state "PhoneOpen" tells the other controllers.
     Wallpaper, size, sounds and animations follow the player's settings (Settings app).
@@ -926,11 +927,8 @@ function PhoneController.start()
         Sfx.play("Click")
         openApp("Shift")
     end)
-    UserInputService.InputBegan:Connect(function(input, gameProcessed)
-        if not gameProcessed and input.KeyCode == Config.Phone.ToggleKey then
-            setOpen(not isOpen)
-        end
-    end)
+    -- (Config.Phone.ToggleKey opens the Settings window now: SettingsController. Nothing
+    -- opens the phone any more; it is kept until the team decides what to do with it.)
 
     -- PhoneOpenCase (old inspect flow) and LevelUp are deliberately not handled here: the
     -- phone never opens or shows a banner by itself. Messages are toasts in the HUD.

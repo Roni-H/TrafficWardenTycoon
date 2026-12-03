@@ -670,6 +670,7 @@ return {
     ["goal.desk"] = "Osta työpöytä",
     ["clue.title.Position"] = "SIJAINTI",
     ["goal.level_car"] = "Partioauto tasolla {level}",
+    ["goal.save_car"] = "Säästä partioautoon (taso {level})",
     ["quest.Streak"] = "{n} oikeaa putkeen",
     ["quest.Legal"] = "Tunnista {n} oikein pysäköityä",
     ["clue.sign.NoParking"] = "Pysäköinti kielletty",

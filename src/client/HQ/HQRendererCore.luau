@@ -522,8 +522,8 @@ local function ceilingLamps(size, y, storey, hole, kind)
                 if not dead then
                     local light = Instance.new("PointLight")
                     light.Color = Color3.fromRGB(255, 200, 130)
-                    light.Range = 18
-                    light.Brightness = 0.9
+                    light.Range = 22
+                    light.Brightness = 1.2
                     light.Shadows = false
                     light.Parent = bulb
                 end
@@ -1228,10 +1228,58 @@ local function pick(style, key)
     return options[style[key] or 1] or options[1]
 end
 
-local function buildShell(stage, layoutId, style, level, isRundown)
+-- The ground floor before it is furnished read as a dark, empty box (black roof underside, a
+-- few dim bulbs). The old house gets a pale plaster ceiling, soft fill light that reaches
+-- every corner, and a few of the uncle's things on the back wall (wall-mounted, so they
+-- never get in the way of furniture).
+local function brightenInterior(size, hole, kind)
+    local halfWidth, depth = size.Width / 2, size.Depth
+    if kind ~= "Fresh" then
+        -- just under the roof slab: the loose panel's dark hole (buildWreck) still shows below it
+        slab(roof, "Plaster", -halfWidth + 0.6, halfWidth - 0.6, 0.6, depth - 0.6, HEIGHT - 0.02, 0.03,
+            if kind == "Rundown" then Color3.fromRGB(176, 168, 152) else Color3.fromRGB(214, 210, 200), Enum.Material.SmoothPlastic, 1.5, if hole then VOID else nil)
+    end
+    -- fill light: no shadows, wide and soft, a grid of about 24 studs
+    local columns = math.max(1, math.floor(size.Width / 24))
+    local rows = math.max(1, math.floor(depth / 24))
+    local brightness = if kind == "Rundown" then 0.35 elseif kind == "Unpainted" then 0.3 else 0.2
+    for column = 1, columns do
+        for row = 1, rows do
+            local x, z = -halfWidth + size.Width * (column - 0.5) / columns, depth * (row - 0.5) / rows
+            local holder = deco("FillLight", Vector3.new(0.2, 0.2, 0.2), x, HEIGHT - 2, z, Color3.new(1, 1, 1), nil, 1, 1.5)
+            holder.CanQuery = false
+            glow(holder, Color3.fromRGB(255, 232, 200), 34, brightness)
+        end
+    end
+    if kind ~= "Rundown" then
+        return
+    end
+    -- the uncle's things on the back wall: a notice board, a clock and a faded poster
+    local back = 1.15
+    local board = deco("NoticeBoard", Vector3.new(7, 4, 0.2), -10, 6.5, back, Color3.fromRGB(150, 110, 70), Enum.Material.Wood, nil, 1)
+    board.CanQuery = false
+    for i, note in { { -12, 7.4, 230, 220, 150 }, { -10.4, 5.6, 240, 240, 236 }, { -8.6, 7.1, 170, 210, 240 }, { -11.2, 5.3, 250, 190, 190 } } do
+        local paper = deco("Note", Vector3.new(1.3, 1.6, 0.05), note[1], note[2], back + 0.13, Color3.fromRGB(note[3], note[4], note[5]), Enum.Material.SmoothPlastic, nil, 1)
+        paper.CFrame *= CFrame.Angles(0, 0, math.rad((i * 37) % 14 - 7))
+        paper.CanQuery = false
+    end
+    local clock = deco("Clock", Vector3.new(0.2, 2.2, 2.2), 6, 9, back, Color3.fromRGB(240, 236, 226), Enum.Material.SmoothPlastic, nil, 1)
+    clock.Shape = Enum.PartType.Cylinder
+    clock.CFrame *= CFrame.Angles(0, math.rad(90), 0)
+    clock.CanQuery = false
+    local poster = deco("OldPoster", Vector3.new(4, 5.5, 0.05), 14, 6.5, back + 0.05, Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, nil, 1)
+    poster.CanQuery = false
+    local stripe = deco("PosterStripe", Vector3.new(3.2, 1, 0.05), 14, 7.8, back + 0.1, Color3.fromRGB(170, 70, 50), Enum.Material.SmoothPlastic, nil, 1)
+    stripe.CanQuery = false
+end
+
+local function buildShell(stage, layoutId, style, level, isRundown, fixups)
     shell:ClearAllChildren()
     signLabel = nil
-    condition = HQCatalog.conditionFor(level)
+    -- fixups: the office repairs bought at the toolbox (Shared/Onboarding); each one takes
+    -- its piece of the run-down look away before the Cleanup level does it all
+    fixups = fixups or {}
+    condition = HQCatalog.conditionFor(level, fixups)
     local size = HQCatalog.Stages[stage]
     local halfWidth, depth = size.Width / 2, size.Depth
     local walls, floor, roofLook = pick(style, "Walls"), pick(style, "Floor"), pick(style, "Roof")
@@ -1280,9 +1328,15 @@ local function buildShell(stage, layoutId, style, level, isRundown)
     roof.Name = "Roof"
     roof.Parent = shell
     if condition == "Rundown" then
-        buildJunk(depth)
-        buildWear(depth, halfWidth)
-        buildWreck(depth, halfWidth)
+        if not fixups.Junk then
+            buildJunk(depth)
+        end
+        if not fixups.Wear then
+            buildWear(depth, halfWidth)
+        end
+        if not fixups.Wreck then
+            buildWreck(depth, halfWidth)
+        end
     elseif condition == "Unpainted" then
         buildPainting(depth, walls)
     end
@@ -1293,6 +1347,7 @@ local function buildShell(stage, layoutId, style, level, isRundown)
     slab(roof, "Roof", -halfWidth - 0.75, halfWidth + 0.75, -0.75, depth + 0.75, HEIGHT + SLAB / 2, SLAB, roofLook.Color, roofLook.Material, 1.5, hole)
     local lampKind = if condition == "Rundown" then "Bulb" elseif not HQCatalog.hasTower(level, "NewLights") then "Tube" else nil
     ceilingLamps(size, HEIGHT - 0.15, 1.5, if hole then VOID else nil, lampKind)
+    brightenInterior(size, hole, condition)
     buildUpperFloors(size, floors, level, walls, floor, roofLook, facade, accent)
     buildAtrium(floors, terrace, accent)
     buildTower(size, floors, level, accent)
@@ -1353,14 +1408,18 @@ local function render()
     local stage = HQLayout.stageFor(level)
     local floors = HQLayout.floorsFor(level)
     local isRundown = company ~= nil and company.Rundown == true
+    local fixups = hq.Fixups or {}
     local parts = { stage, floors, if level >= 50 then 1 else 0, if level >= 40 then 1 else 0, HQCatalog.towerCount(level), hq.Layout, if isRundown then 1 else 0 }
     for _, key in HQCatalog.StyleOrder do
         table.insert(parts, hq.Style[key] or 1)
     end
+    for _, id in { "Junk", "Wreck", "Wear", "Grime" } do
+        table.insert(parts, if fixups[id] then id else "-")
+    end
     local key = table.concat(parts, ",")
     if key ~= shellKey then
         shellKey = key
-        buildShell(stage, hq.Layout, hq.Style, level, isRundown)
+        buildShell(stage, hq.Layout, hq.Style, level, isRundown, fixups)
         place(shell)
     end
     syncItems(hq, company and company.Name or "")

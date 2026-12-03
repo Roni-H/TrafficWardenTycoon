@@ -109,7 +109,9 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
 - [x] Session lock datan turvaksi – **jo tehty** `DataService`ssä: `UpdateAsync`-lock
       timeoutilla, retry/backoff, `pcall` jokaisen DataStore-kutsun ympärillä, autosave,
       `BindToClose` odottaa tallennukset loppuun. ProfileStorea ei tarvita erikseen.
-- [ ] 🔴 **KRIITTINEN – Studion "Max Players" on nyt 60, pitää olla 6.** `PlotService.assign`
+- [x] ✅ **Tarkistettu 2.12.2026: Creator Hub → Places → Access → Maximum Visitor Count = 6.**
+      (Social Slots = Roblox optimized; ne varataan maksimin sisältä, eivät ylitä sitä.)
+      ~~KRIITTINEN – Studion "Max Players" on nyt 60, pitää olla 6.~~ `PlotService.assign`
       antaa *jokaiselle* liittyjälle oman tontin heti liittyessä (myös niille jotka myöhemmin
       liittyvät partyyn), joten palvelimelle mahtuu `PlotLayout.Count` = **6 pelaajaa**, ei 24.
       Aiempi laskelma "6 × (1 + 3) = 24" oli väärä. Nyt 7. pelaaja potkitaan heti
@@ -184,7 +186,13 @@ Services-kansion sisältöä, ei vain vanhoja ruksauksia)._
       NightLights ei ole per-frame-looppi (1,5 s välein). Mitattu Studiossa: `AmbientTraffic`
       ~0,18 ms/frame = clientin raskain yksittäinen looppi, `Pedestrians` ~0,07 ms, kaikki
       yhteensä ~0,39 ms. **Huom:** muutos on tehty Studiossa → muista tallentaa/publishata paikka
-- [ ] Game passit + developer productit – **koodi-infra valmis** (`MonetizationService`,
+- [x] **2.12.2026: luotu Creator Hubiin** 7 game passia + 28 developer productia (myynnissä,
+      hinnat koodista, managed pricing pois, oletuskuvake) ja ID:t `Monetization.luau`ssa
+      (`FreeCash` jää 0:ksi: ilmainen claim, ei tuote). Oikea osto livepelissä testaamatta
+- [x] Kuvakkeet kaikille 35:lle ladattu Creator Hubiin (odottavat Robloxin moderointia).
+      Lähde `assets-src/store-icons/*.png`, generaattori `node tools/store-icons.mjs [Id ...]`
+      (emoji, teksti ja värit tiedoston ICONS-taulussa; vaatii Chromen)
+- [x] ~~Game passit + developer productit~~ – **koodi-infra valmis** (`MonetizationService`,
       `ProcessReceipt` on idempotentti ostohistorian avulla), **mutta kaikki `PassId`/`ProductId`
       `Monetization.luau`ssa ovat vielä placeholder-arvoa `0`** – oikeat Robux-ID:t puuttuvat,
       eikä yksikään oikea ostos toimi ennen niitä (tarkistettu: livepelissä ID 0 näyttää
@@ -461,9 +469,225 @@ erilliset commitit (CLAUDE.md) kun viette näitä sisään, älkää yhtenä iso
 - [ ] Mittaamatta oikealla palvelimella (MicroProfiler Ctrl+F6); isommat optimoinnit: parkkiautojen
       Persistent-streaming kartan omalla listalla, rakennusten näkymättömät sisäosat
 
+## Tehty 1.12.2026 – puhelintestit (Device Simulator: iPhone 17 Pro, Galaxy A06)
+
+- [x] **Bugi: sivupainikkeet levisivät vaakariviksi ruudun keskelle** matalalla ruudulla (menopelinappien
+      tilavaraus vei korkeuden). Nyt menopelinapit menevät sarakkeen viereen, jos ne eivät mahdu alle
+      (`HudController` `HudRideBelow`, `RideController`)
+- [x] Oppaan kortti väistää myös yläpalkin painikkeet (`TopBarWidth`, `TutorialController`)
+- [x] Level up -toast ilman minimappia (puhelimet): Tasks-paneelin alle, ei rahan päälle
+- [x] Valittajan kuplan napit 32 → 40 px ja pitkät käännökset kutistuvat; "No thanks" 24 → 40 px
+- [x] Puhelimella tapahtumaan 1 lisäauto liikenteeseen (ei 3) ja valopylväs ilman rengasta
+- [x] Studion StarterGui.ScreenOrientation = LandscapeSensor (peli lukitsi jo vaaka-asennon koodissa,
+      nyt myös latausnäytön aikana; karttamuutos)
+- [x] Tarkastettu puhelimen ruudulla: tarkastusnäkymä, Maxin paneeli + ilmoitukset, "Älä mene" -kortti,
+      ei virheitä Outputissa
+- [ ] Simulaattori ei ole oikea puhelin: siinä on myös näppäimistö, joten puhelimen oma asettelu
+      (hyppynapin väistö, minimapin piilotus) ja kosketus testataan oikealla puhelimella. Juoksija ja
+      valittajan kupla katsottu vain koodista
+- [x] **Kompakti HUD puhelimille** (palaute: "puhelimen näyttö ei jätä tilaa pelata"): matala ruutu
+      (< 500 px) tai pelkkä kosketus puhelinkokoisella ruudulla → raha, taso ja tehtävät pieninä
+      pillereinä vasemmassa yläkulmassa (sama tieto: raha, +$/min, lappujen määrä, taso, XP-palkki),
+      tehtäväkortti aukeaa 📋-pilleristä pudotusvalikkona, level up -toast pienempi (0,75) vasempaan
+      reunaan, sivu- ja yläpalkin napit 48 → 40 px (vähemmän sarakkeita). Oppaan kortti väistää myös
+      sivunappien viereen siirtyneet menopelinapit (`HudRightWidth`). Työpöytä ennallaan.
+      Tarkastettu: iPhone 17 Pro, Galaxy A06, työpöytä; ei virheitä Outputissa
+- [ ] 📋-pillerin napautus testaamatta (simulaattori ei välittänyt klikkauksia); avattu kortti
+      katsottu asettamalla se näkyviin
+- [x] **Mobiilivalikko kuvan mallin mukaan** ("simppeli ja clean"): kaikki puhelimen HUD-palat
+      samalla tummansinisellä pinnalla ja sinisellä reunalla (`Kit.PhoneTint`, `navButton.setPhone`):
+      raha-pilleri + vihreä "+" (Robux-kauppa), XP-pilleri (taso-badge + palkki), 📋-nappi,
+      sivunapit kuvake + pieni teksti (52×46); hyvin matalalla ruudulla vain kuvakkeet (40 px)
+- [x] Intron mustat palkit ja aloitusmusta reunasta reunaan myös loven kohdalla (`IntroBars`,
+      ScreenInsets None); oppaan tummennus koko näytölle (`TutorialSpotlight` mittaa kohteen
+      omasta kulmastaan); ikkunoiden ja popupien tummennus koko näytölle (`Window`, Daily,
+      Leaderboard, Offline, Party, Starter Pack, Stay Offer)
+- [x] Daily reward mobiilissa pienempi ja Robloxin yläpalkin alla (ei menu-/chat-nappien alla)
+- [ ] Computer- ja Tablet-näkymien tummennus jätetty ennalleen (eivät ole keskitettyjä ikkunoita)
+- [x] **Puhelimen asettelu kuvan mukaan** (2. kierros: "UI on vieläkin väärillä paikoilla"):
+      yläoikean napit Robloxin omalla yläpalkkirivillä (`TopBarController`, TopbarInset) + 🗺️ Map
+      siellä kun minimappi on piilossa; oikeaan reunaan YKSI sarake (Shop, Upgrades, Cars,
+      Company, Settings, Property lähellä), napit madaltuvat ruutuun (alle 38 px vain kuvake);
+      menopelinapit + 🚓 Car vaakarivinä oikeaan alakulmaan hyppynapin vasemmalle
+      (`RideController`); oppaan kortti keskellä täysikokoisena (yläpalkin leveys 0)
+- [x] Puhelimen napit isommiksi: sivusarake 54×46 → 62×54 (vähintään 34, teksti 11 px), yläpalkin
+      napit 40 → 46, 📋-nappi 46 → 50. 🗺️ Map-nappi poistettu puhelinnäkymästä kokonaan (myös
+      sivupalkin CompactTouch-Map, jota ei enää tarvita)
+- [x] **Puhelimen UI siivottu (3. kierros)**: yläpalkissa enää 🏆 (+ 🎖️) ja **⋯-valikko**
+      (Starter Pack, Daily, Team, Map, Company; "!" kun Dailyssa tai Teamissa on jotain);
+      📋 tehtävänappi rahan eteen, lista aukeaa suoraan alle (ei taittoa); oikea sarake
+      (Shop, Upgrades, Cars, Settings, Property) 76×60 tekstien kanssa ja näytön oikeaan
+      reunaan asti (`Util/SafeArea`, `ClipToDeviceSafeArea = false`); opaskortti pienempi
+      (0.78) Robloxin yläpalkkirivillä; Market day pelkkä kuvake + aika, napautus avaa;
+      Maxin radiopaneeli ja ilmoituspalkki pienempiä
+- [x] Lovi (Dynamic Island) huomioitu: kun puhelin käännetään niin, että lovi on oikealla
+      (LandscapeLeft), sarake ja ⋯-valikko pysyvät loven vasemmalla puolella; toisin päin
+      reunassa. Reunassa sarake on hyppynapin oikealla puolella, joten sille ei varata tilaa
+- [x] Sivusarake puhelimella: matalat leveät napit 116×40, teksti kuvakkeen vieressä, 10 px väli;
+      sarake loppuu aina hyppynapin yläpuolelle (108 px alhaalta). Minimap pois puhelimelta
+      (`MapController`, HudPhone). Settings-kuvake 📱 → ⚙️; puhelimella ratas yläriviin
+      🏆:n viereen (`TopBarController` PhoneOnly), ei sivusarakkeessa
+- [x] **Uusi Settings-ikkuna** (`SettingsController`, ⚙️-nappi ja P): välilehdet Yleiset (kieli
+      vahvistuksella, asetusten palautus, pikanäppäimet), Grafiikka (Auto / Suorituskyky / Laatu
+      → `Util/Graphics`: varjot, hehku ja liikenneautojen määrä; FPS-laskuri), Äänet (päälle/pois
+      + musiikki, efektit, kaupunki) ja Käyttöliittymä (animaatiot; minimap + zoom vain PC:llä).
+      Uudet asetukset `Graphics` ja `ShowFps` (Config.PlayerSettings), tekstit
+      `locales/*_locale_settings`. Vanha työpuhelin ei enää aukea mistään (koodi jäi:
+      `PhoneController` + `Phone/Apps`) – päättäkää, poistetaanko se kokonaan
+- [x] Puhelin, 4. kierros: tarkastuspaneeli levenee puhelimella koko vapaalle leveydelle
+      (isommat vastausnapit, `InspectController`); 🛹/🛴-napit vasemmalle rahan alle Market day
+      -napin viereen puhelimella ja tabletilla (`RideController` "RideBarRight"); 📋 avaa
+      puhelimella suoraan Tasks-ikkunan (ei pudotusvalikkoa); yläoikean rivi 40 px ja sivusarake
+      12 px näytön reunasta, etteivät pyöristetyt kulmat leikkaa nappeja
+- [x] Kiinteistötabletti: pieni "Move" → iso **MUOKKAA JA SIIRRÄ** -nappi välilehtien alla
+      selitysrivin kanssa (siirrä, käännä, myy), rakennusvaihe-chip sen vieressä; välilehdet
+      omalla rivillään tasaleveinä (ei päällekkäisyyttä); puhelimella tabletti Robloxin
+      yläpalkin alapuolella. Tarkastuspaneeli puhelimella kapeammaksi vasemmalta, jotta oppaan
+      osoitinsormi mahtuu sen viereen (ja sormi ei koskaan mene ruudun ulkopuolelle)
+- [ ] Oikealla puhelimella katsomatta: loven puoli asennon mukaan (päätelty simulaattorista:
+      LandscapeLeft = lovi oikealla) ja kaikki napautukset
+
+## Tehty 2.12.2026 – liikenne, palkkaus, harvinaisuudet
+
+- [x] Bugi: liikenneautot kasautuivat risteykseen ja ajoivat toistensa läpi (sivulta tulevia ei
+      nähty, ja 6 s odotuksen jälkeen autot "luovuttivat"). Nyt risteys varataan: siellä on
+      kerrallaan vain yhdeltä kadulta tulevia autoja, muut odottavat reunalla; autot eivät koskaan
+      aja toistensa läpi; pitkään (20 s) jumissa oleva auto poistetaan, kun se ei näy ruudulla;
+      uusi auto ei synny toisen päälle (`Client/Traffic/TrafficCars`). Testattu 45 s myös
+      tapahtuman aikana: 0 päällekkäisyyttä
+- [x] Wardenien palkkaus kalliimmaksi: ensimmäinen (oppaassa) ilmainen, seuraava $1 000 ja jokainen
+      sen jälkeen x1,5 (1 000, 1 500, 2 250, 3 400 …). Nupit `GameSettings.HireCost` /
+      `HireCostGrowth`, laskenta `Progression.hireFee` (palvelin, palkkaustyynyt, Employees, tavoite)
+- [x] Tapahtuman majakan päältä poistettu leijuva nimiteksti (HUDin chip kertoo nimen)
+- [x] Bugi: paikalleen ajavaan autoon törmäsi (liikkuva ankkuroitu auto tönäisi pelaajaa).
+      `Client/Traffic/Arrivals` ottaa törmäyksen pois ajon ajaksi ja palauttaa sen, kun auto
+      on paikallaan eikä pelaaja seiso sen sisällä. Testattu Studiossa: ajossa 0 törmäävää osaa
+- [x] Uusi auto ei synny minkään pelaajan päälle (ennen vain sen pelaajan, jolle se syntyi):
+      `ViolationService.candidateSpots` ohittaa ruudut alle 7 studin päässä kenestä tahansa
+      (7 = oppaan oma etäisyys). Kahden pelaajan tapausta ei voitu testata Studion soolo-Playssa
+- [x] Yrityksen autot näkyvät nyt HQ:n Garage Bay -paikoissa (ennen ostettu paikka jäi tyhjäksi):
+      `Client/Controllers/GarageController` piirtää yhden auton per paikka (kaupungin automallit,
+      Compact/Sedan/Van), vain omalla koneella, ei törmäystä. Testattu: osto -> auto ilmestyy,
+      myynti -> katoaa. Ulkonäkö tarkistamatta silmällä (Studion kuvakaappaus jäi mustaksi)
+- [x] Ostettu yritysauto annetaan heti valvojalle ilman autoa (kenttä ensin, sitten paras taso)
+      ja pelaaja saa ilmoituksen (`done.bought_assigned`). Ennen auto seisoi tallissa tuottamatta
+- [x] Pelaajan oma partioauto seisoo HQ:n tallin paikalla 1 (`HQCatalog.PlayerCarSlot`):
+      liittyessä ja ensimmäisen auton ostossa sinne; CAR-nappi tuo sen, "dismiss" palauttaa talliin
+      (`GearService.parkHome`). Garage Bayt paikoissa 2-8 -> yritysautojen maksimi 7 (ennen 8)
+- [x] Tyhjän Garage Bayn päällä teksti "Osta auto toimiston tietokoneelta" (8 kieltä)
+- [ ] Jos auto ostetaan ennen valvojia, seuraava palkattu ei saa sitä automaattisesti
+      (`ACTIONS.hire`, toisen session muokkaama kohta)
+- [x] Poistettu käyttämätön `LeaderboardGet`-remote (ei käsittelijää; kutsu olisi jäänyt odottamaan)
+- [x] Testattu: 310 roskakutsua kaikkiin remoteihin, 0 palvelinvirhettä; LiveConfig päivittyy
+      livenä (`SetTestingValue("CarsBase", 50)` -> 60 autoa, palautus -> 24)
+- [x] Autot harvinaisemmiksi, isommat luvut: Common 1/4, Rare 1/100 … Infinity 1/1 000 000 000,
+      näytetään täysinä ("1 in 10,000"); palkkiot nostettu, keskiarvo ~1,24x Basic (ennen ~1,4x,
+      eli lipputulot ~12 % pienemmät). Koko serverille ilmoitetaan nyt Exoticista ylöspäin
+
+## Tehty 2.12.2026 – Creator Hub Configs (live-säädöt) – koodi tehty, playtest Rojon kanssa tekemättä
+
+- [x] `LiveConfigService` lukee Creator Hubin Configs-arvot (ConfigService) ja kirjoittaa ne
+      Config-tauluihin; lista, rajat ja oletukset `Shared/LiveConfig.luau`. Avain = GameSettings-nimi
+      (esim. `TicketMoney`). Puuttuva / väärän tyyppinen / rajojen ulkopuolinen arvo -> GameSettings.
+      Julkaisu Creator Hubissa päivittyy käynnissä oleviin servereihin (~5 min sisällä).
+      `HireCost`/`HireCostGrowth` kopioidaan clientille (`ReplicatedStorage.LiveConfig`-attribuutit,
+      vain näyttö). Offline-osuus/-tunnit koskevat seuraavaa liittymistä, eventtien ajat seuraavaa eventtiä
+- [x] Configit luotu Creator Hubiin: 19 avainta (Number) oletusarvoilla, julkaistu configVersion 1
+- [ ] Testattu Studiossa (Rojo) ja live-serverillä (vaatii paikan julkaisun uudella koodilla)
+- [x] Creator Hub > Localization: pelin nimi ja kuvaus käännetty käsin (fi, de, fr, id, pt, ru;
+      termit pelin locale-tiedostoista). Filipino: nimi tallennettu, kuvauksen hylkää Robloxin
+      suodatin (kieli ei virallisesti tuettu) -> näkyy englanniksi. Strings/Products-käännökset ja
+      automaattikäännös jätetty pois: pelin tekstit tulevat omasta Locale-järjestelmästä
+- [x] Creator Hub -leaderboard "Richest Wardens" (aktiivinen, näkyy pelissä Robloxin omana
+      listana): store `RichestMoney_v1`, avain `{UserId}`, scope global, yksikkö Money.
+      `LeaderboardService` kirjoittaa nyt pelkän rahan myös siihen (Studiossa `_Studio`), koska
+      `RichestPlayers_v2`:n arvo on pakattu (raha x 1000 + rebirth x 100 + taso).
+      Lista on tyhjä, kunnes paikka on julkaistu tällä koodilla ja pelaajat pelaavat
+
+## Tehty 3.12.2026 – ensimmäinen työpäivä (retentio) – koodi tehty, playtest Studiossa tekemättä
+
+Syy: playtestissä uusi pelaaja oli tasolla 8 ja kaikki oppaan askeleet tehtynä 3,5 minuutissa
+yhdellä sakolla, ja sen jälkeen oli 5–8 minuuttia samaa minipeliä ilman uutta. Ks. GAME_DESIGN "Avaus" 5–6.
+
+- [x] Opas v5 (`Shared/Onboarding.STEPS`, yksi lista palvelimelle ja clientille): uudet askeleet
+      **Patrol** (3 sakkoa kadulla, laskuri kortissa) ja **Fixup** (ensimmäinen toimistokorjaus $300).
+      `TutorialService` MIGRATE v4 → v5, DataService-oletus V = 5, `DevGuideStep` 13 = valmis
+- [x] **Sedän toimiston korjaukset** työkalupakilla: Junk / Wreck / Wear / Grime ($300 / 600 / 1 000 /
+      1 600, tasot 1 / 3 / 5 / 7), `data.HQ.Fixups`, `RepairSign`-remote ottaa korjauksen id:n,
+      `HQRendererCore` jättää ostetut palat piirtämättä, `GoalService` NextGoal näyttää seuraavan hinnan
+- [x] Käsikirjoitettu ensimmäinen juoksija Patrol-askeleen 3. sakolla (`DriverService`,
+      `TutorialService.runnerDue`); kuljettajat käytössä Patrolista alkaen (ennen vasta tasolla 10)
+- [x] Oikean vastauksen punainen reunus vain 5 ensimmäisessä sakossa (`GameSettings.AnswerHintTickets`)
+- [x] Tahti: `EarlyXp` 40…220 (taso 10 = 1 230 XP, ennen 735), oppaan askelpalkkiot noin puoleen,
+      Patrol1 $700 → $1 500, Sneakers $50 → $100, Better Pen $100 → $150, Daily 45 s → 180 s,
+      Starter Pack 240 s → 600 s, ensimmäinen eventti 120 s → 300 s; PopupGate hiljaa Propertyyn asti
+- [x] Tekstit 8 kielellä `*_locale_firstday`; `rojo build` ok
+- [ ] **Playtest uutena pelaajana** ajastimella: tavoite taso 2 ~1 min, taso 5 ~6 min, taso 10 ~15–20 min;
+      juoksija 3. Patrol-sakolla; työkalupakki + romujen poisto; NextGoal-palkki; v4-tallennuksen siirto
+- [ ] Muiden pelaajien näkemä toimisto ei tiedä korjauksista (piirto lukee omaa HQ-tilaa); tarkista
+      näkyykö toisen pelaajan tontilla romut, jotka hän on jo korjannut
+
+## Tehty 3.12.2026 – sedän salaisuudet (milestonet) – koodi tehty, playtest Studiossa tekemättä
+
+Ks. GAME_DESIGN "Sedän salaisuudet".
+
+- [x] `Shared/Secrets` + `Config.Secrets` + GameSettings-nupit, `data.Secrets` (oletus {}),
+      StateService-avain Secrets, GameEvents `SecretsChanged`
+- [x] `SecretService` + remote `OpenSecret` (tila, oma tontti, etäisyys, kaivujen laskuri, cooldown)
+- [x] `SecretController`: kassakaappi, rasti + arkku, holvi; lukittu kyltti, kultainen ääriviiva (ei valopylvästä), ovi/kansi-animaatio,
+      kolikot, banneri + vihje seuraavasta; `Util/Banner` (RepairController käyttää samaa)
+- [x] Gear: TagTreasure + AuraGold (`Exclusive = "Secret"`), tekstit 8 kielellä `*_locale_secrets`; `rojo build` ok
+- [ ] **Playtest**: `/level 10` → kassakaappi aukeaa; `/level 15` → kaiva; `/level 25` → holvi yläkerrassa.
+      Tarkista sijainnit (kaappi ei oven/kasvien päällä, rasti maassa eikä puun sisällä, holvi gallerialla
+      eikä kaiteen sisällä), arkun kannen suunta ja ettei kauppa näytä outoa hintaa Secret-esineille
+
+Lisäosat 3.12.2026 (kukin pois päältä GameSettingsissä, kaikki kerralla takaisin:
+`powershell -ExecutionPolicy Bypass -File backups\secrets-before-improvements\restore.ps1`):
+
+- [x] `SecretSafeScale` 1,4: isompi kaappi, siirretty irti kuistin pylväästä (x 12)
+- [x] `SecretShowProgress`: lukitun kyltin alla "You: 7/10"
+- [x] `SecretMaxTeaser`: Max ihmettelee kaappia, kun pelaaja kävelee ohi (Patrolin jälkeen, kerran/sessio)
+- [x] `SecretGoal`: NextGoal "Open uncle's safe!" kun salaisuus on avattavissa
+- [x] `SecretOpenSounds`: lukon naksutus ennen ovea, kolikkosade-äänet
+- [x] `SecretAnnounce`: muut palvelimella saavat ilmoituksen "X found uncle's buried treasure!"
+- [x] Valopylväs poistettu (vei FPS:ää ja oli tiellä), tilalla kultainen ääriviiva
+- [ ] Playtest kaikki yllä (Max-repliikki, NextGoal-palkki, ilmoitus toisella pelaajalla)
+
+## Tehty 4.12.2026 – pelituntuma (retentio 2) – koodi tehty, playtest Studiossa tekemättä
+
+Kukin pois päältä GameSettingsissä, kaikki kerralla takaisin:
+`powershell -ExecutionPolicy Bypass -File backups\retention-before-improvements\restore.ps1`
+(poistaa myös uudet tiedostot; Studiosta MilestoneService/-Controller pitää poistaa käsin).
+
+- [x] `LongIntro`: intro ~13,5 s (oli 8 s): ensin katutaso toimiston edessä, liikenne ajaa ja lähin
+      parkkiauto ajaa kaistaa pitkin ruutuunsa (`Arrivals.replay`, vain kuva) + "This city has a parking
+      problem." / "Somebody has to fix it.", sitten alkuperäinen intro. Ilman sopivaa autoa: vanha intro.
+      Odottaa latausruudun poistumista. Testattu Studiossa 4.12.
+- [x] Intro elokuvamaisemmaksi: katuosio kolmena kuvana (auton perässä ajava seurantakuva → flash-leikkaus
+      jalkakäytävälle → flash → lähikuva rekkarista), sitten "whip pan" sedän taloon. Käsivarakamera
+      (`Shake`), FOV-zoomit, värimäärittely (`IntroGrade`) ja syväterävyys (`IntroFocus`), jotka häivytetään
+      pois lopussa; tekstirivit "iskevät" ruutuun. Koko ajo testattu Studiossa 4.12: ei virheitä, kamera
+      ja HUD palaavat Maxin tervehdyksen jälkeen.
+- [x] "Hire field warden" -paikka pois kassakaapin päältä: avoimelle pihalle polun toiselle puolelle
+      (x -16, 13 studia julkisivusta; `OfficePadController`)
+- [x] Avattu salaisuus (kaappi, arkku, holvi) häivytetään show'n jälkeen ja jää pois (`SecretController`)
+- [x] Oman HQ:n kelluvat tekstit (padit, autotallipaikat, salaisuudet, tyhjä autotalli) näkyvät vain
+      omalla tontilla (`Util/HQLabels`, `PlotLayout.plotAt`). Testattu Studiossa: tontilta pois → piiloon
+- [x] Kamera: Robloxin oletus (12,5 studia, ei omaa kamerakoodia; CameraGuard poistettu jo aiemmin)
+- [ ] Playtest: salaisuuden avaus tasolla 10 oikealla datalla (häviääkö kaappi siististi)
+- [x] `ComboBonusPerStep` 0,05 / `ComboMaxSteps` 6: oikeat ratkaisut putkeen maksavat +5 % per askel
+      (max +30 %), virhe tai karannut kuski nollaa (ViolationService, palvelin laskee). Tuloskortti näyttää "🔥+15%"
+- [x] `TicketCoinBurst`: palkkio laskee nollasta ylös ja kolikot lentävät tuloskortista rahamittariin
+- [x] `TicketMilestones` 25/75/150/300/600 sakkoa (`MilestoneMoney`): yllätysbonus + banneri + seuraava tavoite
+      (`MilestoneService` + remote `Milestone`, `MilestoneController`). Ei uutta tallennuskenttää
+- [x] `SafeCountdownGoal`: tasoilla 5–9 tavoitepalkki "Uncle's safe opens at level 10" (7/10) tavallisen
+      "Reach level N" tilalla. Tekstit 8 kielellä `*_locale_retention`; `rojo build` ok
+- [ ] Playtest: intro uudella pelaajalla (kamera ei leikkaa talojen läpi, tekstit ajallaan), kolikoiden
+      lentosuunta tietokoneella ja puhelimella, combo-%, milestone 25:n kohdalla, tavoitepalkki tasolla 5
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
-1. Max Players = 6 (kriittinen, ks. Vaihe 4)
+1. ~~Max Players = 6 (kriittinen, ks. Vaihe 4)~~ ✅ tarkistettu 2.12.2026 (jo 6)
 2. ~~Studio-only skriptit (`Map.Systems.ClientSystems`) `reference/`-kansioon~~ ✅ tehty 28.11.2026
 3. Oikeat Robux-ID:t `Monetization.luau`hun
 4. Kartta kevyemmäksi mobiilille (varjot, kyltit, Sky/Baseplate-siivous) + puhelinprofilointi

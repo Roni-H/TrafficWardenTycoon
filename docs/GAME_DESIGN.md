@@ -43,13 +43,29 @@ välilyönti / A) jatkaa: ensimmäinen painallus näyttää koko rivin, toinen s
 4. **Ensimmäinen korjaus**: oven vieressä on työkalupakki ja tikkaat, E pohjassa →
    $50 (`Config.Intro.RepairCost`) → uusi yrityskyltti ilmestyy heti, kipinät, ääni ja
    "OPEN FOR BUSINESS!" (oppaan askel Repair, `RepairController`).
-5. **Loput oppaan askeleet** (Desk, Hire, Property, Upgrade, Level5, PatrolCar, Level10): aina
+5. **Ensimmäinen työpäivä** (12/2026, opas v5, askellista `Shared/Onboarding.STEPS`): opas
+   vuorottelee kadun ja toimiston välillä, jotta pelaajalla on aina yksi pieni tavoite ja palkinnot
+   jakautuvat noin 15 minuutille (ennen taso 8 ja kaikki askeleet 3,5 minuutissa):
+   Inspect → Decide → Repair → **Patrol** (kirjoita 3 sakkoa kadulla, kortissa 1/3; 3. sakolla
+   kuljettaja juoksee aina takaisin = käsikirjoitettu ensimmäinen juoksija) → Desk → Hire →
+   **Fixup** (ensimmäinen toimistokorjaus työkalupakilla, $300: ensimmäinen asia, johon säästetään)
+   → Property → Upgrade → Level5 → PatrolCar ($1 500, HUDin säästöpalkki) → Level10.
+   Kuljettajat (juoksija/tekosyy) ovat käytössä Patrol-askeleesta alkaen (`Config.Drivers.MinGuideStep`).
+   Oikean vastauksen punainen reunus vain 5 ensimmäisessä sakossa (`GameSettings.AnswerHintTickets`),
+   sen jälkeen punainen vihje kertoo vian ja pelaaja valitsee itse.
+6. **Sedän toimiston korjaukset** (`Config.Intro.Fixups`, `GameSettings.FixupCosts`): työkalupakki
+   jää oven viereen kyltin jälkeen ja tarjoaa seuraavan korjauksen: romut ($300, taso 1), laudoitetut
+   ikkunat ja lava ($600, taso 3), halkeamat ja tahrat ($1 000, taso 5), seinien ja ikkunoiden pesu
+   ($1 600, taso 7, sen jälkeen talo on "maalaamaton"). Jokainen korjaus poistaa palansa rähjäisyydestä
+   heti (kipinät + banneri), ja HUDin NextGoal-palkki näyttää seuraavan hinnan. Taso 10 korjaa loput.
+   Tallennus `data.HQ.Fixups` (reconcile täyttää vanhoille).
+7. **Loput oppaan askeleet** (Desk, Hire, Property, Upgrade, Level5, PatrolCar, Level10): aina
    kun askel vaihtuu, Max kehuu edellisestä ja kertoo seuraavan radiossa (paneeli alhaalla,
    etenee itsestään lukuajan jälkeen, ohut palkki näyttää ajan; odottaa piilossa kun jokin
    ikkuna on auki). Kun askel tehdään ostamalla ikkunassa (Property-tabletti, Upgrades, Cars),
    ikkuna sulkeutuu itsestään heti oston jälkeen (`TutorialController` CLOSE_AFTER), jotta
    pelaaja pääsee suoraan takaisin kaupunkiin.
-6. **Maxin hyvästit tasolla 10** (opas valmis): Max kutsuu radiossa "Level 10! Come and see me
+8. **Maxin hyvästit tasolla 10** (opas valmis): Max kutsuu radiossa "Level 10! Come and see me
    at the HQ" ja odottaa oven vieressä, pään yllä iso pomppiva keltainen "!" joka näkyy koko
    kaupunkiin. E Maxin luona → viimeinen kohtaus (kirjelaatikko, muu UI piilossa, hahmo
    paikallaan): tuuletus + konfetti + hyppy ("olet nyt ammattilainen"), kamera lähimpään
@@ -58,17 +74,18 @@ välilyönti / A) jatkaa: ensimmäinen painallus näyttää koko rivin, toinen s
    kävelee pois ja häipyy, eikä ole enää päämajalla (`data.Tutorial.Graduated`,
    `AssistantGraduate`-remote). Oppaan Skip lähettää Maxin pois samalla. Tekstit
    `assistant.grad.*` (`*_locale_graduation`, 8 kieltä). Studio-testikoukku: Player-attribuutti
-   `DevGuideStep` = n (11 = opas valmis, Max odottaa hyvästejä).
+   `DevGuideStep` = n (13 = opas valmis, Max odottaa hyvästejä).
 
 Max tallentaa vain hyvästit (`Tutorial.Graduated`, reconcile täyttää vanhoille); oppaan
-askeleet ja niiden tallennus ovat edelleen `TutorialService`n (v4), joten vanhat tallennukset ja oppaan Skip toimivat kuten ennen. Palaava pelaaja oppaan
+askeleet ja niiden tallennus ovat edelleen `TutorialService`n (v5; v4-tallennukset siirretään samaan askeleeseen, Patrol ja Fixup ohitetaan), joten vanhat tallennukset ja oppaan Skip toimivat kuten ennen. Palaava pelaaja oppaan
 kesken: "Welcome back" + nykyinen askel radiossa (ei kohtausta). Maxin luona **E = Talk**:
 kertoo nykyisen askeleen uudelleen, oppaan jälkeen vinkkejä (6 kpl). Päivittäinen palkinto
 ja Starter Pack odottavat, kun Max puhuu (UiBus `AssistantTalking`, `PopupGate`).
 Tekstit: `assistant.*` (`locales/*_locale_assistant`, 8 kieltä).
 
 Rikkinäinen kyltti ei ole oma tallennuskenttä: se roikkuu niin kauan kuin opas on askelissa
-1–3 (`Shared/Onboarding`). Muu rähjäisyys (romut, laudat, lika) kuuluu tasoihin 1–9 (ks. Toimisto).
+1–3 (`Shared/Onboarding`). Muu rähjäisyys (romut, laudat, lika) kuuluu tasoihin 1–9 (ks. Toimisto),
+ellei pelaaja ole korjannut sitä jo työkalupakilla (kohta 6).
 Kyltti näkyy rikkinäisenä vain pelaajalle itselleen; tasojen mukainen kunto näkyy kaikille.
 
 ## Ydinsilmukka (30 sekuntia)
@@ -80,8 +97,9 @@ Kyltti näkyy rikkinäisenä vain pelaajalle itselleen; tasojen mukainen kunto n
 
 ## Kuljettajat palaavat autolle (DriverService / DriverController)
 
-Sakottaminen on välillä pieni kohtaus eikä vain napin painallus. **Ei koskaan oppaan aikana**
-(`Config.Drivers.MinGuideStep` = 11 eli koko opas läpi). Säädöt `Config.Drivers`.
+Sakottaminen on välillä pieni kohtaus eikä vain napin painallus. **Ei oppaan ensimmäisissä
+autoissa**: käytössä oppaan Patrol-askeleesta alkaen (`Config.Drivers.MinGuideStep` = "Patrol"),
+ja Patrol-askeleen 3. sakolla juoksija tulee aina (`Config.Intro.PatrolRunnerAt`). Säädöt `Config.Drivers`.
 
 - **Juoksija** (taso 2+, 12 % tarkastuksista): kuljettaja juoksee takaisin autolle huutaen, ja
   ruudun yläreunassa on pieni punainen laskuri (9 s). Päätös ajoissa → "Caught in the act!",
@@ -149,6 +167,40 @@ Sakottaminen on välillä pieni kohtaus eikä vain napin painallus. **Ei koskaan
   Robux-ostot, saavutukset, parkour ja koodit jäävät. Pysyvä rahakerroin x1,5 / x2 / x3 kaikkeen
   sakko- ja työntekijätuloon, passien ja boostien päälle. Chief on viimeinen arvo.
 
+## Sedän salaisuudet (milestonet toimistolla)
+
+Mysteeri, joka näkyy ensimmäisestä minuutista ja tuo pelaajan takaisin toimistolle tasoilla 10, 15 ja 25
+(`Shared/Secrets`, `Config.Secrets`, `GameSettings.SecretLevels/SecretMoney/SecretDigs`,
+palvelin `SecretService` + remote `OpenSecret`, client `SecretController`). Jokainen vaatii edellisen.
+
+1. **Vanha kassakaappi** etuoven oikealla puolella, alusta asti: ruosteinen, ketju ja munalukko,
+   kyltti "🔒 LEVEL 10". E lukee lapun ("vain tason 10 valvojalle, sinä: taso n").
+   Tasolla 10: sykkivä kultainen ääriviiva + ilmoitus, ovi aukeaa, kolikoita lentää: $2 500, 2x raha 10 min, sedän kartta.
+2. **Sedän rasti** etupihan nurmikon kulmassa kadun vieressä (`HQCatalog.SecretZone`, sinne ei voi
+   rakentaa). Ei näy ennen kuin kassakaappi on auki JA taso 15 saavutettu; silloin se ilmestyy kerralla
+   (ilmoitus + kultainen ääriviiva): multalaikku, punainen X, multakasa ja lapio. Kaivetaan 4 E-painalluksella. Arkku nousee maasta:
+   $7 500, nimikyltti TREASURE HUNTER ja kultainen avain.
+3. **Sedän holvi** 2. kerroksen etugallerialla atriumin oikealla puolella (AtriumKeep: sinne ei voi
+   rakentaa), näkyy kun toimistolla on 2. kerros (taso 20). Ilman avainta "🔑 NEEDS A KEY". Tasolla 25:
+   $25 000, 2x raha 20 min ja aura Uncle's Gold. Viimeinen lappu vihjaa jatkosta.
+
+Avattu salaisuus häivytetään show'n jälkeen eikä palaa (`data.Secrets` muistaa sen myös ylennyksen
+jälkeen). Näkyy vain omalla tontilla, ja kyltit vain kun pelaaja on omalla tontillaan (`HQLabels`).
+HQExterior pitää kassakaapin ja rastin kohdat vapaina koristeista. Esineet ovat Gearissa `Exclusive = "Secret"`.
+Tasoilla 5–9 tavoitepalkki laskee kassakaappiin ("Uncle's safe opens at level 10", `SafeCountdownGoal`).
+
+## Pelituntuma: combo, kolikot ja virstanpylväät
+
+- **Combo**: oikeat ratkaisut putkeen (sakko oikeasta syystä tai laillisen auton päästäminen) maksavat
+  +5 % per askel, enintään +30 % (`GameSettings.ComboBonusPerStep/ComboMaxSteps`, palvelin laskee
+  ViolationServicessä). Väärä ratkaisu tai karannut kuski nollaa.
+- **Kolikot**: tuloskortin palkkio laskee nollasta ylös ja kolikot lentävät rahamittariin (`TicketCoinBurst`).
+- **Virstanpylväät**: 25, 75, 150, 300 ja 600 sakkoa yhteensä maksavat yllätysbonuksen ja näyttävät seuraavan
+  (`TicketMilestones/MilestoneMoney`, `MilestoneService`). Vanha tallennus, joka on jo ohi jostain, ei saa jälkikäteen.
+- **Intro** (`LongIntro`): ensin katutaso toimiston edessä, liikenne ajaa ja auto parkkeeraa ruutuunsa ("This city has a parking problem."), sitten sedän talo kuten ennen. Kuvattu elokuvamaisesti:
+  seurantakuva auton perässä, flash-leikkaukset jalkakäytävälle ja rekkarin lähikuvaan, whip pan taloon,
+  käsivarakamera, värimäärittely ja syväterävyys (poistuvat intron lopussa).
+
 ## Sakkotyypit (nyt Config.luau:ssa)
 
 | Tyyppi | Palkkio | Yleisyys |
@@ -163,12 +215,13 @@ Sakottaminen on välillä pieni kohtaus eikä vain napin painallus. **Ei koskaan
 
 ## Autojen harvinaisuus (Shared/Rarity.luau)
 
-Puolet autoista on parempia kuin Basic, jotta harvinaisia löytyy usein (dopamiini). "1 in N" =
-tämä tai harvinaisempi: Common 1/2, Rare 1/6, Ultra Rare 1/20, Legendary 1/75, Exotic 1/300,
-Impossible 1/1 200, Mythic 1/5 000 … Infinity 1/10M. Palkkiokertoimet kasvavat maltillisesti
-(Rare x2, Legendary x6, Impossible x25, Mythic x50), joten keskimäärin auto maksaa ~1,4x Basicin.
-Koko serverille ilmoitetaan vain Impossible ja harvinaisemmat. Rarity paljastetaan vain oikean
-päätöksen jälkeen.
+Isot "1 in N" -luvut tuntuvat paremmilta (dopamiini), joten jo Rare on 1/100 (2.12.2026). "1 in
+N" = tämä tai harvinaisempi: Common 1/4, Rare 1/100, Ultra Rare 1/500, Legendary 1/2 500, Exotic
+1/10 000, Impossible 1/50 000, Mythic 1/250 000 … Infinity 1/1 000 000 000. Luvut näytetään
+täysinä ("1 in 10,000"; yli 10M lyhyesti "1 in 25M"). Palkkiokertoimet: Common x1,8, Rare x4,
+Legendary x12, Impossible x50, Mythic x100; keskimäärin auto maksaa ~1,25x Basicin (aiemmin ~1,4x).
+Koko serverille ilmoitetaan Exotic ja harvinaisemmat. Rarity paljastetaan vain oikean päätöksen
+jälkeen.
 
 ## Toimisto (HQ Park, 6 tonttia)
 
@@ -264,6 +317,10 @@ kun id on 0, Studio antaa tuotteen ilmaiseksi testiin.
 - Palvelin päättää kaiken (raha, sakot, päivitykset); client vain näyttää ja pyytää
 - Kartta tehdään Studiossa paloina (`map/*.rbxm`); autopaikat merkitään tagilla `ViolationSpot`
 - Kaikki balansointiluvut `src/shared/Config.luau`:ssa
+- HQ:n talli: paikka 1 on pelaajan oman partioauton koti, paikat 2-8 Garage Bayt yritysautoille
+  (max 7). Ostettu yritysauto menee heti valvojalle ja näkyy pysäköitynä omassa paikassaan
+- Osa `GameSettings`-nupeista säädettävissä livenä Creator Hub > Configs (`Shared/LiveConfig.luau`,
+  `LiveConfigService`); GameSettings on aina oletus
 
 ## Päätettävää (täyttäkää yhdessä)
 

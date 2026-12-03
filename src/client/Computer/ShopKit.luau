@@ -1131,6 +1131,7 @@ end
 local UserInputService = game:GetService("UserInputService")
 
 Kit.CompactHeight = 500 -- phones in landscape: screens shorter than this get the compact HUD
+Kit.PhoneTint = RGB(74, 120, 214) -- phones: the navy-blue HUD surface (buttons, pills)
 
 -- One scale for everything that is always on screen (so the top bar and the side bar match).
 function Kit.hudScale(viewport)
@@ -1219,7 +1220,7 @@ function Kit.navButton(parent, spec)
         TextXAlignment = Enum.TextXAlignment.Center,
         TextWrapped = false,
     })
-    Ui.new("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 9, Parent = label })
+    local labelLimit = Ui.new("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 9, Parent = label })
     label.TextScaled = true
     local hasKey = spec.Key ~= nil and UserInputService.KeyboardEnabled
     local key = Ui.text(button, spec.Key or "", 11, {
@@ -1235,10 +1236,11 @@ function Kit.navButton(parent, spec)
     local badge = Kit.badge(button)
 
     local entry = { Button = button, Stroke = stroke, Icon = icon, Label = label, Badge = badge, Key = key, Open = false, Hover = false }
+    local tint = color -- the surface colour: the button's own, or Kit.PhoneTint on phones
     local function paint()
-        stroke.Color = if entry.Hover or entry.Open then color else color:Lerp(T.Card, 0.5)
+        stroke.Color = if entry.Hover or entry.Open then tint else tint:Lerp(T.Card, 0.5)
         stroke.Thickness = if entry.Hover then 3 else 2
-        gradient.Color = surfaceColors(color, if entry.Open then 0.4 elseif entry.Hover then 0.58 else 0.74)
+        gradient.Color = surfaceColors(tint, if entry.Open then 0.4 elseif entry.Hover then 0.58 else 0.74)
     end
     function entry.setOpen(open)
         entry.Open = open == true
@@ -1262,6 +1264,47 @@ function Kit.navButton(parent, spec)
         key.Visible = hasKey and not compact
         icon.Position = UDim2.fromScale(0.5, if compact then 0.5 else 0.4)
         icon.Size = UDim2.fromScale(1, if compact then 1 else 0.6)
+    end
+    -- Phones: one calm navy look for every button (the coloured icon tells them apart), a
+    -- width x height cell and, when `labelled`, a small caption under the icon (`beside`:
+    -- next to it, for wide low buttons).
+    function entry.setPhone(on, width, height, labelled, beside)
+        tint = if on then Kit.PhoneTint else color
+        local w, h = width or size, height or width or size
+        button.Size = UDim2.fromOffset(w, h)
+        local caption = not on or labelled == true
+        label.Visible = caption
+        key.Visible = hasKey and not on
+        if on and beside and caption then
+            -- a wide, low phone button: the icon on the left, the caption beside it
+            icon.AnchorPoint = Vector2.new(0, 0.5)
+            icon.Position = UDim2.new(0, 4, 0.5, 0)
+            icon.Size = UDim2.fromOffset(h - 4, h)
+            icon.TextSize = math.floor(h * 0.5)
+            label.AnchorPoint = Vector2.new(0, 0.5)
+            label.Position = UDim2.new(0, h + 2, 0.5, 0)
+            label.Size = UDim2.new(1, -h - 8, 0, 15)
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            labelLimit.MaxTextSize = 13
+            labelLimit.MinTextSize = 8
+            button:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 12)
+            paint()
+            return
+        end
+        icon.AnchorPoint = Vector2.new(0.5, 0.5)
+        label.AnchorPoint = Vector2.new(0.5, 1)
+        label.TextXAlignment = Enum.TextXAlignment.Center
+        -- (the big phone buttons get a slightly bigger caption)
+        local big = on and h >= 52
+        labelLimit.MaxTextSize = if big then 12 elseif on then 11 else 13
+        labelLimit.MinTextSize = if on then 8 else 9
+        label.Size = UDim2.new(1, if on then -4 else -8, 0, if big then 14 elseif on then 13 else 16)
+        label.Position = UDim2.new(0.5, 0, 1, if on then -4 else -6)
+        icon.TextSize = math.floor(math.min(w, h) * (if not caption then 0.56 elseif on then 0.44 else 0.46))
+        icon.Position = UDim2.fromScale(0.5, if not caption then 0.5 elseif on then 0.38 else 0.4)
+        icon.Size = UDim2.fromScale(1, if caption then 0.6 else 1)
+        button:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, if on then 14 else 18)
+        paint()
     end
     Anim.press(button, "Click")
     button.MouseEnter:Connect(function()

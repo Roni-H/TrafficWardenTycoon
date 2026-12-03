@@ -348,7 +348,7 @@ function HQService.getState(player)
     if fixOutdoorItems(player, hq, data.Level) then
         task.defer(changed, player)
     end
-    return { Layout = hq.Layout, Style = hq.Style, Items = hq.Items, Computer = hq.Computer }
+    return { Layout = hq.Layout, Style = hq.Style, Items = hq.Items, Computer = hq.Computer, Fixups = hq.Fixups }
 end
 
 -- The map's spawn pad is in the middle of the lot, where buildings will stand. Move the

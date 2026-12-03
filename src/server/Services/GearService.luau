@@ -25,7 +25,10 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Gear = require(Shared.Gear)
+local HQCatalog = require(Shared.HQCatalog)
+local HQLayout = require(Shared.HQLayout)
 local Locale = require(Shared.Locale)
+local PlotLayout = require(Shared.PlotLayout)
 local Remotes = require(Shared.Remotes)
 
 local CarBuilder = require(script.Parent.Parent.CarBuilder)
@@ -116,6 +119,8 @@ function GearService.equip(player, id)
         if player.Character then
             task.spawn(applyUniform, player, player.Character)
         end
+    elseif item.Slot == "Car" and not cars[player] then
+        GearService.parkHome(player) -- the first car (or one equipped while none is out) waits in the garage
     elseif Gear.CarSlots[item.Slot] and cars[player] then
         -- swap the car that is out for the new one, in the same place
         local old = cars[player]
@@ -746,6 +751,53 @@ function GearService.spawnCar(player, groundCF)
     return car
 end
 
+-- The warden's own garage slot on their HQ lot (HQCatalog.PlayerCarSlot, or the first free
+-- slot if an old save has a bay there), facing into the bay. nil if there is none.
+local function homeSpot(player)
+    local plot = player:GetAttribute("Plot")
+    local data = DataService.get(player)
+    if not plot or plot == 0 or not data or not data.HQ then
+        return nil
+    end
+    local taken = HQLayout.slotsTaken(data.HQ)
+    local index = if taken[HQCatalog.PlayerCarSlot] then nil else HQCatalog.PlayerCarSlot
+    if not index then
+        for i in HQCatalog.GarageSlots do
+            if not taken[i] then
+                index = i
+                break
+            end
+        end
+    end
+    local slot = index and HQCatalog.GarageSlots[index]
+    if not slot then
+        return nil
+    end
+    -- the bay's open end (local -Z) faces the office: drive in nose first, towards +Z
+    local bay = HQLayout.worldCFrame("GarageBay", slot.X, slot.Z, slot.R)
+    return PlotLayout.toWorld(plot, bay * CFrame.Angles(0, math.pi, 0))
+end
+
+-- Puts the warden's car in their garage slot (a new one, or the one that is out). Returns
+-- true when it is parked there.
+function GearService.parkHome(player)
+    if not GearService.equipped(player, "Car") then
+        return false
+    end
+    local current = cars[player]
+    if current then
+        local seat = current:FindFirstChild("DriveSeat")
+        if seat and seat.Occupant then
+            return false -- someone is driving it
+        end
+    end
+    local groundCF = homeSpot(player)
+    if not groundCF then
+        return false
+    end
+    return GearService.spawnCar(player, groundCF) ~= nil
+end
+
 local function callCar(player)
     if not GearService.equipped(player, "Car") then
         return { ok = false, reason = K("gear.no_car") }
@@ -824,6 +876,16 @@ function GearService.setup(player)
         end
     end
     task.spawn(checkVipPass, player)
+    -- the patrol car waits in the HQ garage from the start (the plot is given a moment later)
+    task.spawn(function()
+        local waited = 0
+        while player.Parent and not player:GetAttribute("Plot") and waited < 20 do
+            waited += task.wait(0.5)
+        end
+        if player.Parent and not cars[player] then
+            GearService.parkHome(player)
+        end
+    end)
     -- Studio-only test hook: set the attribute DevGear = "Patrol3,Uniform2" on a Player
     -- to get and wear those items without paying.
     if game:GetService("RunService"):IsStudio() then
@@ -865,7 +927,10 @@ function GearService.start()
         if action == "callCar" then
             return callCar(player)
         elseif action == "dismissCar" then
-            if cars[player] then
+            -- the car drives home to the garage; with no garage slot it just goes away
+            if GearService.parkHome(player) then
+                notify:FireClient(player, K("gear.car_home"))
+            elseif cars[player] then
                 cars[player]:Destroy()
             end
             return { ok = true }

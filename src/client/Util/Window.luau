@@ -54,6 +54,8 @@ function Window.new(options)
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         DisplayOrder = 10,
         IgnoreGuiInset = true,
+        -- the dim reaches every edge, under a phone's notch too (the window is centred)
+        ScreenInsets = Enum.ScreenInsets.None,
         Enabled = false,
         Parent = player:WaitForChild("PlayerGui"),
     })

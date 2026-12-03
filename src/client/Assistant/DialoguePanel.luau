@@ -35,11 +35,17 @@ local Ui = require(Client:WaitForChild("Phone"):WaitForChild("Ui"))
 local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local Sfx = require(Util:WaitForChild("Sfx"))
+local UiBus = require(Util:WaitForChild("UiBus"))
 
 local K = Locale.token
 local T = Ui.Theme
 
 local WIDTH, HEIGHT = 640, 138
+-- phones (the compact HUD): the radio panel is narrower and smaller on screen, with the
+-- text allowed bigger so it still reads at that size
+local PHONE_WIDTH = 540
+local PHONE_HEIGHT_FOR = 780 -- the screen height the radio panel is sized for on phones
+local PHONE_TEXT = 23
 local PORTRAIT = 118
 local TEXT_LEFT = PORTRAIT + 30
 local CHARS_PER_SECOND = 48
@@ -223,7 +229,7 @@ function DialoguePanel.new(portraitModel, portraitHead)
         LineHeight = 1.08,
         ZIndex = 3,
     })
-    Ui.new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 11, Parent = label })
+    self.LineLimit = Ui.new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 11, Parent = label })
     label.TextScaled = true
     self.Label = label
 
@@ -325,14 +331,22 @@ function DialoguePanel.new(portraitModel, portraitHead)
         local camera = Workspace.CurrentCamera
         local size = camera and camera.ViewportSize or Vector2.new(1280, 720)
         local room = if self.Mode == "Scene" then size.X - 32 else size.X - 2 * 170
+        local phoneRadio = self.Mode ~= "Scene" and UiBus.get("HudPhone") == true
+        local width = if phoneRadio then PHONE_WIDTH else WIDTH
+        holder.Size = UDim2.fromOffset(width, HEIGHT)
+        self.LineLimit.MaxTextSize = if phoneRadio then PHONE_TEXT else 19
         -- the height matters most on phones in landscape (and the scene wants the picture)
         -- (the radio stays smaller: the pads and cars it talks about are on screen too)
-        local scale = math.min(room / WIDTH, size.Y / (if self.Mode == "Scene" then 560 else 680), 1.1)
-        self.Scale.Scale = math.clamp(scale, 0.5, 1.15)
+        local forHeight = if self.Mode == "Scene" then 560 elseif phoneRadio then PHONE_HEIGHT_FOR else 680
+        local scale = math.min(room / width, size.Y / forHeight, 1.1)
+        self.Scale.Scale = math.clamp(scale, if phoneRadio then 0.45 else 0.5, 1.15)
         self:place()
     end
     self.fit = fit
     Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+    UiBus.observe("HudPhone", function()
+        fit()
+    end)
     return self
 end
 

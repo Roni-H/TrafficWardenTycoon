@@ -182,6 +182,7 @@ return {
     ["goal.level"] = "Chegar ao nível {level}",
     ["goal.level_area"] = "{area} no nível {level}",
     ["goal.level_car"] = "Viatura no nível {level}",
+    ["goal.save_car"] = "Junte para uma viatura (nível {level})",
     ["hire.button"] = "CONTRATAR · {price}",
     ["hire.field.desc"] = "Anda pelas ruas de uniforme e multa carros. Aplica 30% mais!",
     ["hire.field.title"] = "Fiscal de rua",

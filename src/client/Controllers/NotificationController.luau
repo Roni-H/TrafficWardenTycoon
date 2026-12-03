@@ -37,6 +37,7 @@ local SHOW_SECONDS = 4
 local SHOW_SECONDS_BUSY = 2.2 -- when more messages are waiting
 local HISTORY = 8
 local TEXT_SIZE = 16
+local PHONE_SCALE = 0.75 -- phones: the bar is smaller
 
 -- Icon by the message's text key (prefix match, first hit wins).
 local ICONS = {
@@ -200,9 +201,12 @@ function NotificationController.start()
     end
 
     local function fit()
-        scale.Scale = math.clamp((viewportWidth() - 24) / BAR_MAX_WIDTH, 0.85, 1)
+        -- phones (the compact HUD): smaller, the middle of the screen is the game
+        local phone = UiBus.get("HudPhone") == true
+        scale.Scale = if phone then PHONE_SCALE else math.clamp((viewportWidth() - 24) / BAR_MAX_WIDTH, 0.85, 1)
     end
     Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+    UiBus.observe("HudPhone", fit)
     fit()
 
     local function setUnread(value)

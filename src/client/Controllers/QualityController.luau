@@ -2,44 +2,27 @@
 --[[
     QualityController - lighter post effects where the frame rate matters most.
 
-    On a phone (touch, no keyboard) or when the player has set Roblox's graphics quality low
-    (1-4 of 10), the costly full-screen effects in Lighting are switched off on this client
-    only: SunRays, Bloom and DepthOfField. ColorCorrection and Atmosphere stay - they are
-    cheap and set the city's look. Global shadows go too: with ~30 000 shadow-casting parts
-    in the city they are one of the biggest costs on a weak GPU. Changing the graphics
-    slider re-checks at once.
+    When Util/Graphics says "light" (the Settings window's Graphics choice: Performance, or
+    Auto on a phone / with Roblox's graphics quality set low), the costly full-screen effects
+    in Lighting are switched off on this client only: SunRays, Bloom and DepthOfField.
+    ColorCorrection and Atmosphere stay - they are cheap and set the city's look. Global
+    shadows go too: with ~30 000 shadow-casting parts in the city they are one of the biggest
+    costs on a weak GPU. A change of the setting or of Roblox's slider re-checks at once.
 ]]
 
 local Lighting = game:GetService("Lighting")
-local UserInputService = game:GetService("UserInputService")
+
+local Graphics = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Graphics"))
 
 local QualityController = {}
 
 local HEAVY = { SunRaysEffect = true, BloomEffect = true, DepthOfFieldEffect = true }
-local LOW_QUALITY = 4 -- Roblox quality levels 1..LOW_QUALITY count as low
 
 local original = {} -- [effect] = Enabled as the map set it
 local originalShadows = nil -- Lighting.GlobalShadows as the map set it
 
-local function isPhone(): boolean
-    return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-end
-
-local function qualityLevel(): number?
-    local ok, level = pcall(function()
-        local settings = UserSettings():GetService("UserGameSettings")
-        local saved = settings.SavedQualityLevel
-        if saved == Enum.SavedQualitySetting.Automatic then
-            return nil
-        end
-        return saved.Value
-    end)
-    return if ok then level else nil
-end
-
 local function apply()
-    local level = qualityLevel()
-    local light = isPhone() or (level ~= nil and level <= LOW_QUALITY)
+    local light = Graphics.light()
     for _, effect in Lighting:GetChildren() do
         if HEAVY[effect.ClassName] then
             if original[effect] == nil then
@@ -59,10 +42,7 @@ function QualityController.start()
     Lighting.ChildAdded:Connect(function()
         task.defer(apply)
     end)
-    pcall(function()
-        local settings = UserSettings():GetService("UserGameSettings")
-        settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(apply)
-    end)
+    Graphics.Changed:Connect(apply)
 end
 
 return QualityController

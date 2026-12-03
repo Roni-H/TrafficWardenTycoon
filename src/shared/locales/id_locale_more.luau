@@ -182,6 +182,7 @@ return {
     ["goal.level"] = "Capai level {level}",
     ["goal.level_area"] = "{area} di level {level}",
     ["goal.level_car"] = "Mobil patroli di level {level}",
+    ["goal.save_car"] = "Menabung untuk mobil patroli (level {level})",
     ["hire.button"] = "REKRUT · {price}",
     ["hire.field.desc"] = "Berkeliling jalan dengan seragam dan menilang mobil. Menulis 30% lebih banyak!",
     ["hire.field.title"] = "Petugas lapangan",

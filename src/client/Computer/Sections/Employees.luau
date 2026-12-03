@@ -185,7 +185,7 @@ function Section.build(page, ctx)
                     TextColor3 = T.SubText,
                     LayoutOrder = 2,
                 })
-                Ui.text(card, L("employees.hire_fee", { amount = Format.money(level.HireFee) }), 11, { TextColor3 = T.SubText, LayoutOrder = 3 })
+                Ui.text(card, L("employees.hire_fee", { amount = Format.money(Progression.hireFee(candidate.Level, (s.OfficeCount or 0) + (s.FieldCount or 0))) }), 11, { TextColor3 = T.SubText, LayoutOrder = 3 })
                 local unlockLevel = math.max(level.UnlockLevel, Progression.firstCapacityLevel("Employees"))
                 local open = s.Level >= unlockLevel
                 -- one button per role: office (needs a free desk) or field (own limit)

@@ -182,6 +182,7 @@ return {
     ["goal.level"] = "Umabot sa level {level}",
     ["goal.level_area"] = "{area} sa level {level}",
     ["goal.level_car"] = "Patrol car sa level {level}",
+    ["goal.save_car"] = "Mag-ipon para sa patrol car (level {level})",
     ["hire.button"] = "KUMUHA · {price}",
     ["hire.field.desc"] = "Naglalakad sa kalsada na naka-uniporme at nagtitiket ng kotse. 30% mas marami!",
     ["hire.field.title"] = "Field warden",

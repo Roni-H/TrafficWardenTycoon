@@ -13,6 +13,7 @@
       MoneyChanged(player), TicketsChanged(player), UpgradesChanged(player)
       StatsChanged(player), CompanyChanged(player), ShiftChanged(player), HQChanged(player)
       ParkourFinished(player, seconds), CodeRedeemed(player, code)
+      SecretsChanged(player)   one of uncle's secrets was opened (SecretService)
       Rebirth(player, count)   promotion done, count = new data.Rebirths (RebirthService)
 ]]
 

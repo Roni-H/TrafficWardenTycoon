@@ -178,4 +178,8 @@ return {
     ["hq.ext.SkyGarden"] = "a sky garden",
     ["hq.ext.RoofLounge"] = "a rooftop lounge and bar",
     ["hq.ext.RoofPool"] = "a rooftop pool",
+    -- garage: company cars and the warden's own car
+    ["office.garage_buy_car"] = "Buy a car on the office computer",
+    ["gear.car_home"] = "Your patrol car is back in the garage",
+    ["done.bought_assigned"] = "{name} bought - {driver} drives it: +{bonus}% tickets",
 }

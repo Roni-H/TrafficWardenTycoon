@@ -3,11 +3,15 @@
     IntroController - the opening of a new player's first visit (max 30 s), then the
     welcome. Story: "Your uncle left you this place." (Shared/Onboarding)
 
-      0-8 s    the situation: a slow camera on the uncle's run-down office (broken sign,
+      0-5.5 s  (Config.Intro.Long) down on the street by the office: traffic drives past and
+               a car near the office comes down the lane and parks in its bay (Arrivals.replay,
+               only the picture). "This city has a parking problem." / "Somebody has to fix
+               it." Without a parked car by a street nearby this shot is left out.
+      next 8 s the situation: a slow camera on the uncle's run-down office (broken sign,
                grimy windows, junk by the door - HQRendererCore draws it while the guide is
                on steps 1-3). One short line: "Your uncle left you this place. Make it the
                best Traffic Warden HQ." It stays only a few seconds.
-      8 s ->   Sgt. Max, the HQ assistant, greets the new warden (AssistantController's
+      then     Sgt. Max, the HQ assistant, greets the new warden (AssistantController's
                "AssistantWelcome" scene: a few lines, Next / Skip, the camera on him and
                then on the first car). The UI stays hidden and the warden still meanwhile.
       then     the camera glides down behind the warden and hands over: the player moves,
@@ -48,6 +52,7 @@ local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
 local CharacterLock = require(Util:WaitForChild("CharacterLock"))
+local Arrivals = require(Client:WaitForChild("Traffic"):WaitForChild("Arrivals"))
 
 local K = Locale.token
 
@@ -56,10 +61,13 @@ local YELLOW = Color3.fromRGB(255, 214, 60)
 local TITLE_FONT = Enum.Font.FredokaOne
 local BAR = 0.11 -- letterbox bar height (share of the screen)
 
--- The timeline, in seconds from the start.
-local SHOT1_END = 4.6 -- wide: from the street up to the office front
-local SHOT2_END = 8 -- close: along the grimy windows to the broken sign
-local LINE_IN, LINE_OUT = 1, 5.6 -- the story line is on screen in between
+-- The timeline, in seconds from the start (play() adds the street shot in front of the two
+-- house shots when the long intro is on and a car can be filmed).
+local LONG = Config.Intro.Long == true
+local STREET = 6.6 -- the street scene: a car drives in and parks (three quick shots)
+local STREET_DRIVE = 4.6 -- ... its drive-in takes this long, then the close-up of it parked
+local HOUSE_WIDE = 4.6 -- wide: the whole house from across the street, coming closer
+local HOUSE_CLOSE = 3.4 -- close: along the grimy windows to the broken sign
 local HANDOVER = 1.5 -- the glide down behind the warden
 
 local IntroController = {}
@@ -129,8 +137,23 @@ function IntroController.play()
         DisplayOrder = 200,
         Parent = playerGui,
     })
-    local cover = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 50, Parent = gui })
-    local barTop = Ui.new("Frame", { Size = UDim2.fromScale(1, BAR), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 10, Parent = gui })
+    -- The black cover and the letterbox bars go edge to edge, also under a phone's notch and
+    -- rounded corners (a normal ScreenGui stops at the safe area and leaves the sides open);
+    -- the text and the skip button stay in `gui`, inside the safe area.
+    local barsGui = Ui.new("ScreenGui", {
+        Name = "IntroBars",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ScreenInsets = Enum.ScreenInsets.None,
+        DisplayOrder = 199,
+        Parent = playerGui,
+    })
+    barsGui:SetAttribute("AboveIntro", true)
+    gui.Destroying:Connect(function()
+        barsGui:Destroy()
+    end)
+    local cover = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 50, Parent = barsGui })
+    local barTop = Ui.new("Frame", { Size = UDim2.fromScale(1, BAR), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 10, Parent = barsGui })
     local barBottom = Ui.new("Frame", {
         AnchorPoint = Vector2.new(0, 1),
         Position = UDim2.fromScale(0, 1),
@@ -138,7 +161,7 @@ function IntroController.play()
         BackgroundColor3 = Color3.new(0, 0, 0),
         BorderSizePixel = 0,
         ZIndex = 10,
-        Parent = gui,
+        Parent = barsGui,
     })
 
     local lineBox = Ui.new("CanvasGroup", {
@@ -234,12 +257,115 @@ function IntroController.play()
         return PlotLayout.myPoint(Vector3.new(x, y, -z))
     end
     local sign = PlotLayout.myPoint(Onboarding.signPoint(level))
-    local shots = {
-        -- wide, low, from across the street: the whole sorry front comes closer
-        { From = at(-30, 5, depth + 48), FromLook = at(0, 7, depth), To = at(-13, 7, depth + 27), ToLook = sign, Fov = 62, Ends = SHOT1_END },
+    -- A shot: Pose(alpha, seconds into the shot) -> camera position, look-at point; Ends (s);
+    -- Fov or FovFrom/FovTo; Cut "swipe" | "flash" | "whip" on the way in; Shake (handheld).
+    local function move(from, to, fromLook, toLook)
+        return function(alpha)
+            return from:Lerp(to, alpha), fromLook:Lerp(toLook, alpha)
+        end
+    end
+    local houseShots = {
+        -- wide and high, from across the street: the whole house, then closer to its front
+        -- (the old low start sat behind a street sign post, and the first frame was that post)
+        { Pose = move(at(-20, 22, depth + 80), at(-8, 13, depth + 50), at(0, 8, depth - 12), at(0, 8, depth)), FovFrom = 64, FovTo = 60, Shake = 0.5, Cut = "swipe" },
         -- close: along the grimy windows and the junk to the broken sign
-        { From = at(24, 4, depth + 12), FromLook = at(12, 5, depth), To = at(5, 9.5, depth + 11), ToLook = sign, Fov = 55, Ends = SHOT2_END },
+        { Pose = move(at(24, 4, depth + 12), at(5, 9.5, depth + 11), at(12, 5, depth), sign), FovFrom = 55, FovTo = 50, Shake = 0.4, Cut = "swipe" },
     }
+    if LONG then
+        -- let the loading screen go first: it sits on top and would hide the street shot on
+        -- a slow device (the black cover stays up meanwhile)
+        local waited = os.clock()
+        while playerGui:FindFirstChild("LoadingScreen") and os.clock() - waited < 12 do
+            task.wait(0.1)
+        end
+    end
+    -- The street scene: the parked car nearest the office front that stands by a street drives
+    -- in again (Arrivals.replay) and three quick shots film it: alongside it on the lane, from
+    -- the far kerb as it turns into the bay, then a low close-up of its nose.
+    local streetCar, streetCam = nil, nil
+    if LONG then
+        local front = at(0, 0, depth + 20)
+        local bestDistance = 110
+        local folder = Workspace:FindFirstChild("Violations")
+        for _, car in if folder then folder:GetChildren() else {} do
+            local ground = car:GetAttribute("Ground")
+            if car:IsA("Model") and typeof(ground) == "CFrame" and not car:GetAttribute("Handled") and not car:GetAttribute("Ticketed") then
+                local distance = (ground.Position - front).Magnitude
+                local street = distance < bestDistance and Arrivals.streetOf(ground)
+                if street then
+                    streetCar, bestDistance = car, distance
+                    local final = ground.Position
+                    local look = Vector3.new(ground.LookVector.X, 0, ground.LookVector.Z)
+                    local dir = if street.Dir:Dot(look) >= 0 then street.Dir else -street.Dir
+                    local across = Vector3.new(street.Center.X - final.X, 0, street.Center.Z - final.Z).Unit
+                    local spot = final + dir * 16 + across * (street.Lateral + 7) + Vector3.new(0, 4, 0)
+                    local nose = look.Unit
+                    local side = Vector3.new(-nose.Z, 0, nose.X)
+                    streetCam = { Dir = dir, Across = across, Spot = spot, Final = final, Nose = nose, Side = side }
+                end
+            end
+        end
+    end
+    local shots = {}
+    local city = 0
+    if streetCar then
+        local c = streetCam
+        local up = Vector3.new(0, 1, 0)
+        local function carAt()
+            return if streetCar.Parent then streetCar:GetPivot().Position else c.Final
+        end
+        city = STREET
+        -- 1 tracking: low beside the car as it comes down the lane, a little ahead of it
+        table.insert(shots, { Ends = 2.1, FovFrom = 48, FovTo = 62, Shake = 0.8, Pose = function()
+            local car = carAt()
+            return car + c.Dir * 9 + c.Across * 7.5 + up * 2, car + up * 1.1
+        end })
+        -- 2 the far kerb: it swings into the bay, the lens pushes in
+        table.insert(shots, { Ends = 4.7, FovFrom = 62, FovTo = 44, Shake = 0.5, Cut = "flash", Pose = function(alpha)
+            return c.Spot - c.Dir * (alpha * 4) + up * alpha, carAt() + up * 1.4
+        end })
+        -- 3 a low close-up of its nose and number plate, sliding across, shallow focus
+        local size = streetCar:GetExtentsSize()
+        local half = math.max(size.X, size.Z) / 2
+        table.insert(shots, { Ends = STREET, FovFrom = 42, FovTo = 38, Shake = 0.35, Cut = "flash", Pose = function(alpha)
+            local from = c.Final + c.Nose * (half + 5.5) + c.Side * 3.8 + up * 1.4
+            local to = c.Final + c.Nose * (half + 4.5) - c.Side * 1.6 + up * 1.7
+            return from:Lerp(to, alpha), c.Final + c.Nose * (half - 1.5) + up * 1.3
+        end })
+        houseShots[1].Cut = "whip"
+    end
+    houseShots[1].Ends = city + HOUSE_WIDE
+    houseShots[2].Ends = city + HOUSE_WIDE + HOUSE_CLOSE
+    for _, shot in houseShots do
+        table.insert(shots, shot)
+    end
+    local SHOT1_END, SHOT2_END = houseShots[1].Ends, houseShots[2].Ends
+    local LINES = { -- { shown from, hidden at, the big line, the yellow line under it }
+        { city + 1, SHOT1_END + 1, "intro.uncle.line", "intro.uncle.goal" },
+    }
+    if streetCar then
+        table.insert(LINES, 1, { 2.4, STREET - 0.25, "intro.city.line", "intro.city.goal" })
+        Arrivals.replay(streetCar, STREET_DRIVE)
+    end
+
+    -- Film look while it plays: a warmer, punchier grade and shallow focus (this client's
+    -- Lighting only; removed in finish)
+    local Lighting = game:GetService("Lighting")
+    local grade = Instance.new("ColorCorrectionEffect")
+    grade.Name = "IntroGrade"
+    grade.Contrast = 0.14
+    grade.Saturation = 0.18
+    grade.TintColor = Color3.fromRGB(255, 244, 232)
+    grade.Parent = Lighting
+    local focus = Instance.new("DepthOfFieldEffect")
+    focus.Name = "IntroFocus"
+    focus.FarIntensity = 0.35
+    focus.NearIntensity = 0.2
+    focus.InFocusRadius = 14
+    focus.FocusDistance = 30
+    focus.Parent = Lighting
+    -- the white flash of a hard cut
+    local flash = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40, Parent = barsGui })
 
     -- Timeline ---------------------------------------------------------------------------
     local finished = false
@@ -253,31 +379,62 @@ function IntroController.play()
         while shots[index] and t > shots[index].Ends do
             index += 1
         end
-        local shot = shots[math.min(index, #shots)]
+        index = math.min(index, #shots)
+        local shot = shots[index]
         local begins = if index == 1 then 0 else shots[index - 1].Ends
-        local alpha = smooth((t - begins) / (shot.Ends - begins))
+        local into = t - begins
+        local alpha = smooth(into / (shot.Ends - begins))
         if index ~= shotIndex then
             shotIndex = index
-            Sfx.play("Swipe")
+            if shot.Cut == "flash" then
+                flash.BackgroundTransparency = 0.25
+                tween(flash, 0.28, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+                Sfx.playPitched("Swipe", 1.25)
+            elseif shot.Cut then
+                Sfx.play("Swipe")
+            end
         end
-        local position = shot.From:Lerp(shot.To, alpha)
-        local look = shot.FromLook:Lerp(shot.ToLook, alpha)
-        camera.CFrame = CFrame.lookAt(position, look)
-        camera.FieldOfView = shot.Fov
+        local position, look = shot.Pose(alpha, into)
+        local frame = CFrame.lookAt(position, look)
+        if shot.Cut == "whip" and into < 0.5 then
+            -- a whip pan: the shot starts swung far to the side and snaps onto the house
+            local swing = 1 - math.pow(2, -10 * (into / 0.5))
+            frame *= CFrame.Angles(0, math.rad(55) * (1 - swing), 0)
+        end
+        -- a little handheld drift, so no shot looks locked off
+        local amount = (shot.Shake or 0) * 0.012
+        if amount > 0 then
+            frame *= CFrame.Angles(math.noise(t * 0.8, 1.3) * amount, math.noise(t * 0.8, 7.1) * amount, math.noise(t * 0.6, 3.7) * amount * 0.6)
+        end
+        camera.CFrame = frame
+        camera.FieldOfView = if shot.Fov then shot.Fov else shot.FovFrom + (shot.FovTo - shot.FovFrom) * alpha
+        focus.FocusDistance = (look - position).Magnitude
     end
-    local lineShown, lineHidden = false, false
+    local lineIndex, lineShown = 1, false
     local stepConnection = RunService.RenderStepped:Connect(function()
         if finished then
             return
         end
         local t = os.clock() - startedAt
         cameraAt(math.min(t, SHOT2_END))
-        if t >= LINE_IN and not lineShown then
+        local line = LINES[lineIndex]
+        if not line then
+            return
+        end
+        if t >= line[1] and not lineShown then
             lineShown = true
-            lineBox.Position = UDim2.new(0.5, 0, 1 - BAR, -6)
-            tween(lineBox, 0.6, { GroupTransparency = 0, Position = UDim2.new(0.5, 0, 1 - BAR, -18) })
-        elseif t >= LINE_OUT and not lineHidden then
-            lineHidden = true
+            Locale.bind(story, "Text", K(line[3]))
+            Locale.bind(goal, "Text", K(line[4]))
+            -- the line slams in: from big and see-through down to its size with a bounce
+            lineBox.Position = UDim2.new(0.5, 0, 1 - BAR, -18)
+            fit()
+            local base = lineScale.Scale
+            lineScale.Scale = base * 1.4
+            tween(lineBox, 0.3, { GroupTransparency = 0 }, Enum.EasingStyle.Quad)
+            tween(lineScale, 0.5, { Scale = base }, Enum.EasingStyle.Back)
+        elseif t >= line[2] and lineShown then
+            lineShown = false
+            lineIndex += 1
             tween(lineBox, 0.5, { GroupTransparency = 1 })
         end
     end)
@@ -290,6 +447,13 @@ function IntroController.play()
         finished = true
         stepConnection:Disconnect()
         fitConnection:Disconnect()
+        -- the film look fades back to the normal picture during the handover
+        tween(grade, HANDOVER, { Contrast = 0, Saturation = 0, TintColor = Color3.new(1, 1, 1) }, Enum.EasingStyle.Quad)
+        tween(focus, HANDOVER, { FarIntensity = 0, NearIntensity = 0 }, Enum.EasingStyle.Quad)
+        task.delay(HANDOVER + 0.1, function()
+            grade:Destroy()
+            focus:Destroy()
+        end)
         tween(lineBox, 0.3, { GroupTransparency = 1 })
         tween(skip, 0.2, { BackgroundTransparency = 1 })
         skip.Visible = false

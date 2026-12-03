@@ -177,4 +177,8 @@ return {
     ["hq.ext.SkyGarden"] = "un jardin sur le toit",
     ["hq.ext.RoofLounge"] = "un lounge et un bar sur le toit",
     ["hq.ext.RoofPool"] = "une piscine sur le toit",
+    -- garage: company cars and the warden's own car
+    ["office.garage_buy_car"] = "Achète une voiture sur l'ordinateur du bureau",
+    ["gear.car_home"] = "Ta voiture de patrouille est de retour au garage",
+    ["done.bought_assigned"] = "{name} achetée - {driver} la conduit : +{bonus} % de PV",
 }

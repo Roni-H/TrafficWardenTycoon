@@ -118,6 +118,8 @@ function PartyController.start()
         Name = "Party",
         ResetOnSpawn = false,
         IgnoreGuiInset = true,
+        -- the dim reaches every edge, under a phone's notch too (the card is centred)
+        ScreenInsets = Enum.ScreenInsets.None,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         DisplayOrder = 12,
         Parent = player:WaitForChild("PlayerGui"),

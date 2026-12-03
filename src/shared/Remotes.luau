@@ -31,6 +31,7 @@ local REMOTE_NAMES = {
     "AdminCodesOpen", -- server -> client: () an admin typed /codes (see AdminService)
     "VehicleExit", -- client -> server: () get out of the car you sit in (see VehicleService)
     "RideTrick", -- client -> server: (kind: string) a skateboard trick to show everyone (see RideService)
+    "Milestone", -- server -> client: ({ Tickets, Money, Next? }) a lifetime-ticket milestone was reached (see MilestoneService)
 }
 
 -- Work phone (see ViolationService). Every call returns plain tables; a `reason` is always
@@ -55,6 +56,7 @@ local FUNCTION_NAMES = {
     "AssistantGraduate", -- () -> boolean, Sgt. Max said goodbye after the guide (see TutorialService)
     "StayOffer", -- (action: "get" | "claim") -> { Available, Worth, Minutes, Multiplier } | { ok } (see MonetizationService)
     "OfflineEarnings", -- () -> { Seconds, Amount, Staff, Capped }? once per report (see MonetizationService)
+    "OpenSecret", -- (id: string) -> { ok, reason?, digs?, opened? } uncle's secrets (see SecretService)
     "RepairSign", -- () -> { ok, reason? } guide step Repair: buy the new company sign (see TutorialService)
     "QuestSkip", -- (questId: string) -> { ok, reason? } (see GoalService)
     "TaskAction", -- (action: "pin", taskId: string) -> { ok, reason? } (see TaskService)
@@ -65,7 +67,6 @@ local FUNCTION_NAMES = {
     "RideToggle", -- (kind: "Skateboard" | "Scooter" | nil) -> { ok, reason?, riding? } see RideService
     "PartyAction", -- (action, args) -> { ok, reason? } see PartyService
     "DailyClaim", -- () -> { ok, reason?, day?, reward? } see DailyService
-    "LeaderboardGet", -- () -> { Richest, Top } see LeaderboardService
     "StarterPackBuy", -- () -> { ok, reason? } see StarterPackService
     "RedeemCode", -- (code: string) -> { ok, reason? } see CodeService
     "AdminCodes", -- (action: string, args: table) -> { ok, reason?, codes? } admins only (CodeService)

@@ -13,7 +13,8 @@ local Gear = {}
 Gear.PoolCarSpeed = 45 -- the shared cars on the office lot
 
 Gear.Cars = {
-    { Id = "Patrol1", Icon = "\u{1F697}", Level = 5, Cost = 700, MaxSpeed = 60, Torque = 8000, Kit = 1 },
+    -- the first car is the guide's big "save up for it" goal (step PatrolCar, HUD NextGoal bar)
+    { Id = "Patrol1", Icon = "\u{1F697}", Level = 5, Cost = 1500, MaxSpeed = 60, Torque = 8000, Kit = 1 },
     { Id = "Patrol2", Icon = "\u{1F693}", Level = 15, Cost = 5000, MaxSpeed = 70, Torque = 9500, Kit = 2 },
     { Id = "Patrol3", Icon = "\u{1F6A8}", Level = 25, Cost = 15000, MaxSpeed = 82, Torque = 11000, Kit = 3 },
     { Id = "Patrol4", Icon = "\u{1F699}", Level = 34, Cost = 35000, MaxSpeed = 95, Torque = 12500, Kit = 4 },
@@ -30,10 +31,10 @@ Gear.Cars = {
     { Id = "UltraGT", Icon = "\u{1F48E}", Level = 1, Cost = 0, MaxSpeed = 120, Torque = 16000, Kit = 5, Super = "Super_Orange", Exclusive = "UltraPack" },
 }
 
--- VIP work clothes are sold for Robux through a game pass. Put the pass id here once it
--- is made on the Creator Hub (Monetization > Passes). While it is 0 the VIP clothes can
--- be bought with in-game money for VipCashPrice, so they can be tested.
-Gear.VipGamePassId = 0
+-- VIP work clothes come with the VIP game pass (the same pass as Monetization.Passes "VIP";
+-- keep the two ids equal). Set to 0 only for testing: then the VIP clothes can be bought
+-- with in-game money for VipCashPrice.
+Gear.VipGamePassId = 2107474419
 Gear.VipCashPrice = 25000
 
 local RGB = Color3.fromRGB
@@ -253,6 +254,9 @@ table.insert(Gear.Nametags, { Id = "TagSkyRunner", Icon = "\u{1F3D9}\u{FE0F}", L
 table.insert(Gear.Nametags, { Id = "TagInsider", Icon = "\u{1F39F}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Code", Text = "INSIDER", Colors = { RGB(120, 255, 200), RGB(30, 160, 120) }, Effect = "Shine", Glow = true })
 table.insert(Gear.Trails, { Id = "TrailSky", Icon = "\u{2601}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Parkour", Colors = { RGB(255, 255, 255), RGB(160, 215, 255), RGB(80, 150, 255) }, Flair = 2 })
 table.insert(Gear.Trails, { Id = "TrailCandy", Icon = "\u{1F36C}", Level = 1, Cost = 0, Exclusive = "Code", Colors = { RGB(255, 120, 180), RGB(255, 255, 255), RGB(120, 220, 255) }, Flair = 2 })
+-- Uncle's secrets (Config.Secrets, SecretService): only found at the office
+table.insert(Gear.Nametags, { Id = "TagTreasure", Icon = "\u{1F5DD}\u{FE0F}", Level = 1, Cost = 0, Exclusive = "Secret", Text = "\u{1F5DD}\u{FE0F} TREASURE HUNTER", Colors = { RGB(255, 226, 120), RGB(200, 130, 30) }, Effect = "Shine", Glow = true })
+table.insert(Gear.Auras, { Id = "AuraGold", Icon = "\u{1F4B0}", Level = 1, Cost = 0, Exclusive = "Secret", Style = "Sparkle", Colors = { RGB(255, 236, 140), RGB(255, 170, 30), RGB(255, 255, 255) } })
 
 -- slot -> list, and the free item each slot starts with (nil = nothing in use)
 Gear.Cosmetics = {

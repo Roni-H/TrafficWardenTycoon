@@ -45,6 +45,7 @@ local GETTERS = {
     Owned = fromData("Owned"),
     Equipped = fromData("Equipped"),
     Tutorial = fromData("Tutorial"),
+    Secrets = fromData("Secrets"),
     Quests = function(player)
         return require(script.Parent.GoalService).questsFor(player)
     end,
@@ -113,7 +114,8 @@ local TRIGGERS = {
     StatsChanged = { "Stats" },
     ShiftChanged = { "Shift" },
     CompanyChanged = { "Company" },
-    HQChanged = { "HQ" },
+    HQChanged = { "HQ", "NextGoal" }, -- an office repair changes the next goal (GoalService)
+    SecretsChanged = { "Secrets" },
     DailyChanged = { "Daily" },
     LeaderboardChanged = { "Leaderboard" },
     StarterPackChanged = { "StarterPack" },

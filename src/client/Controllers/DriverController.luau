@@ -44,7 +44,7 @@ local T = Ui.Theme
 local RUN_DISTANCE = 34 -- studs the runner starts away from the car
 local WALK_UP_DISTANCE = 16 -- the excuse driver starts this far from the warden
 local WALK_SPEED = 9
-local BUBBLE_WIDTH, BUBBLE_HEIGHT = 290, 150
+local BUBBLE_WIDTH, BUBBLE_HEIGHT = 290, 158
 local SHOUTS = 3
 
 local OUTCOME_LOOK = {
@@ -402,8 +402,8 @@ local function buildBubble(rig, view)
     local function button(x, token, color, choice)
         local b = Ui.new("TextButton", {
             Name = choice,
-            Position = UDim2.new(x, if x == 0 then 10 else 4, 1, -46),
-            Size = UDim2.new(0.5, -14, 0, 32),
+            Position = UDim2.new(x, if x == 0 then 10 else 4, 1, -54),
+            Size = UDim2.new(0.5, -14, 0, 40), -- a thumb-sized target on a phone
             BackgroundColor3 = color,
             AutoButtonColor = false,
             Font = Enum.Font.FredokaOne,
@@ -413,6 +413,10 @@ local function buildBubble(rig, view)
             Parent = card,
         })
         Locale.bind(b, "Text", token)
+        -- long translations ("Bigyan ng tiket") shrink instead of spilling out
+        b.TextScaled = true
+        Ui.new("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9, Parent = b })
+        Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), Parent = b })
         Ui.corner(b, 10)
         Anim.press(b, "Click")
         b.Activated:Connect(function()

@@ -6,9 +6,15 @@
                  (three quests with progress, rewards and a SKIP button)
       top-centre NextGoal bar (the next big purchase) and the level-up banner
       right edge SideBar: one column of Kit.navButton buttons SideButton_<Id> (Shop, Store,
-                 Cars, Company, Phone, Property, Car, Map) right under the top bar's row.
+                 Cars, Company, Phone, Property, Car) right under the top bar's row.
                  They only call UiBus actions, so the controllers that own the windows
-                 stay in charge. Phones get icon-only buttons and a folded tasks card.
+                 stay in charge.
+      phones     (isPhone) compact HUD: the tasks button and the money pill in one row with
+                 the level pill under them (Pills) instead of the cards, the tasks button opening
+                 the Tasks window (no tasks card), one column of wide low navy side buttons
+                 (caption beside the icon) out at the screen's real right edge, above the
+                 jump button (Company is in the top bar's "..." menu and the settings gear in
+                 the top bar's row on phones) and a smaller level-up toast.
       toasts    UiBus.call("Toast", token, tone): quick feedback for what the player just did.
                  It goes to the notification bar (NotificationController) like the server's
                  Notify messages, so every message shows in one place.
@@ -16,7 +22,11 @@
     Reads ClientState; never changes game state itself (SKIP asks the server).
     Publishes for other controllers (gui pixels, already scaled):
       UiBus "HudLeftBottom"  bottom Y of the left stack
+      UiBus "HudLeftRight"   right X of the left stack (phones: of the pills)
       UiBus "HudTopBottom"   bottom Y of the NextGoal bar (0 while it is hidden)
+      UiBus "HudPhone"       true while the compact phone HUD is on (TopBarController)
+      UiBus "HudSide*", "HudRideBelow"  where the side buttons are (RideController, guide)
+      UiBus "HudRightWidth"  the right edge the side buttons + ride buttons take (guide)
 ]]
 
 local Players = game:GetService("Players")
@@ -39,6 +49,7 @@ local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 local Util = Client:WaitForChild("Util")
 local Anim = require(Util:WaitForChild("Anim"))
 local ClientState = require(Util:WaitForChild("ClientState"))
+local SafeArea = require(Util:WaitForChild("SafeArea"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
 
@@ -51,9 +62,19 @@ local STACK_WIDTH = 256
 local GOAL_SIZE = Vector2.new(440, 66)
 local GOAL_TOP = 10
 local SIDE_BUTTON = 64
-local SIDE_COMPACT = 48 -- phones: icon-only buttons
+local SIDE_PHONE = Vector2.new(116, 40) -- phones: wide low buttons, the caption beside the icon
+local SIDE_PHONE_MIN = 34 -- phones: the column's buttons get no shorter than this
 local SIDE_GAP = 8
+local SIDE_GAP_PHONE = 10 -- phones: room between the buttons, so a finger hits the right one
+local SIDE_EDGE_PHONE = 12 -- phones: the column's gap to the screen's real right edge
+-- phones: the column ends this far above the bottom, clear of Roblox's small jump button
+-- (TouchGui: 70 px at UDim2.new(1, -95, 1, -90), so its top is 90 px up) with a finger's gap
+local JUMP_RESERVE_PHONE = 90 + 18
 local RIDE_RESERVE = 150 -- the ride buttons under the side column (RideController)
+local RIDE_WIDTH = 54 + 8 -- the ride buttons' column (RideController BUTTON + 10) and its gap
+local PILL = 44 -- phones: height of the money / level pills and the tasks button
+local SAVING_ROW_UNTIL = 10 -- below this level the tasks card shows the money goal on top
+local LEVELUP_PHONE_SCALE = 0.75 -- phones: the level-up toast is smaller
 
 local PURPLE = Color3.fromRGB(160, 124, 255)
 local PURPLE_DEEP = Color3.fromRGB(108, 72, 224)
@@ -68,18 +89,38 @@ local SIDE_BUTTONS = {
     { Id = "Shop", Icon = "\u{1F6D2}", Color = Color3.fromRGB(255, 205, 60), Key = Enum.KeyCode.H, OwnKey = true, OpenState = "StoreOpen" },
     { Id = "Store", Icon = "\u{2B06}\u{FE0F}", Color = Color3.fromRGB(62, 218, 134), Key = Enum.KeyCode.B, OwnKey = true, OpenState = "UpgradesOpen" },
     { Id = "Cars", Icon = "\u{1F3CE}\u{FE0F}", Color = Color3.fromRGB(255, 110, 200), Key = Enum.KeyCode.G, OwnKey = true, OpenState = "CarsOpen" },
-    { Id = "Company", Icon = "\u{1F3E2}", Color = Color3.fromRGB(104, 168, 255), Key = Enum.KeyCode.C, OwnKey = true },
-    { Id = "Phone", Icon = "\u{1F4F1}", Color = Color3.fromRGB(255, 196, 61), Key = Config.Phone.ToggleKey, OpenState = "PhoneOpen" },
+    -- PhoneHidden: on the phone HUD Company is in the top bar's "..." menu (TopBarController)
+    { Id = "Company", Icon = "\u{1F3E2}", Color = Color3.fromRGB(104, 168, 255), Key = Enum.KeyCode.C, OwnKey = true, PhoneHidden = true },
+    -- the Settings window (SettingsController); PhoneHidden: on the phone HUD it is a gear
+    -- in the top bar's row
+    { Id = "Phone", Icon = "\u{2699}\u{FE0F}", Color = Color3.fromRGB(255, 196, 61), Key = Config.Phone.ToggleKey, OpenState = "SettingsOpen", PhoneHidden = true },
     { Id = "Property", Icon = "\u{1F3E0}", Color = Color3.fromRGB(255, 140, 90), Key = Enum.KeyCode.T, VisibleState = "PropertyInRange", OpenState = "TabletOpen" },
-    { Id = "Car", Icon = "\u{1F693}", Color = Color3.fromRGB(255, 107, 107), Key = Enum.KeyCode.V, VisibleState = "HasCar" },
-    -- Map button only on phones (CompactTouch): there the minimap is hidden to free the
-    -- screen; everywhere else the minimap says how to open the big map (M or a click)
-    { Id = "Map", Icon = "\u{1F5FA}\u{FE0F}", Color = Color3.fromRGB(90, 200, 255), Key = Enum.KeyCode.M, VisibleState = "CompactTouch" },
+    -- PhoneHidden: on the phone HUD the Car button sits with the ride buttons at the bottom right
+    { Id = "Car", Icon = "\u{1F693}", Color = Color3.fromRGB(255, 107, 107), Key = Enum.KeyCode.V, VisibleState = "HasCar", PhoneHidden = true },
+    -- (no Map button: the minimap says how to open the big map, M or a click; the phone HUD
+    -- has no map button at all)
 }
 
 -- Phones in landscape are only ~340 px tall: below this height the HUD goes compact (one
 -- task row, no minimap). Same value as MapController's COMPACT_HEIGHT.
 local COMPACT_HEIGHT = Kit.CompactHeight
+
+-- Phones get the compact HUD: small pills instead of the big cards and smaller icon-only
+-- buttons, so the middle of the screen stays free. A short screen (a phone held sideways, a
+-- tiny window) or a touch-only device with a phone-sized short side; tablets keep the full HUD.
+local PHONE_SHORT_SIDE = 600
+local function isPhone(viewport)
+    if viewport.Y < COMPACT_HEIGHT then
+        return true
+    end
+    return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and math.min(viewport.X, viewport.Y) < PHONE_SHORT_SIDE
+end
+
+-- 950 -> "950", 12500 -> "12.5K": the XP numbers in the narrow phone level pill
+local function shortNumber(value)
+    local text = string.gsub(Format.money(value), "%$", "")
+    return text
+end
 
 local HudController = {}
 
@@ -90,6 +131,8 @@ function HudController.start()
     local gui = Ui.new("ScreenGui", {
         Name = "Hud",
         ResetOnSpawn = false,
+        -- phones: the side column reaches past the safe area to the real screen edge
+        ClipToDeviceSafeArea = false,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         Parent = player:WaitForChild("PlayerGui"),
     })
@@ -244,6 +287,156 @@ function HudController.start()
         BackgroundColor3 = INSET,
     })
     Ui.new("UIGradient", { Color = ColorSequence.new(PURPLE_DEEP:Lerp(PURPLE, 0.5), PURPLE:Lerp(WHITE, 0.35)), Parent = xpFill })
+
+    -- Phones: the same tasks, money and level as small pieces shown instead of the cards
+    -- (rescale below): the tasks button in front of the money pill, the level pill under the
+    -- two (as wide as the row). The tasks button opens the Tasks window.
+    local pills = Ui.new("Frame", {
+        Name = "Pills",
+        Size = UDim2.fromOffset(0, 0),
+        AutomaticSize = Enum.AutomaticSize.XY,
+        BackgroundTransparency = 1,
+        Visible = false,
+        LayoutOrder = 0,
+        Parent = stack,
+    })
+    Ui.list(pills, 6)
+    local PILL_GAP = 6
+    local pillRow = Ui.new("Frame", {
+        Name = "Row",
+        Size = UDim2.fromOffset(0, PILL),
+        AutomaticSize = Enum.AutomaticSize.X,
+        BackgroundTransparency = 1,
+        LayoutOrder = 1,
+        Parent = pills,
+    })
+    Ui.list(pillRow, PILL_GAP, Enum.FillDirection.Horizontal).VerticalAlignment = Enum.VerticalAlignment.Center
+
+    -- Phone look: every piece on the same navy surface with a blue rim (Kit.PhoneTint); the
+    -- coloured coin / badge / icons tell them apart.
+    local PILL_WIDTH = 150 -- the money pill
+    local LEVEL_WIDTH = PILL + PILL_GAP + PILL_WIDTH -- the level pill: as wide as the row above
+    local function pill(name, order, padRight, parent, width)
+        local frame = Ui.new("Frame", {
+            Name = name,
+            Size = UDim2.fromOffset(width, PILL),
+            BackgroundTransparency = 0.04,
+            LayoutOrder = order,
+            Parent = parent,
+        })
+        Kit.surface(frame, Kit.PhoneTint, PILL / 2)
+        Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, padRight), Parent = frame })
+        Ui.list(frame, 8, Enum.FillDirection.Horizontal).VerticalAlignment = Enum.VerticalAlignment.Center
+        return frame
+    end
+
+    local function roundChip(parent, top, bottom, rim)
+        local chip = Ui.new("Frame", {
+            Name = "Icon",
+            Size = UDim2.fromOffset(PILL - 8, PILL - 8),
+            BackgroundColor3 = WHITE,
+            BorderSizePixel = 0,
+            LayoutOrder = 1,
+            Parent = parent,
+        })
+        Ui.corner(chip, (PILL - 8) / 2)
+        Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(top, bottom), Parent = chip })
+        Ui.stroke(chip, rim, 2)
+        return chip
+    end
+
+    -- money pill: coin, the amount and a green "+" (the Robux store, like the Shop button)
+    local cashPill = pill("CashPill", 2, 6, pillRow, PILL_WIDTH)
+    local pillCoin = roundChip(cashPill, Color3.fromRGB(126, 246, 172), Color3.fromRGB(30, 160, 90), Color3.fromRGB(176, 255, 208))
+    Ui.text(pillCoin, "$", 19, {
+        Size = UDim2.fromScale(1, 1),
+        Font = Kit.Font.Display,
+        TextColor3 = ON_GREEN,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+    })
+    -- (the amount takes what the coin and the "+" leave; long amounts shrink)
+    local pillMoney = Ui.fit(Ui.text(cashPill, "...", 19, {
+        Name = "Money",
+        Size = UDim2.fromOffset(PILL_WIDTH - 4 - (PILL - 8) - 8 - 8 - 32 - 6, PILL - 14),
+        Font = Kit.Font.Display,
+        TextWrapped = false,
+        LayoutOrder = 2,
+    }))
+    local plus = Ui.new("TextButton", {
+        Name = "Add",
+        Size = UDim2.fromOffset(32, 32),
+        BackgroundColor3 = Color3.fromRGB(52, 200, 110),
+        AutoButtonColor = false,
+        Font = Kit.Font.Display,
+        Text = "+",
+        TextSize = 24,
+        TextColor3 = WHITE,
+        LayoutOrder = 3,
+        Parent = cashPill,
+    })
+    Ui.corner(plus, 16)
+    Ui.stroke(plus, Color3.fromRGB(176, 255, 208), 1.5)
+    Anim.press(plus, "Click")
+    plus.Activated:Connect(function()
+        UiBus.call("ToggleStore")
+    end)
+
+    -- level pill: badge with the level, "x/y XP" over a thin XP bar
+    local levelPill = pill("LevelPill", 2, 14, pills, LEVEL_WIDTH)
+    local pillBadge = roundChip(levelPill, PURPLE:Lerp(WHITE, 0.15), PURPLE_DEEP, PURPLE:Lerp(WHITE, 0.4))
+    local pillLevel = Ui.fit(Ui.text(pillBadge, "1", 17, {
+        Name = "Number",
+        Position = UDim2.fromOffset(3, 3),
+        Size = UDim2.new(1, -6, 1, -6),
+        Font = Kit.Font.Display,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+    }))
+    local xpColumn = Ui.new("Frame", {
+        Name = "Xp",
+        Size = UDim2.fromOffset(LEVEL_WIDTH - 4 - (PILL - 8) - 8 - 14, PILL - 8),
+        BackgroundTransparency = 1,
+        LayoutOrder = 2,
+        Parent = levelPill,
+    })
+    Ui.list(xpColumn, 4).VerticalAlignment = Enum.VerticalAlignment.Center
+    local pillXp = Ui.fit(Ui.text(xpColumn, "", 13, {
+        Name = "Numbers",
+        Size = UDim2.new(1, 0, 0, 15),
+        Font = Kit.Font.Display,
+        TextWrapped = false,
+        LayoutOrder = 1,
+    }))
+    local _, pillXpFill = Ui.progress(xpColumn, 0, WHITE, {
+        Name = "XpBar",
+        Size = UDim2.new(1, 0, 0, 7),
+        BackgroundColor3 = INSET,
+        LayoutOrder = 2,
+    })
+    Ui.new("UIGradient", { Color = ColorSequence.new(PURPLE_DEEP:Lerp(PURPLE, 0.5), PURPLE:Lerp(WHITE, 0.35)), Parent = pillXpFill })
+
+    -- tasks button: a clipboard with the number of tasks, in front of the money; a tap opens
+    -- the Tasks window (TasksController)
+    local tasksPill = Ui.new("TextButton", {
+        Name = "TasksPill",
+        Size = UDim2.fromOffset(PILL, PILL),
+        BackgroundTransparency = 0.04,
+        AutoButtonColor = false,
+        Text = "",
+        Visible = false,
+        LayoutOrder = 1,
+        Parent = pillRow,
+    })
+    local tasksPillStroke = Kit.surface(tasksPill, Kit.PhoneTint, 14)
+    Ui.text(tasksPill, "\u{1F4CB}", 25, {
+        Name = "Icon",
+        Size = UDim2.fromScale(1, 1),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+    })
+    local tasksPillCount = Kit.badge(tasksPill, { BackgroundColor3 = T.Accent, TextColor3 = T.OnAccent, Visible = true })
+    Anim.press(tasksPill, "Click")
 
     -- Tasks card: up to three quests. The header folds the rows away (phones start folded).
     local tasksCard = card(stack, "Tasks", 0, 3, T.Accent)
@@ -441,6 +634,7 @@ function HudController.start()
     local tasksFolded = false -- rows hidden, only the header shows
     local tasksFoldChosen = false -- the player folded / unfolded by hand: keep it that way
     local compactTasks = false -- short screens show one task row (the rest are in ALL TASKS)
+    local phone = false -- the compact phone HUD (pills); set by rescale()
     local function renderQuests(quests)
         if type(quests) ~= "table" then
             quests = {}
@@ -449,10 +643,16 @@ function HudController.start()
         if compactTasks and #quests > 1 then
             quests = { quests[1] }
         end
-        tasksCard.Visible = total > 0
+        -- phones: no tasks card (the tasks button opens the Tasks window), no folding
+        local folded = tasksFolded and not phone
+        tasksCard.Visible = total > 0 and not phone -- phones: the tasks button opens the window
+        tasksPill.Visible = total > 0
+        tasksPillCount.Text = tostring(total)
         tasksCount.Text = tostring(total)
-        tasksCount.Visible = tasksFolded
-        tasksChevron.Text = if tasksFolded then ">" else "v"
+        tasksCount.Visible = folded
+        tasksChevron.Text = if folded then ">" else "v"
+        -- phones: no folding, the list is open whenever the card shows
+        tasksChevron.Visible = not phone
         for index = 1, math.max(#quests, #taskRows) do
             local quest = quests[index]
             local entry = taskRows[index]
@@ -466,15 +666,18 @@ function HudController.start()
             entry = entry or makeTaskRow(index)
             local isNew = entry.Id ~= quest.Id
             entry.Id = quest.Id
-            entry.Frame.Visible = not tasksFolded
-            setText(entry.Title, if quest.Pinned then Locale.format("\u{1F4CC} {t}", { t = quest.Title }) else quest.Title)
+            entry.Frame.Visible = not folded
+            local mark = if quest.Saving then "\u{1F3AF}" elseif quest.Pinned then "\u{1F4CC}" else nil
+            setText(entry.Title, if mark then Locale.format(mark .. " {t}", { t = quest.Title }) else quest.Title)
             local goal = math.max(tonumber(quest.Goal) or 1, 1)
             local progress = math.clamp(tonumber(quest.Progress) or 0, 0, goal)
             local done = quest.Done == true
             local wasDone = entry.Done and not isNew
             entry.Done = done
 
-            entry.Count.Text = if done then "\u{2713}" else string.format("%d/%d", progress, goal)
+            entry.Count.Text = if done then "\u{2713}"
+                elseif quest.Saving then Format.money(math.floor(progress)) .. " / " .. Format.money(goal)
+                else string.format("%d/%d", progress, goal)
             entry.Count.TextColor3 = if done then T.Green else T.SubText
             local fraction = if done then 1 else progress / goal
             if isNew then
@@ -501,7 +704,7 @@ function HudController.start()
             elseif not done then
                 entry.Frame.BackgroundColor3 = T.Tile
                 entry.Stroke.Color = T.CardStroke
-                if isNew and not tasksFolded then
+                if isNew and not folded then
                     Anim.pop(entry.Frame)
                 end
             end
@@ -515,6 +718,13 @@ function HudController.start()
             for _, pinned in tasks.Pinned do
                 table.insert(list, pinned)
             end
+        end
+        -- the first minutes: what to save up for (GoalService NextGoal, a money goal such as the
+        -- first patrol car) sits on top, so early money has a target
+        local goal = ClientState.get("NextGoal")
+        local level = ClientState.get("Level") or 1
+        if type(goal) == "table" and goal.Money == true and goal.Title and level < SAVING_ROW_UNTIL then
+            table.insert(list, 1, { Id = "SavingGoal", Title = goal.Title, Goal = goal.Target, Progress = goal.Current, Saving = true, Pinned = true })
         end
         local quests = ClientState.get("Quests")
         if type(quests) == "table" then
@@ -532,6 +742,8 @@ function HudController.start()
         renderQuests(list)
     end
     ClientState.observe("Quests", renderAllTasks)
+    ClientState.observe("NextGoal", renderAllTasks)
+    ClientState.observe("Level", renderAllTasks)
     ClientState.observe("Tasks", renderAllTasks)
     Anim.press(tasksToggle, "Click")
     tasksToggle.Activated:Connect(function()
@@ -539,15 +751,25 @@ function HudController.start()
         tasksFoldChosen = true
         renderAllTasks()
     end)
+    -- phones: the tasks button opens the full Tasks window (TasksController) right away; a
+    -- drop-down here would cover the screen
+    tasksPill.Activated:Connect(function()
+        UiBus.call("ToggleTasks")
+    end)
+    UiBus.observe("TasksOpen", function(open)
+        tasksPillStroke.Color = if open then T.Accent else Kit.PhoneTint:Lerp(T.Card, 0.5)
+    end)
 
     local lastMoney = nil
     ClientState.observe("Money", function(money)
         Anim.countTo(moneyLabel, money, Format.money)
+        Anim.countTo(pillMoney, money, Format.money)
         -- money coming in: the amount flashes green and the coin pops
         if type(money) == "number" and lastMoney and money > lastMoney and Anim.enabled() then
-            moneyLabel.TextColor3 = T.Green
-            Anim.tween(moneyLabel, 0.7, { TextColor3 = T.Text }, Enum.EasingStyle.Quad)
-            local coin = Anim.scaleOf(cashChip)
+            local label = if phone then pillMoney else moneyLabel
+            label.TextColor3 = T.Green
+            Anim.tween(label, 0.7, { TextColor3 = T.Text }, Enum.EasingStyle.Quad)
+            local coin = Anim.scaleOf(if phone then pillCoin else cashChip)
             coin.Scale = 1.18
             Anim.tween(coin, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
         end
@@ -573,7 +795,11 @@ function HudController.start()
         levelNumber.Text = tostring(level)
         levelLabel.Text = Locale.upper(L("level.n", { level = level }))
         xpLabel.Text = if needed then string.format("%d/%d XP", xp, needed) else L("level.max")
-        Anim.tween(xpFill, 0.3, { Size = UDim2.fromScale(if needed then math.clamp(xp / needed, 0, 1) else 1, 1) })
+        local fraction = if needed then math.clamp(xp / needed, 0, 1) else 1
+        Anim.tween(xpFill, 0.3, { Size = UDim2.fromScale(fraction, 1) })
+        pillLevel.Text = tostring(level)
+        pillXp.Text = if needed then string.format("%s/%s XP", shortNumber(xp), shortNumber(needed)) else L("level.max")
+        Anim.tween(pillXpFill, 0.3, { Size = UDim2.fromScale(fraction, 1) })
     end
     ClientState.observe("Level", showLevel)
     ClientState.observe("XP", showLevel)
@@ -741,8 +967,13 @@ function HudController.start()
             toast.AnchorPoint = Vector2.new(0, 1)
             return UDim2.fromOffset(position.X, position.Y - 10)
         end
-        toast.AnchorPoint = Vector2.new(0, 1)
-        return UDim2.new(0, 16, 1, -260)
+        -- no minimap (phones): at the left edge just under the HUD pills (money, level,
+        -- tasks), so it never covers the money or the middle; kept on the screen when the
+        -- tasks card is open
+        toast.AnchorPoint = Vector2.new(0, 0)
+        local y = (UiBus.get("HudLeftBottom") or 180) + 8
+        local lowest = gui.AbsoluteSize.Y - toast.Size.Y.Offset * levelHudScale - 8
+        return UDim2.fromOffset(MARGIN, math.floor(math.max(math.min(y, lowest), MARGIN)))
     end
 
     local bannerId = 0
@@ -761,6 +992,7 @@ function HudController.start()
         local target = toastPosition()
         toast.Position = target
         toast.Visible = true
+        UiBus.set("LevelToastShowing", true) -- the city event card steps aside (EventController)
         -- pop: the card grows in with an overshoot, the star a beat later and bigger
         levelScale.Scale = 0.4 * levelHudScale
         starScale.Scale = 0.2
@@ -784,7 +1016,7 @@ function HudController.start()
                 Anim.tween(toastStroke, 0.6, { Color = PURPLE })
             end
         end)
-        Anim.pop(levelBadge)
+        Anim.pop(if phone then pillBadge else levelBadge)
         Sfx.play("LevelUp")
         task.delay(BANNER_SECONDS, function()
             if bannerId ~= myId then
@@ -794,6 +1026,7 @@ function HudController.start()
             local function hide()
                 if bannerId == myId then
                     toast.Visible = false
+                    UiBus.set("LevelToastShowing", false)
                 end
             end
             if out then
@@ -834,15 +1067,10 @@ function HudController.start()
             UiBus.call("ToggleCars")
         end,
         Company = function()
-            local section = UiBus.get("ComputerSection")
-            if UiBus.get("ComputerOpen") and section ~= "Shop" and section ~= "Cars" then
-                UiBus.call("CloseComputer")
-            else
-                UiBus.call("OpenComputer", "Dashboard")
-            end
+            UiBus.call("ToggleCompany")
         end,
         Phone = function()
-            UiBus.call("TogglePhone")
+            UiBus.call("ToggleSettings")
         end,
         Property = function()
             UiBus.call("ToggleTablet")
@@ -850,10 +1078,17 @@ function HudController.start()
         Car = function()
             UiBus.call("CallCar")
         end,
-        Map = function()
-            UiBus.call("ToggleMap")
-        end,
     }
+
+    -- the company window (the computer's dashboard); also the phone's "..." menu (TopBar)
+    UiBus.register("ToggleCompany", function()
+        local section = UiBus.get("ComputerSection")
+        if UiBus.get("ComputerOpen") and section ~= "Shop" and section ~= "Cars" then
+            UiBus.call("CloseComputer")
+        else
+            UiBus.call("OpenComputer", "Dashboard")
+        end
+    end)
 
     local sideButtons = {} -- [id] = { Button, Stroke, Alert, Spec, Nav, Open }
     local layoutSide -- defined below
@@ -875,13 +1110,13 @@ function HudController.start()
             OnClick = sideActions[spec.Id],
         })
         local button = nav.Button
-        button.Visible = spec.VisibleState == nil
+        button.Visible = spec.VisibleState == nil and not (spec.PhoneHidden and phone)
         local entry = { Button = button, Stroke = nav.Stroke, Alert = nav.Badge, Spec = spec, Nav = nav, Open = false }
         sideButtons[spec.Id] = entry
 
         if spec.VisibleState then
             UiBus.observe(spec.VisibleState, function(value)
-                local show = value == true
+                local show = value == true and not (spec.PhoneHidden and phone)
                 if button.Visible ~= show then
                     button.Visible = show
                     if show then
@@ -994,45 +1229,82 @@ function HudController.start()
         end
         count = math.max(count, 1)
         local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-        -- Phones: icon-only buttons at full size (a label would be unreadably small).
-        local compact = viewport.Y < COMPACT_HEIGHT
-        local size = if compact then SIDE_COMPACT else SIDE_BUTTON
-        local scale = if compact then 1 else hudScale
-        for _, entry in sideButtons do
-            entry.Nav.setCompact(compact, size)
-        end
+        local onPhone = isPhone(viewport)
+        local gap = if onPhone then SIDE_GAP_PHONE else SIDE_GAP
+        local scale = if onPhone then 1 else hudScale
         -- Right under the top-right buttons (TopBarController) and the boost timer, with the
         -- same gap as between the buttons: the two rows read as one "L".
-        local top = (UiBus.get("TopBarBottom") or 100) + SIDE_GAP * scale
+        local top = (UiBus.get("TopBarBottom") or 100) + gap * scale
+        -- phones: out at the screen's real right edge, in the room the HUD's safe area leaves
+        -- beside the rounded corners, but clear of the notch when the phone is turned so that
+        -- it is on the right (SafeArea; a negative gap = right of the HUD's own edge)
+        local edge = if onPhone then SafeArea.rightGap(SIDE_EDGE_PHONE) else MARGIN
         local available
-        if touch then
+        if onPhone then
+            -- phones: always above the jump button (also a phone-sized window with a
+            -- keyboard: the simulator reports one)
+            available = screenHeight - top - JUMP_RESERVE_PHONE
+        elseif touch then
             -- Also under the minimap (MapController publishes where it ends; 0 on phones,
             -- which have no minimap), and clear of Roblox's jump button in the bottom-right
             -- corner (70 px on small screens, 120 px on big ones).
             top = math.max(top, (UiBus.get("MinimapBottom") or 0) + 10)
-            local jumpReserve = if math.min(viewport.X, viewport.Y) <= 500 then 110 else 230
+            -- (phones: just above the small 70 px button, whose top is 90 px from the bottom)
+            local small = math.min(viewport.X, viewport.Y) <= 500
+            local jumpReserve = if small then 110 else 230
             available = screenHeight - top - jumpReserve
         else
             available = screenHeight - top - 24
         end
-        -- room under the column for the ride buttons (RideController sits them there)
-        available -= RIDE_RESERVE * scale
-        local cell = size + SIDE_GAP
-        local rows = math.clamp(math.floor((available / scale + SIDE_GAP) / cell), 1, count)
+        local width, height = SIDE_BUTTON, SIDE_BUTTON
+        local function rowsFor(space)
+            return math.clamp(math.floor((space / scale + gap) / (height + gap)), 1, count)
+        end
+        local rideBelow, rows
+        if onPhone then
+            -- Phones: one column of wide, low navy buttons (icon with the caption beside it)
+            -- down the right edge, well apart; they get lower to fit the screen (never below
+            -- SIDE_PHONE_MIN) and only then does a second column start. The ride buttons sit
+            -- at the bottom right on phones (RideController), next to the jump button.
+            height = math.clamp(math.floor((available / scale + gap) / count - gap), SIDE_PHONE_MIN, SIDE_PHONE.Y)
+            width = SIDE_PHONE.X
+            rows = rowsFor(available)
+            rideBelow = false
+        elseif touch then
+            -- Tablets: the ride buttons are at the left (RideController), the column has the
+            -- right edge to itself.
+            rideBelow = true
+            rows = rowsFor(available)
+        else
+            -- The ride buttons (RideController) hang under the column when the whole column
+            -- still fits in one row with them; otherwise they stand beside the column's foot.
+            rideBelow = rowsFor(available - RIDE_RESERVE * scale) >= count
+            rows = rowsFor(if rideBelow then available - RIDE_RESERVE * scale else available)
+        end
+        for _, entry in sideButtons do
+            entry.Nav.setPhone(onPhone, width, height, true, onPhone)
+        end
         local columns = math.ceil(count / rows)
+        local barWidth, barHeight = columns * (width + gap) - gap, rows * (height + gap) - gap
         sideScale.Scale = scale
-        sideGrid.CellSize = UDim2.fromOffset(size, size)
+        sideGrid.CellSize = UDim2.fromOffset(width, height)
+        sideGrid.CellPadding = UDim2.fromOffset(gap, gap)
         sideGrid.FillDirectionMaxCells = rows
-        sideBar.Size = UDim2.fromOffset(columns * cell - SIDE_GAP, rows * cell - SIDE_GAP)
-        sideBar.Position = UDim2.new(1, -MARGIN, 0, math.floor(top))
+        sideBar.Size = UDim2.fromOffset(barWidth, barHeight)
+        sideBar.Position = UDim2.new(1, -edge, 0, math.floor(top))
         -- how much of the right edge the side buttons take (TutorialController keeps its card
         -- clear of it on small screens)
-        UiBus.set("HudSideWidth", math.ceil((columns * cell - SIDE_GAP) * scale + MARGIN))
+        local sideWidth = math.max(math.ceil(barWidth * scale + edge), 0)
+        UiBus.set("HudSideWidth", sideWidth)
         -- where the column ends, and the middle of its right-hand row of buttons (from the
         -- right edge): the ride buttons hang under the last button there
-        UiBus.set("HudSideBottom", math.ceil(top + (math.min(rows, count) * cell - SIDE_GAP) * scale))
-        UiBus.set("HudSideColumnX", math.ceil(MARGIN + size * scale / 2))
+        UiBus.set("HudSideBottom", math.ceil(top + (math.min(rows, count) * (height + gap) - gap) * scale))
+        UiBus.set("HudSideColumnX", math.ceil(edge + width * scale / 2))
         UiBus.set("HudSideScale", scale)
+        UiBus.set("HudRideBelow", rideBelow)
+        -- all of the right edge, also the ride buttons when they stand beside the column
+        -- (TutorialController keeps its card clear of them)
+        UiBus.set("HudRightWidth", if rideBelow or onPhone then sideWidth else sideWidth + math.ceil(RIDE_WIDTH * scale))
     end
     -- the HUD's height is only known a moment after it is made (and changes with the window)
     gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -1044,13 +1316,20 @@ function HudController.start()
     UiBus.observe("MinimapBottom", function()
         layoutSide()
     end)
+    SafeArea.Changed:Connect(function()
+        layoutSide()
+    end)
 
     local function publish()
         UiBus.set("HudLeftBottom", math.ceil(MARGIN + stack.AbsoluteSize.Y))
-        UiBus.set("HudLeftRight", math.ceil(MARGIN + stack.AbsoluteSize.X))
+        -- phones: only the pills take the corner unless the tasks card is open
+        local width = if phone and not tasksCard.Visible then pills.AbsoluteSize.X else stack.AbsoluteSize.X
+        UiBus.set("HudLeftRight", math.ceil(MARGIN + width))
         UiBus.set("HudTopBottom", if goalBar.Visible then math.ceil(GOAL_TOP + goalBar.AbsoluteSize.Y) else 0)
     end
     stack:GetPropertyChangedSignal("AbsoluteSize"):Connect(publish)
+    pills:GetPropertyChangedSignal("AbsoluteSize"):Connect(publish)
+    tasksCard:GetPropertyChangedSignal("Visible"):Connect(publish)
     goalBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(publish)
     goalBar:GetPropertyChangedSignal("Visible"):Connect(publish)
 
@@ -1062,17 +1341,38 @@ function HudController.start()
         end
         local viewport = camera.ViewportSize
         hudScale = Kit.hudScale(viewport)
-        stackScale.Scale = hudScale
+        local isPhoneNow = isPhone(viewport)
+        -- phones: the pills are designed at their real size (touch targets stay 40 px)
+        stackScale.Scale = if isPhoneNow then 1 else hudScale
         goalScale.Scale = hudScale
-        levelHudScale = hudScale
-        Kit.textScale(stack, hudScale)
+        levelHudScale = if isPhoneNow then LEVELUP_PHONE_SCALE else hudScale
+        Kit.textScale(stack, stackScale.Scale)
         local compact = viewport.Y < COMPACT_HEIGHT
         UiBus.set("CompactTouch", compact and UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+        local changed = false
         if compact ~= compactTasks then
             compactTasks = compact
             if not tasksFoldChosen then
-                tasksFolded = compact -- phones start with the rows folded away
+                tasksFolded = compact -- short screens start with the rows folded away
             end
+            changed = true
+        end
+        if isPhoneNow ~= phone then
+            phone = isPhoneNow
+            cashCard.Visible = not phone
+            levelCard.Visible = not phone
+            pills.Visible = phone
+            for _, entry in sideButtons do
+                local spec = entry.Spec
+                if spec.PhoneHidden then
+                    entry.Button.Visible = (spec.VisibleState == nil or UiBus.get(spec.VisibleState) == true) and not phone
+                end
+            end
+            changed = true
+        end
+        -- TopBarController sizes its row the same way
+        UiBus.set("HudPhone", phone)
+        if changed then
             renderAllTasks()
         end
         layoutSide()

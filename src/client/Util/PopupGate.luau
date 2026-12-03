@@ -6,6 +6,12 @@
     gone by (Config.Popups) and nothing else is open (a car inspection, the phone, driving ...).
 
         PopupGate.wait(Config.Popups.StarterPackAfterSeconds, { "DailyOpen" })  -- yields
+
+    A pop-up can still be up when play starts again (it opened while the player walked to the
+    next car, then they pressed E). PopupGate.show opens it through the gate and, while it is up,
+    steps aside for play: an inspection, an excuse or a drive closes it, and it comes back later.
+
+        PopupGate.show(Config.Popups.DailyAfterSeconds, { "StarterOpen" }, open, close, isOpen)
 ]]
 
 local ClientState = require(script.Parent:WaitForChild("ClientState"))
@@ -14,14 +20,15 @@ local UiBus = require(script.Parent:WaitForChild("UiBus"))
 local PopupGate = {}
 
 local BUSY = {
-    "IntroPlaying", "WelcomeShowing", "TabletOpen", "UpgradesOpen", "CarsOpen", "PhoneOpen", "ComputerOpen",
+    "IntroPlaying", "WelcomeShowing", "TabletOpen", "UpgradesOpen", "CarsOpen", "PhoneOpen", "SettingsOpen", "ComputerOpen",
     "InspectOpen", "MapOpen", "PartyOpen", "LeaderboardOpen", "Driving",
     "AssistantTalking", -- Sgt. Max is saying something (AssistantController)
     "ExcuseOpen", -- a driver's excuse is waiting for an answer (DriverController)
     "OfflineOpen", -- the "while you were away" card (OfflineController)
     "StayOfferOpen", -- the "don't go yet" offer (StayOfferController)
 }
-local GUIDE_QUIET_UNTIL = 6 -- tutorial steps 1..6 (up to Property, TutorialService.STEPS): no pop-ups
+-- guide steps up to Property (Shared/Onboarding.STEPS): no pop-ups, the player is learning
+local GUIDE_QUIET_UNTIL = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Onboarding")).INDEX.Property
 
 local function busy(extra)
     for _, list in { BUSY, extra or {} } do
@@ -47,13 +54,60 @@ function PopupGate.wait(afterSeconds: number, extra: { string }?)
     end
     -- calm for a moment, not just between two windows
     local calm = 0
-    while calm < 2 do
+    while true do
         if busy(extra) then
             calm = 0
         else
             calm += 0.5
         end
+        if calm >= 2 then
+            return -- right after a calm check: no gap where an inspection could start unseen
+        end
         task.wait(0.5)
+    end
+end
+
+-- play that a pop-up must never cover; when one of these starts, an open pop-up closes
+local PLAY = { "InspectOpen", "ExcuseOpen", "Driving" }
+local watchers = {}
+for _, key in PLAY do
+    UiBus.observe(key, function(value)
+        if value then
+            for _, watcher in table.clone(watchers) do
+                task.spawn(watcher)
+            end
+        end
+    end)
+end
+
+-- Opens a pop-up through the gate; if play starts while it is up, closes it and opens it again
+-- once the gate lets it (it comes back at most 3 times, then waits for the next request).
+function PopupGate.show(afterSeconds: number, extra: { string }?, open: () -> (), close: () -> (), isOpen: () -> boolean, stillWanted: (() -> boolean)?)
+    for _ = 1, 3 do
+        PopupGate.wait(afterSeconds, extra)
+        if stillWanted and not stillWanted() then
+            return
+        end
+        open()
+        if not isOpen() then
+            return
+        end
+        local interrupted = false
+        local function watcher()
+            if isOpen() then
+                interrupted = true
+                close()
+            end
+        end
+        table.insert(watchers, watcher)
+        while isOpen() do
+            task.wait(0.25)
+        end
+        table.remove(watchers, table.find(watchers, watcher))
+        if not interrupted then
+            return -- the player closed it (or bought / claimed): done
+        end
+        afterSeconds = 0
     end
 end
 

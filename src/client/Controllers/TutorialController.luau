@@ -7,10 +7,12 @@
 
     The card stays small: a few seconds after a step starts it shrinks to one line (icon,
     step, title); steps that only wait for a level shrink almost at once. Click the card to
-    open or close it. It hides while the player drives (UiBus "Driving").
+    open or close it. It hides while the player drives (UiBus "Driving"). Phones: smaller,
+    up in Roblox's top bar row (between its menu buttons and the top-right row).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,6 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
 local Locale = require(Shared:WaitForChild("Locale"))
+local Onboarding = require(Shared:WaitForChild("Onboarding"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Client = script.Parent.Parent
@@ -36,15 +39,17 @@ local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChi
 
 local L, K = Locale.get, Locale.token
 
--- Must match TutorialService.STEPS (v4): one car, the first repair, then into the office.
-local STEPS = { "Inspect", "Decide", "Repair", "Desk", "Hire", "Property", "Upgrade", "Level5", "PatrolCar", "Level10" }
+-- The guide's steps (Shared/Onboarding, the same list TutorialService uses): the first work
+-- day, street and office in turn.
+local STEPS = Onboarding.STEPS
 local ICONS = {
-    Inspect = "\u{1F50D}", Decide = "\u{1F9FE}", Repair = "\u{1F527}", Desk = "\u{1F5A5}\u{FE0F}", Hire = "\u{1F9D1}\u{200D}\u{1F4BC}",
-    Property = "\u{1F3E0}", Upgrade = "\u{2B06}\u{FE0F}", Level5 = "\u{2B50}", PatrolCar = "\u{1F693}", Level10 = "\u{1F3C6}",
+    Inspect = "\u{1F50D}", Decide = "\u{1F9FE}", Repair = "\u{1F527}", Patrol = "\u{1F46E}", Desk = "\u{1F5A5}\u{FE0F}",
+    Hire = "\u{1F9D1}\u{200D}\u{1F4BC}", Fixup = "\u{1F9F9}", Property = "\u{1F3E0}", Upgrade = "\u{2B06}\u{FE0F}",
+    Level5 = "\u{2B50}", PatrolCar = "\u{1F693}", Level10 = "\u{1F3C6}",
 }
 -- Where the world arrow points for each step.
 local TARGET = {
-    Inspect = "Car", Decide = "Car", Repair = "RepairKit",
+    Inspect = "Car", Decide = "Car", Repair = "RepairKit", Patrol = "Car", Fixup = "RepairKit",
     Desk = "Pad_Desk", Hire = "Pad_Hire",
     Property = "Office", -- only while the player is away from the lot
 }
@@ -56,6 +61,8 @@ local SPOT = {
 }
 local CARD_WIDTH = 360
 local COMPACT_WIDTH = 300 -- the one-line card
+local PHONE_SCALE = 0.78 -- phones: the card is smaller ...
+local PHONE_TOP = 6 -- ... and sits this far from the screen's top, in the top bar row
 local COLLAPSE_SECONDS = 9 -- a step's card shrinks to one line after this long
 local REOPEN_SECONDS = 12 -- ... and this long after the player opens it again
 -- Steps that just wait for the player to level up: nothing to read for a long time.
@@ -442,9 +449,16 @@ function TutorialController.start()
         skip.Visible = not collapsed
         iconLabel.Text = ICONS[step]
         stepLabel.Text = L("tutorial.step", { n = index, max = #STEPS })
+        local fixup = Onboarding.pendingFixup(level, (ClientState.get("HQ") or {}).Fixups)
         local params = {
             n = ClientState.stat and ClientState.stat("RequiredPhotos") or 3,
             level = level,
+            -- step Patrol: "Write 3 tickets (1/3)"
+            count = tutorial.Count or 0,
+            max = Config.Intro.PatrolTickets,
+            -- step Fixup: the repair and its price
+            cost = fixup and Format.money(fixup.Cost) or "",
+            name = if fixup then K("fixup." .. fixup.Id) else "",
         }
         Locale.bind(titleLabel, "Text", K("tutorial." .. step .. ".title", params))
         Locale.bind(bodyLabel, "Text", K("tutorial." .. step .. ".body", params))
@@ -452,32 +466,51 @@ function TutorialController.start()
             dot.BackgroundColor3 = if dotIndex < index then T.Green elseif dotIndex == index then T.Accent else T.Tile
         end
         if changed then
-            -- a little "done!" flash before the next step
+            -- a little "done!" flash before the next step (it keeps the card's x: off centre
+            -- on small screens)
             stroke.Color = T.Green
-            local y = card.Position.Y.Offset
-            card.Position = UDim2.new(0.5, 0, 0, y - 16)
-            Anim.tween(card, 0.45, { Position = UDim2.new(0.5, 0, 0, y) }, Enum.EasingStyle.Back)
+            local target = card.Position
+            card.Position = target - UDim2.fromOffset(0, 16)
+            Anim.tween(card, 0.45, { Position = target }, Enum.EasingStyle.Back)
             task.delay(0.9, function()
                 stroke.Color = T.Accent
             end)
             stickyCar = nil
         end
     end
-    for _, key in { "Tutorial", "Level", "Stats" } do
+    for _, key in { "Tutorial", "Level", "Stats", "HQ" } do
         ClientState.observe(key, render)
     end
 
     -- Card position: fit() decides x and scale, the HUD's NEXT GOAL bar decides y (below).
     local cardY = 10
     local cardX = nil -- nil = centred on the screen
+    local phoneY = nil -- phones: up in Roblox's top bar row (above the HUD's own top)
     local function placeCard()
-        card.Position = if cardX then UDim2.new(0, cardX, 0, cardY) else UDim2.new(0.5, 0, 0, cardY)
+        local y = phoneY or cardY
+        card.Position = if cardX then UDim2.new(0, cardX, 0, y) else UDim2.new(0.5, 0, 0, y)
     end
     local function fit()
         local camera = Workspace.CurrentCamera
         local width = camera and camera.ViewportSize.X or 1280
+        local topBarLeft = UiBus.get("TopBarLeft")
+        if UiBus.get("HudPhone") == true and type(topBarLeft) == "number" then
+            -- phones: a smaller card at the very top, in the top bar row between Roblox's
+            -- menu buttons (and the HUD's pills under them) and the top-right buttons
+            local left = math.max(GuiService.TopbarInset.Min.X, UiBus.get("HudLeftRight") or 0) + 8
+            local room = topBarLeft - 8 - left
+            scale.Scale = math.clamp(room / CARD_WIDTH, 0.5, PHONE_SCALE)
+            cardX = math.floor(left + room / 2)
+            phoneY = PHONE_TOP - GuiService:GetGuiInset().Y
+            placeCard()
+            return
+        end
+        phoneY = nil
         local left = UiBus.get("HudLeftRight") or 0
-        local right = UiBus.get("HudSideWidth") or 0
+        -- the card sits at the top: clear of the side buttons (and the ride buttons beside
+        -- them on a phone) and of the top-right row
+        local side = UiBus.get("HudRightWidth") or UiBus.get("HudSideWidth") or 0
+        local right = math.max(side, UiBus.get("TopBarWidth") or 0)
         local gap = width - left - right - 24
         if gap < CARD_WIDTH then
             -- would cover the HUD: shrink into the gap between the left stack and the buttons
@@ -492,6 +525,11 @@ function TutorialController.start()
     Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
     UiBus.observe("HudLeftRight", fit)
     UiBus.observe("HudSideWidth", fit)
+    UiBus.observe("HudRightWidth", fit)
+    UiBus.observe("TopBarWidth", fit)
+    UiBus.observe("TopBarLeft", fit)
+    UiBus.observe("HudPhone", fit)
+    GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fit)
     fit()
 
     -- Arrow follows the target every frame.
@@ -554,6 +592,8 @@ function TutorialController.start()
         Name = "TutorialSpotlight",
         ResetOnSpawn = false,
         IgnoreGuiInset = true,
+        -- the dim reaches every edge, under a phone's notch too
+        ScreenInsets = Enum.ScreenInsets.None,
         DisplayOrder = 40,
         Enabled = false,
         Parent = player:WaitForChild("PlayerGui"),
@@ -709,7 +749,6 @@ function TutorialController.start()
         return nil
     end
 
-    local GuiService = game:GetService("GuiService")
     local spotT = 0
     RunService.RenderStepped:Connect(FrameBudget.wrap("TutorialSpot", function(dt)
         local target, token = spotTarget()
@@ -718,14 +757,20 @@ function TutorialController.start()
             return
         end
         spotT += dt
-        local screen = Workspace.CurrentCamera.ViewportSize
-        local pos, size = target.AbsolutePosition, target.AbsoluteSize
-        -- AbsolutePosition is always measured below the top bar, whatever the target's own
-        -- IgnoreGuiInset is; the spotlight layer covers the whole screen, so always add it.
-        pos += GuiService:GetGuiInset()
+        -- The spotlight layer covers the whole screen, a phone's notch and corners too
+        -- (ScreenInsets None), so it starts left of / above where the target's coordinates
+        -- start: measure the target from the layer's own corner.
+        local origin, screen = spotGui.AbsolutePosition, spotGui.AbsoluteSize
+        if screen.X <= 0 then
+            -- not laid out yet: AbsolutePosition is measured below the top bar
+            origin, screen = -GuiService:GetGuiInset(), Workspace.CurrentCamera.ViewportSize
+        end
+        local pos, size = target.AbsolutePosition - origin, target.AbsoluteSize
         local pad = 8
-        local x0, y0 = pos.X - pad, pos.Y - pad
-        local x1, y1 = pos.X + size.X + pad, pos.Y + size.Y + pad
+        -- whole pixels: with fractions the four shades left a hairline gap between them, and the
+        -- undimmed world showed through it as a thin bright line across the screen
+        local x0, y0 = math.floor(pos.X - pad), math.floor(pos.Y - pad)
+        local x1, y1 = math.ceil(pos.X + size.X + pad), math.ceil(pos.Y + size.Y + pad)
         shades[1].Position, shades[1].Size = UDim2.fromOffset(0, 0), UDim2.fromOffset(screen.X, math.max(y0, 0))
         shades[2].Position, shades[2].Size = UDim2.fromOffset(0, y1), UDim2.fromOffset(screen.X, math.max(screen.Y - y1, 0))
         shades[3].Position, shades[3].Size = UDim2.fromOffset(0, y0), UDim2.fromOffset(math.max(x0, 0), y1 - y0)
@@ -733,9 +778,16 @@ function TutorialController.start()
         ring.Position, ring.Size = UDim2.fromOffset(x0, y0), UDim2.fromOffset(x1 - x0, y1 - y0)
         ringStroke.Transparency = 0.15 + (math.sin(spotT * 6) + 1) * 0.2
         local bounce = math.sin(spotT * 7) * 8
-        if x1 > screen.X * 0.6 then
+        -- from the side when there is room: a finger above a buy button sat right on the card's
+        -- name (Property tablet, Upgrades), so pointing down is only the last resort
+        local width = pointer.Size.X.Offset
+        if x1 > screen.X * 0.6 or x0 >= width + 6 then
             pointerArrow.Text = "\u{1F449}"
-            pointer.Position = UDim2.fromOffset(x0 - 176 + bounce, (y0 + y1) / 2 - 40)
+            -- (never off the screen's left edge: a wide target on a phone)
+            pointer.Position = UDim2.fromOffset(math.max(x0 - width - 6, 4) + bounce, (y0 + y1) / 2 - 40)
+        elseif screen.X - x1 >= width + 6 then
+            pointerArrow.Text = "\u{1F448}"
+            pointer.Position = UDim2.fromOffset(x1 + 6 - bounce, (y0 + y1) / 2 - 40)
         else
             pointerArrow.Text = "\u{1F447}"
             pointer.Position = UDim2.fromOffset((x0 + x1) / 2 - 85, y0 - 122 + bounce)

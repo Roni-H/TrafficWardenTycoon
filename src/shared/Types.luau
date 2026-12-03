@@ -14,7 +14,8 @@ export type PlayerData = {
     XP: number,
     Owned: { [string]: number }, -- itemId -> count
     Equipped: { [string]: string }, -- slot -> itemId
-    HQ: { Layout: number, Style: { [string]: number }, Items: { any }, NextId: number, Computer: { X: number, Z: number, R: number }? },
+    HQ: { Layout: number, Style: { [string]: number }, Items: { any }, NextId: number, Computer: { X: number, Z: number, R: number }?, Fixups: { [string]: boolean }? },
+    Secrets: { [string]: boolean }?, -- uncle's secrets opened (Shared/Secrets)
 }
 
 return {}

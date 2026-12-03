@@ -182,6 +182,7 @@ return {
     ["goal.level"] = "Atteindre le niveau {level}",
     ["goal.level_area"] = "{area} au niveau {level}",
     ["goal.level_car"] = "Voiture de patrouille au niveau {level}",
+    ["goal.save_car"] = "Économise pour une voiture de patrouille (niveau {level})",
     ["hire.button"] = "EMBAUCHER · {price}",
     ["hire.field.desc"] = "Arpente les rues en uniforme et verbalise les voitures. Écrit 30% de plus !",
     ["hire.field.title"] = "Agent de terrain",

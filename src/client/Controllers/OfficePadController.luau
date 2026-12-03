@@ -33,6 +33,7 @@ local Util = script.Parent.Parent:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
+local HQLabels = require(Util:WaitForChild("HQLabels"))
 
 local L = Locale.get
 
@@ -132,6 +133,7 @@ local function makePad(key, position, color, icon, title, price)
         gui.LightInfluence = 0
         gui.Adornee = base
         gui.Parent = base
+        HQLabels.add(gui)
         local iconLabel = Instance.new("TextLabel")
         iconLabel.BackgroundTransparency = 1
         iconLabel.Size = UDim2.new(1, 0, 0, 34)
@@ -590,7 +592,7 @@ local function syncGarage(hq, level)
         -- one label for the lot, not eight: on the middle slot while garages are locked,
         -- else on the first free slot when no more can be bought yet
         local labelHere = if level < item.UnlockLevel then index == 4 else (not canBuy and index == nextFree)
-        mark.Label.Parent.Enabled = labelHere and not isTaken
+        HQLabels.want(mark.Label.Parent, labelHere and not isTaken)
         if level < item.UnlockLevel then
             mark.Label.Text = "\u{1F512} " .. L("office.garage_locked", { level = item.UnlockLevel })
             mark.Label.TextColor3 = Color3.fromRGB(200, 205, 215)
@@ -664,7 +666,8 @@ local function sync()
     -- (the first desk comes from the tutorial, so nobody is hired before there is a desk)
     local officeOpen = #staff < #deskList
     local fieldOpen = fieldCount < fieldCap and #deskList > 0
-    local fee = if #staff + fieldCount == 0 then 0 else Config.Company.Levels[1].HireFee
+    local owned = #staff + fieldCount
+    local fee = if owned == 0 then 0 else Progression.hireFee(1, owned) -- the first one is free
     -- No questions: the pad behind an empty desk hires an office warden for that desk, the
     -- pad by the front door hires a field warden for the streets.
     if officeOpen then
@@ -679,8 +682,10 @@ local function sync()
     end
     if fieldOpen then
         local depth = HQCatalog.Stages[HQLayout.stageFor(level)].Depth
-        local position = PlotLayout.myPoint(Vector3.new(10, 0.2, -depth - 6))
-        local pad = makePad("HireField", position, Color3.fromRGB(255, 160, 60), "\u{1F46E}", L("office.pad_hire_field"), if officeOpen then Config.Company.Levels[1].HireFee else fee)
+        -- out on the open forecourt on the other side of the path from uncle's safe (Secrets,
+        -- x 12) and Sgt. Max (AssistantController DOOR_X), clear of the junk by the wall
+        local position = PlotLayout.myPoint(Vector3.new(-16, 0.2, -depth - 13))
+        local pad = makePad("HireField", position, Color3.fromRGB(255, 160, 60), "\u{1F46E}", L("office.pad_hire_field"), if officeOpen then Progression.hireFee(1, math.max(owned, 1)) else fee)
         pad.Choose = nil
         pad.Action = function()
             return Remotes.getFunction("CompanyAction"):InvokeServer("quickHire", { role = "Field" })

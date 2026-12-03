@@ -178,4 +178,8 @@ return {
     ["hq.ext.SkyGarden"] = "kattopuutarhan",
     ["hq.ext.RoofLounge"] = "kattoloungen ja baarin",
     ["hq.ext.RoofPool"] = "kattoaltaan",
+    -- garage: company cars and the warden's own car
+    ["office.garage_buy_car"] = "Osta auto toimiston tietokoneelta",
+    ["gear.car_home"] = "Partioautosi on taas tallissa",
+    ["done.bought_assigned"] = "{name} ostettu - {driver} ajaa sitä: +{bonus} % sakkoja",
 }

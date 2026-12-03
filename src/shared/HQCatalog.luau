@@ -93,8 +93,10 @@ HQCatalog.Tower = {
 -- boarded window, stains, junk, bare bulbs), "Unpainted" (repaired, but bare primer walls,
 -- streaky windows and the painters' gear outside) or "Fresh" (painted, clean, the facade style
 -- the player chose).
-function HQCatalog.conditionFor(level: number): string
-    if not HQCatalog.hasTower(level, "Cleanup") then
+-- fixups: the repairs bought with the toolbox before Cleanup (data.HQ.Fixups, Config.Intro.Fixups);
+-- the last one (Grime) makes the house "Unpainted" early.
+function HQCatalog.conditionFor(level: number, fixups: { [string]: boolean }?): string
+    if not HQCatalog.hasTower(level, "Cleanup") and not (fixups and fixups.Grime) then
         return "Rundown"
     elseif not HQCatalog.hasTower(level, "Renovation") then
         return "Unpainted"
@@ -158,6 +160,9 @@ HQCatalog.SideDoor = { Z = 4, D = 4 }
 -- stay free as the path to the front door. Until 12/2026 it began at MinZ = 35 (HQService
 -- moves the old yard items once, LAYOUT_VERSION 5).
 HQCatalog.Yard = { MinX = -21, MaxX = 20, MinZ = 43, MaxZ = 51, PathHalf = 2 }
+-- The front corner of the yard on the -x side (cells; studs x -42..-34, z 94..104) is uncle's
+-- X (Shared/Secrets, the buried chest): nothing is built there.
+HQCatalog.SecretZone = { X = -21, Z = 47, W = 4, D = 5 }
 
 -- Garage bays are not built inside: they stand in these 8 fixed slots on the parking lot
 -- left of the office (seen from the street, Plot_<i>.Block.ParkingLot), between the white
@@ -169,6 +174,10 @@ for index = 0, 7 do
 end
 -- The parking lot surface is a little above the office floor.
 HQCatalog.GarageLift = 0.17
+-- The warden's own patrol car parks in this garage slot when it is not out (GearService);
+-- garage bays (company cars) use the other slots. Old saves may still have a bay here: it
+-- stays, and the patrol car takes the first free slot instead.
+HQCatalog.PlayerCarSlot = 1
 
 -- Floor plans: which partition lines are built (see HQLayout.isPartition).
 HQCatalog.Layouts = {

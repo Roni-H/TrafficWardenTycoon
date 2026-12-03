@@ -182,6 +182,7 @@ return {
     ["goal.level"] = "Erreiche Level {level}",
     ["goal.level_area"] = "{area} ab Level {level}",
     ["goal.level_car"] = "Streifenwagen ab Level {level}",
+    ["goal.save_car"] = "Spar auf einen Streifenwagen (Level {level})",
     ["hire.button"] = "EINSTELLEN · {price}",
     ["hire.field.desc"] = "Läuft in Uniform durch die Straßen und verteilt Strafzettel. Schreibt 30% mehr!",
     ["hire.field.title"] = "Außendienst-Kontrolleur",

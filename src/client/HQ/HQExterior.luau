@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HQCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HQCatalog"))
 local HQLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HQLayout"))
+local Secrets = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Secrets"))
 
 local ORIGIN = HQCatalog.Origin
 local HEIGHT = HQCatalog.WallHeight
@@ -1153,6 +1154,13 @@ function HQExterior.build(info)
     local corner1, corner2 = world(-LOT_LEFT, 0, ctx.D + ctx.Front), world(ctx.HalfW + 1, 0, -1)
     region = { Min = corner1:Min(corner2), Max = corner1:Max(corner2) }
     claimObstacles(info.Obstacles, info.Transform)
+    -- uncle's safe and the X in the side yard stand here (Shared/Secrets, SecretController),
+    -- also before they show, so no piece jumps away the moment they appear
+    for _, spot in Secrets.claims(info.Level) do
+        local half = spot.Size / 2
+        local a, b = world(spot.X - half.X, 0, spot.Z - half.Z), world(spot.X + half.X, spot.Size.Y, spot.Z + half.Z)
+        addClaim(a:Min(b), a:Max(b), false)
+    end
     -- The pieces fixed to the building (trim, awning, screen, logo) go up first, so everything
     -- else makes room for them. Their features only set flags (newest wins).
     for _, feature in HQExterior.Features do

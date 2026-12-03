@@ -179,7 +179,10 @@ local Config = {
         XpPerLevel = S.LevelXpPerLevel,
         -- The first levels come fast so a new player feels the game moving at once:
         -- XP from level n to n + 1 for n = 1..#EarlyXp (a ticket gives ~20 XP).
-        EarlyXp = { 20, 30, 45, 60, 75, 95, 115, 135, 160 },
+        -- Paced with the guide (Shared/Onboarding): level 2 after the first ticket, ~5 at the
+        -- 6th minute, 10 at ~15-20 minutes. Faster made a new player level 8 in 3 minutes, with
+        -- nothing left to look forward to.
+        EarlyXp = { 40, 70, 100, 120, 140, 160, 180, 200, 220 },
         LegalCarXp = 5, -- correctly marking a legal car as fine
         EmployeeTicketXp = 4,
         -- Most workstations / garage bays the office may have at a level.
@@ -208,8 +211,7 @@ local Config = {
                 { Level = 19, Count = 1 },
                 { Level = 20, Count = 3 },
                 { Level = 30, Count = 5 },
-                { Level = 40, Count = 7 },
-                { Level = 50, Count = 8 },
+                { Level = 40, Count = 7 }, -- 7 of the 8 garage slots: one is the warden's own car's
             },
         },
     },
@@ -221,8 +223,15 @@ local Config = {
     -- New-player guide (TutorialService). Every finished step pays a little, so the first
     -- minutes are a run of rewards and level-ups.
     Tutorial = {
-        StepXp = { Inspect = 10, Decide = 40, Repair = 30, Desk = 30, Hire = 45, Property = 40, Upgrade = 40, Level5 = 60, PatrolCar = 80, Level10 = 100 },
-        StepMoney = { Inspect = 10, Decide = 60, Repair = 20, Desk = 40, Hire = 60, Property = 60, Upgrade = 80, Level5 = 150, PatrolCar = 200, Level10 = 500 },
+        -- Small on purpose: the tickets themselves are the reward, the steps only add a pop.
+        StepXp = {
+            Inspect = 10, Decide = 20, Repair = 20, Patrol = 40, Desk = 20, Hire = 30, Fixup = 30,
+            Property = 30, Upgrade = 30, Level5 = 30, PatrolCar = 50, Level10 = 60,
+        },
+        StepMoney = {
+            Inspect = 10, Decide = 40, Repair = 20, Patrol = 60, Desk = 20, Hire = 30, Fixup = 40,
+            Property = 40, Upgrade = 40, Level5 = 100, PatrolCar = 150, Level10 = 500,
+        },
     },
 
     -- Parking signs in the map, made readable on the client (SignController).
@@ -234,10 +243,66 @@ local Config = {
     -- Opening cinematic and welcome (IntroController on the client).
     Intro = {
         SkipHoldSeconds = 0.6, -- hold Space (or the skip button) this long to skip
+        Long = S.LongIntro, -- the longer cinematic: a car parking by the office first (IntroController)
         -- The first repair (Shared/Onboarding): the new company sign. The first ticket always
         -- pays more than this (guide steps Inspect + Decide alone pay 70), so it is
         -- affordable right after the first car even after a wrong answer.
         RepairCost = S.RepairCost,
+        -- Guide step Patrol: tickets to write before going into the office. The ticket number
+        -- PatrolRunnerAt always has a driver running back (the first runner is scripted).
+        PatrolTickets = S.GuideFieldTickets,
+        PatrolRunnerAt = 3,
+        -- The inspect view outlines the right answer in red only for this many first tickets;
+        -- after that the red clue says what is wrong and the player picks the answer.
+        AnswerHintTickets = S.AnswerHintTickets,
+        -- The uncle's office, fixed piece by piece with the toolbox by the door (Shared/Onboarding,
+        -- TutorialService RepairSign). In this order; each one opens at Level and costs Cost.
+        -- Reaching HQCatalog's Cleanup level (10) fixes whatever is left for free.
+        -- Id = what the office renderer stops drawing (HQRendererCore):
+        --   Junk  the boxes, bags and tyre by the door
+        --   Wreck boards, broken window, graffiti, ivy, the skip, the hanging ceiling panel
+        --   Wear  streaks, cracks, stains, cobwebs, the hanging gutter
+        --   Grime dirty walls, brown windows and bare bulbs (the office looks "Unpainted" after it)
+        Fixups = {
+            { Id = "Junk", Level = 1, Cost = S.FixupCosts[1] },
+            { Id = "Wreck", Level = 3, Cost = S.FixupCosts[2] },
+            { Id = "Wear", Level = 5, Cost = S.FixupCosts[3] },
+            { Id = "Grime", Level = 7, Cost = S.FixupCosts[4] },
+        },
+    },
+
+    -- Uncle's secrets: three milestones at the own office (Shared/Secrets, SecretService,
+    -- Client SecretController). Each needs the one before it and its Level. Inside: Money,
+    -- an optional timed money boost and an optional exclusive item (Gear, Exclusive "Secret").
+    -- Opened secrets stay open for good (also after a promotion).
+    -- Ticket feel: the combo bonus (ViolationService, right calls in a row), the coin burst
+    -- (InspectController) and lifetime-ticket milestones (MilestoneService).
+    Juice = {
+        ComboBonusPerStep = S.ComboBonusPerStep,
+        ComboMaxSteps = S.ComboMaxSteps,
+        CoinBurst = S.TicketCoinBurst,
+        Milestones = S.TicketMilestones, -- lifetime tickets ...
+        MilestoneMoney = S.MilestoneMoney, -- ... and the cash each one pays
+        SafeCountdownGoal = S.SafeCountdownGoal, -- GoalService: levels 5+ count down to the safe
+        SafeCountdownFrom = 5,
+    },
+
+    Secrets = {
+        List = {
+            { Id = "Safe", Level = S.SecretLevels[1], Money = S.SecretMoney[1], Boost = { Multiplier = 2, Minutes = 10 } },
+            { Id = "Dig", Level = S.SecretLevels[2], Money = S.SecretMoney[2], Gear = "TagTreasure", Digs = S.SecretDigs },
+            { Id = "Vault", Level = S.SecretLevels[3], Money = S.SecretMoney[3], Gear = "AuraGold", Boost = { Multiplier = 2, Minutes = 20 } },
+        },
+        Distance = 14, -- studs from the object the server accepts
+        DigCooldown = 0.5, -- seconds between two digs
+        -- extras (GameSettings): false = off
+        SafeScale = S.SecretSafeScale,
+        ShowProgress = S.SecretShowProgress,
+        MaxTeaser = S.SecretMaxTeaser,
+        Goal = S.SecretGoal,
+        OpenSounds = S.SecretOpenSounds,
+        Announce = S.SecretAnnounce,
+        MaxTeaserDistance = 16, -- studs from the safe where Max starts talking about it
     },
 
     Violations = {
@@ -308,9 +373,9 @@ local Config = {
         -- player level from which such cars appear and the phone offers the reason.
         -- Name: text violation.<Id>. Clue = where the warden sees it (text clue.<Clue>).
         Types = {
-            { Id = "Unpaid", UnlockLevel = 1, Clue = "Phone", Reward = 45, Weight = 30, Xp = 20 },
-            { Id = "ExpiredMeter", UnlockLevel = 1, Clue = "Phone", Reward = 40, Weight = 30, Xp = 20 },
-            { Id = "NoParking", UnlockLevel = 1, Clue = "Sign", Reward = 60, Weight = 22, Xp = 22 },
+            { Id = "Unpaid", UnlockLevel = 1, Clue = "Phone", Reward = 27, Weight = 30, Xp = 20 },
+            { Id = "ExpiredMeter", UnlockLevel = 1, Clue = "Phone", Reward = 24, Weight = 30, Xp = 20 },
+            { Id = "NoParking", UnlockLevel = 1, Clue = "Sign", Reward = 36, Weight = 22, Xp = 22 },
             { Id = "NoDisc", UnlockLevel = 3, Clue = "Dashboard", Reward = 55, Weight = 18, Xp = 22 },
             { Id = "DiscExpired", UnlockLevel = 3, Clue = "Dashboard", Reward = 55, Weight = 18, Xp = 24 },
             { Id = "Hydrant", UnlockLevel = 4, Clue = "Sign", Reward = 135, Weight = 8, Xp = 30 },
@@ -339,7 +404,9 @@ local Config = {
     -- Drivers who come back to their car (DriverService / DriverController). Never during the
     -- new-player guide: only once it has reached MinGuideStep.
     Drivers = {
-        MinGuideStep = 11, -- TutorialService.STEPS index; 11 = the whole guide (10 steps) is done
+        -- Guide step (Shared/Onboarding.STEPS id) from which drivers may come back: Patrol, where
+        -- the first runner is scripted (Config.Intro.PatrolRunnerAt). The first cars stay calm.
+        MinGuideStep = "Patrol",
         -- Runner: the driver sprints back while you inspect. Decide before they reach the
         -- car: "Caught in the act!" pays the ticket + RunnerBonus. Too slow: the car drives off.
         Runner = { UnlockLevel = 2, Chance = S.RunnerChance, Seconds = S.RunnerSeconds, GraceSeconds = 0.6, Bonus = 0.5, Xp = 15 },
@@ -512,13 +579,17 @@ local Config = {
             { Id = "Yo", Start = 22, End = 6 },
         },
 
+        -- Hiring: HireCost for a warden, HireCostGrowth x more for each one already working
+        -- (Progression.hireFee); a higher-level candidate costs HireFeeScale x that.
+        HireCost = S.HireCost,
+        HireCostGrowth = S.HireCostGrowth,
         -- Index = level. Salary is paid per company hour on shift.
         Levels = {
-            { UnlockLevel = 1, Salary = S.JuniorSalary, HireFee = 100, PromoteCost = 0, Productivity = 1 },
-            { UnlockLevel = 14, Salary = 13, HireFee = 220, PromoteCost = 300, Productivity = 1.3 },
-            { UnlockLevel = 18, Salary = 19, HireFee = 0, PromoteCost = 700, Productivity = 1.6 },
-            { UnlockLevel = 26, Salary = 27, HireFee = 0, PromoteCost = 1500, Productivity = 1.9 },
-            { UnlockLevel = 41, Salary = 36, HireFee = 0, PromoteCost = 3000, Productivity = 2.3 },
+            { UnlockLevel = 1, Salary = S.JuniorSalary, HireFeeScale = 1, PromoteCost = 0, Productivity = 1 },
+            { UnlockLevel = 14, Salary = 13, HireFeeScale = 1.5, PromoteCost = 300, Productivity = 1.3 },
+            { UnlockLevel = 18, Salary = 19, HireFeeScale = 2, PromoteCost = 700, Productivity = 1.6 },
+            { UnlockLevel = 26, Salary = 27, HireFeeScale = 2.5, PromoteCost = 1500, Productivity = 1.9 },
+            { UnlockLevel = 41, Salary = 36, HireFeeScale = 3, PromoteCost = 3000, Productivity = 2.3 },
         },
         SupervisorLevel = 4, -- this staff level and up can handle complaints (see Settings)
 
@@ -577,6 +648,9 @@ local Config = {
         MusicVolume = { Default = 4, Options = 11 },
         EffectsVolume = { Default = 8, Options = 11 },
         AmbienceVolume = { Default = 6, Options = 11 },
+        -- The Settings window (SettingsController):
+        Graphics = { Default = 1, Options = 3 }, -- auto / performance / quality (Util/Graphics)
+        ShowFps = { Default = false }, -- a frame counter in the corner
     },
 
     -- Short UI sound effects (Roblox's own GUI sounds, usable in any experience).
@@ -621,12 +695,12 @@ local Config = {
         Sneakers = {
             Icon = "\u{1F45F}",
             Stat = "WalkSpeed", Kind = "Add", PerLevel = 2,
-            MaxLevel = 10, BaseCost = 50, CostGrowth = 1.5, UnlockLevel = 2, LevelStep = 4,
+            MaxLevel = 10, BaseCost = 100, CostGrowth = 1.5, UnlockLevel = 2, LevelStep = 4,
         },
         BetterPen = {
             Icon = "\u{1F58A}\u{FE0F}",
             Stat = "TicketReward", Kind = "Bonus", PerLevel = 0.1,
-            MaxLevel = 24, BaseCost = 100, CostGrowth = 1.45, UnlockLevel = 4, LevelStep = 2,
+            MaxLevel = 24, BaseCost = 150, CostGrowth = 1.45, UnlockLevel = 4, LevelStep = 2,
         },
         Training = {
             Icon = "\u{1F393}",

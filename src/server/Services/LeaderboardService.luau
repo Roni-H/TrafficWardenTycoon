@@ -11,6 +11,10 @@
     An OrderedDataStore keeps one number per player, so the rank (rebirths) and level ride
     along in it: score = money * 1000 + rebirths * 100 + level (see encode). It still sorts by
     money first; money is capped at MONEY_CAP so the score stays an exact integer.
+
+    The same write also puts the plain money into MONEY_STORE_NAME (key = UserId): the
+    Creator Hub > Leaderboard (Roblox's own in-game board) reads that store and shows the
+    stored number as it is, so it can't use the packed score above.
 ]]
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -33,11 +37,14 @@ local LeaderboardService = {}
 -- Studio gets its own store (like DataService), so test money never reaches the real board.
 -- v2: the score also carries rank and level (v1 held money only, so it is not read any more).
 local STORE_NAME = "RichestPlayers_v2" .. (if RunService:IsStudio() then "_Studio" else "")
+-- plain money for the Creator Hub leaderboard (data store "RichestMoney_v1", key template {UserId})
+local MONEY_STORE_NAME = "RichestMoney_v1" .. (if RunService:IsStudio() then "_Studio" else "")
 local WRITE_SECONDS = 120
 local READ_SECONDS = 60
 local MONEY_CAP = 9e12 -- 9e12 * 1000 + 999 < 2^53: the score is still an exact integer
 
 local store = nil
+local moneyStore = nil
 local top = {} -- { { UserId, Name, Money, Level, Rebirths } }
 local source = "Server"
 local names = {}
@@ -110,6 +117,7 @@ local function checkError(err)
             warn("[LeaderboardService] DataStore API access is off in Studio: showing this server's players only")
         end
         store = nil
+        moneyStore = nil
     end
 end
 
@@ -124,6 +132,15 @@ local function writeMoney(player)
     end)
     if not ok then
         checkError(err)
+        return
+    end
+    if moneyStore then
+        local moneyOk, moneyErr = pcall(function()
+            moneyStore:SetAsync(tostring(player.UserId), moneyOf(data))
+        end)
+        if not moneyOk then
+            checkError(moneyErr)
+        end
     end
 end
 
@@ -409,6 +426,8 @@ end
 function LeaderboardService.start()
     local ok, result = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, STORE_NAME)
     store = if ok then result else nil
+    local moneyOk, moneyResult = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, MONEY_STORE_NAME)
+    moneyStore = if moneyOk then moneyResult else nil
     buildWorld()
     Players.PlayerRemoving:Connect(function(player)
         writeMoney(player)

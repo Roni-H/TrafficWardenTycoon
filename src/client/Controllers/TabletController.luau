@@ -11,6 +11,7 @@
     The content is the Computer/Sections/Office module, drawn with the computer's Ui.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -281,10 +282,19 @@ function TabletController.start()
         end)
     end
 
+    -- where the tablet sits when open: the middle of the screen; on a short screen (a phone)
+    -- the middle of what is under Roblox's top bar, so it never covers its buttons or ours
+    local openPosition = UDim2.fromScale(0.5, 0.5)
     local function fitScale()
         local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-        local scale = math.min((viewport.X - 40) / TABLET_SIZE.X, (viewport.Y - 40) / TABLET_SIZE.Y, 1.15)
+        local top = if viewport.Y < Kit.CompactHeight then GuiService:GetGuiInset().Y else 0
+        local height = viewport.Y - top - (if top > 0 then 12 else 40)
+        local scale = math.min((viewport.X - 40) / TABLET_SIZE.X, height / TABLET_SIZE.Y, 1.15)
         uiScale.Scale = math.max(scale, 0.4)
+        openPosition = UDim2.new(0.5, 0, 0, math.floor(top + (viewport.Y - top) / 2))
+        if isOpen then
+            device.Position = openPosition
+        end
     end
 
     local close
@@ -336,7 +346,7 @@ function TabletController.start()
         device.Visible = true
         device.Position = UDim2.fromScale(0.5, 1.6)
         device.Rotation = 4
-        Anim.tween(device, 0.42, { Position = UDim2.fromScale(0.5, 0.5), Rotation = 0 }, Enum.EasingStyle.Back)
+        Anim.tween(device, 0.42, { Position = openPosition, Rotation = 0 }, Enum.EasingStyle.Back)
         UiBus.set("TabletOpen", true)
     end
 

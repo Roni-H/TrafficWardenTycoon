@@ -56,8 +56,10 @@ local function defaultData()
         XP = 0,
         Owned = {}, -- [itemId] = count
         Equipped = {}, -- [slot] = itemId
-        HQ = { Layout = 1, Style = {}, Items = {}, NextId = 1 },
-        Tutorial = { Step = 1, Count = 0, V = 4, Graduated = false }, -- see TutorialService
+        -- Fixups: [Config.Intro.Fixups id] = true, the uncle's office repairs (Shared/Onboarding)
+        HQ = { Layout = 1, Style = {}, Items = {}, NextId = 1, Fixups = {} },
+        Secrets = {}, -- [secretId] = true once opened (SecretService), kept through promotions
+        Tutorial = { Step = 1, Count = 0, V = 5, Graduated = false }, -- see TutorialService
         Quests = {}, -- see GoalService
         QuestSerial = 0,
         Visits = 0, -- joins so far (TutorialService: "Welcome" vs "Welcome back")

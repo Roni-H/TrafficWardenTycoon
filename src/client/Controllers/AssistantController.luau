@@ -58,18 +58,27 @@ local UiBus = require(Util:WaitForChild("UiBus"))
 
 local K = Locale.token
 
--- Must match TutorialService.STEPS.
-local STEPS = { "Inspect", "Decide", "Repair", "Desk", "Hire", "Property", "Upgrade", "Level5", "PatrolCar", "Level10" }
+-- The guide's steps (Shared/Onboarding = TutorialService.STEPS).
+local STEPS = Onboarding.STEPS
 
 -- What Max says when the guide arrives at a step (the first line cheers the step just done).
 local function stepLines(step)
     local cost = Format.money(Config.Intro.RepairCost)
+    local fixup = Config.Intro.Fixups[1]
+    local args = {
+        cost = cost,
+        n = Config.Intro.PatrolTickets,
+        fixcost = Format.money(fixup.Cost),
+        name = K("fixup." .. fixup.Id),
+    }
     local lines = {
         Inspect = { "assistant.Inspect.1" },
         Decide = { "assistant.Inspect.1" },
         Repair = { "assistant.Repair.1", "assistant.Repair.2" },
-        Desk = { "assistant.Desk.1", "assistant.Desk.2" },
+        Patrol = { "assistant.Patrol.1", "assistant.Patrol.2" },
+        Desk = { "assistant.Desk.after_patrol", "assistant.Desk.2" },
         Hire = { "assistant.Hire.1", "assistant.Hire.2" },
+        Fixup = { "assistant.Fixup.1", "assistant.Fixup.2" },
         Property = { "assistant.Property.1" },
         Upgrade = { "assistant.Upgrade.1" },
         Level5 = { "assistant.Level5.1" },
@@ -79,7 +88,7 @@ local function stepLines(step)
     }
     local out = {}
     for _, key in lines[step] or {} do
-        table.insert(out, { Text = K(key, { cost = cost }) })
+        table.insert(out, { Text = K(key, args) })
     end
     return out
 end
@@ -100,7 +109,7 @@ local YELLOW = Color3.fromRGB(255, 204, 0)
 
 -- Windows that cover the screen: the radio waits (and hides) while one is open.
 local BUSY = {
-    "TabletOpen", "UpgradesOpen", "CarsOpen", "PhoneOpen", "ComputerOpen", "MapOpen", "PartyOpen",
+    "TabletOpen", "UpgradesOpen", "CarsOpen", "PhoneOpen", "SettingsOpen", "ComputerOpen", "MapOpen", "PartyOpen",
     "LeaderboardOpen", "StarterOpen", "DailyOpen", "IntroPlaying", "WelcomeShowing", "InspectOpen",
     "ExcuseOpen", -- a driver's excuse (DriverController)
 }

@@ -177,4 +177,8 @@ return {
     ["hq.ext.SkyGarden"] = "taman atap",
     ["hq.ext.RoofLounge"] = "lounge dan bar atap",
     ["hq.ext.RoofPool"] = "kolam renang atap",
+    -- garage: company cars and the warden's own car
+    ["office.garage_buy_car"] = "Beli mobil di komputer kantor",
+    ["gear.car_home"] = "Mobil patrolimu sudah kembali ke garasi",
+    ["done.bought_assigned"] = "{name} dibeli - {driver} yang menyetir: +{bonus}% tilang",
 }

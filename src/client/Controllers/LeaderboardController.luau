@@ -48,7 +48,7 @@ end
 function LeaderboardController.start()
     local player = Players.LocalPlayer
     local T = Ui.Theme
-    local gui = Ui.new("ScreenGui", { Name = "Leaderboard", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 13, Enabled = false, Parent = player:WaitForChild("PlayerGui") })
+    local gui = Ui.new("ScreenGui", { Name = "Leaderboard", ResetOnSpawn = false, IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.None, DisplayOrder = 13, Enabled = false, Parent = player:WaitForChild("PlayerGui") })
     local dim = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, AutoButtonColor = false, Text = "", Parent = gui })
     local window = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(620, 640), BackgroundColor3 = T.Surface, Parent = gui })
     Ui.corner(window, 26)

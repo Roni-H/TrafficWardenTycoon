@@ -52,6 +52,8 @@ local function show(offer)
         Name = "StayOffer",
         ResetOnSpawn = false,
         IgnoreGuiInset = true,
+        -- the dim reaches every edge, under a phone's notch too (the card is centred)
+        ScreenInsets = Enum.ScreenInsets.None,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         DisplayOrder = 60,
         Parent = player:WaitForChild("PlayerGui"),
@@ -185,7 +187,7 @@ local function show(offer)
         end
     end, {
         AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -44),
+        Position = UDim2.new(0.5, 0, 1, -52),
         Size = UDim2.fromOffset(300, 60),
         TextSize = 26,
     })
@@ -194,8 +196,8 @@ local function show(offer)
 
     local no = Ui.new("TextButton", {
         AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -12),
-        Size = UDim2.fromOffset(160, 24),
+        Position = UDim2.new(0.5, 0, 1, -8),
+        Size = UDim2.fromOffset(200, 40), -- big enough to tap, even if it looks small
         BackgroundTransparency = 1,
         Font = Enum.Font.GothamBold,
         TextSize = 14,

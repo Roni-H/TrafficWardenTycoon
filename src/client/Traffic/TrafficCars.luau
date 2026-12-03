@@ -4,7 +4,8 @@
     (Config.Life: how many, how fast). They follow the street graph (Shared/Roads): their
     own lane (right-hand traffic), a curve through every crossing, a random street at each
     crossing (towards a running city event's hotspot more often). They slow down behind
-    another car and stop for people and patrol cars in front of them.
+    another car, take crossings in turns (one street at a time, never through each other)
+    and stop for people and patrol cars in front of them.
 
     Cost: one anchored, non-colliding MeshPart per car, moved with one BulkMoveTo a frame;
     cars further than CarRadius from the camera are recycled and new ones start out of
@@ -16,16 +17,17 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Roads = require(Shared:WaitForChild("Roads"))
+local Graphics = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Graphics"))
 
 local L = Config.Life
 local SCALE = Config.Violations.CarScale or 0.75
 local FLIP = CFrame.Angles(0, math.pi, 0)
+local STUCK_SECONDS = 20 -- standing this long (off screen; 3x on screen): the car is taken away
 
 local TrafficCars = {}
 
@@ -36,15 +38,9 @@ local cars = {}
 local maxCars = L.Cars
 local camera = Workspace.CurrentCamera
 
+-- fewer cars in the light graphics mode (Util/Graphics: Performance, or Auto on a phone)
 local function lowEnd()
-    if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
-        return true
-    end
-    local ok, level = pcall(function()
-        local saved = UserSettings():GetService("UserGameSettings").SavedQualityLevel
-        return if saved == Enum.SavedQualitySetting.Automatic then 10 else saved.Value
-    end)
-    return ok and level <= 4
+    return Graphics.light()
 end
 
 local function laneAt(from, dir, s)
@@ -92,9 +88,41 @@ local function nextLink(node, cameFrom)
     return options[random:NextInteger(1, #options)]
 end
 
+-- Crossings are taken in turns: cars from one street at a time may be in a crossing, the
+-- others wait at its edge. Without this, cars from two sides met in the middle, each
+-- waited for the other and then drove through each other into a pile.
+local crossings = {} -- [node] = { [car] = the street's other end it came from }
+local function crossingFree(node, from)
+    local inside = crossings[node]
+    if inside then
+        for _, otherFrom in inside do
+            if otherFrom ~= from then
+                return false
+            end
+        end
+    end
+    return true
+end
+local function leaveCrossing(car)
+    local node = car.InCrossing
+    if node then
+        local inside = crossings[node]
+        if inside then
+            inside[car] = nil
+            if next(inside) == nil then
+                crossings[node] = nil
+            end
+        end
+        car.InCrossing = nil
+    end
+end
+
 -- A turn through the crossing at node: from the end of this street's lane to the start of
 -- the next one's, bending at the point where the two lanes meet.
 local function makeTurn(car, link)
+    crossings[car.To] = crossings[car.To] or {}
+    crossings[car.To][car] = car.From
+    car.InCrossing = car.To
     local node = Roads.Nodes[car.To]
     local p0 = laneAt(car.From, car.Dir, car.Length - Roads.CROSSING)
     local p2 = node + link.Dir * Roads.CROSSING + Roads.right(link.Dir) * Roads.LANE
@@ -117,6 +145,7 @@ local function makeTurn(car, link)
 end
 
 local function enterStreet(car, from, link)
+    leaveCrossing(car)
     car.From, car.To, car.Dir, car.Length = from, link.To, link.Dir, link.Length
     car.S = Roads.CROSSING
     car.Turn = nil
@@ -145,7 +174,15 @@ local function spawnCar(near)
             local position = laneAt(from, link.Dir, s)
             local distance = Vector3.new(position.X - origin.X, 0, position.Z - origin.Z).Magnitude
             local fromCamera = (position - camera.CFrame.Position).Magnitude
-            if distance >= minD and distance <= maxD and fromCamera >= L.CarSpawnMin * 0.8 then
+            -- (never on top of another car)
+            local clear = true
+            for _, other in cars do
+                if other.Position and (other.Position - position).Magnitude < 14 then
+                    clear = false
+                    break
+                end
+            end
+            if clear and distance >= minD and distance <= maxD and fromCamera >= L.CarSpawnMin * 0.8 then
                 local source = kit[random:NextInteger(1, #kit)]
                 local body = source:Clone()
                 body.Size = source.Size * SCALE * random:NextNumber(0.97, 1.03)
@@ -225,7 +262,12 @@ function TrafficCars.step(dt)
         local position = pose(car)
         car.Position = position
         local limit = if car.Event then L.CarRadius + 200 else L.CarRadius + 40
-        if (position - cameraPosition).Magnitude > limit then
+        -- a car stuck for long (a rare ring of cars all waiting for each other) is taken
+        -- away where nobody sees it go; one on screen gets much longer
+        local _, onScreen = camera:WorldToViewportPoint(position)
+        local stuck = car.Stopped > STUCK_SECONDS and (not onScreen or car.Stopped > STUCK_SECONDS * 3)
+        if stuck or (position - cameraPosition).Magnitude > limit then
+            leaveCrossing(car)
             car.Body:Destroy()
             table.remove(cars, index)
         end
@@ -233,8 +275,9 @@ function TrafficCars.step(dt)
     local center = eventCenter()
     local wanted = maxCars
     local eventNear = center and (center - cameraPosition).Magnitude < L.CarRadius + 250
+    local eventCars = if maxCars < L.Cars then 1 else L.EventCars -- phones: just one
     if eventNear then
-        wanted += L.EventCars
+        wanted += eventCars
     end
     if #cars < wanted then
         local eventCount = 0
@@ -243,7 +286,7 @@ function TrafficCars.step(dt)
                 eventCount += 1
             end
         end
-        if eventNear and eventCount < L.EventCars then
+        if eventNear and eventCount < eventCars then
             spawnCar(center)
         else
             spawnCar(nil)
@@ -258,24 +301,32 @@ function TrafficCars.step(dt)
         local target = car.Cruise
         if car.Turn then
             target = if car.Turn.Straight then car.Cruise * 0.8 else L.TurnSpeed
-        elseif car.Length - Roads.CROSSING - car.S < 22 then
-            target = math.min(target, L.TurnSpeed + 6)
+        else
+            local toCrossing = car.Length - Roads.CROSSING - car.S
+            if toCrossing < 22 then
+                target = math.min(target, L.TurnSpeed + 6)
+            end
+            -- the crossing is busy with cars from another street: ease to a stop at its edge
+            if toCrossing < 14 and not crossingFree(car.To, car.From) then
+                target = math.min(target, math.max(toCrossing, 0) * 1.5)
+            end
         end
         local blocked = false
-        if car.Stopped < 6 then -- after 6 s standing, give up waiting (no deadlocks)
-            for _, other in cars do
-                if other ~= car and other.Position then
-                    local offset = other.Position - position
-                    local distance = offset.Magnitude
-                    if distance < 16 and distance > 0.1 and offset.Unit:Dot(heading) > 0.82 then
-                        if distance < 8 then
-                            blocked = true
-                        else
-                            target = math.min(target, (other.Speed or 0) * 0.9)
-                        end
+        -- cars never drive through each other (a car stuck for long is taken away above)
+        for _, other in cars do
+            if other ~= car and other.Position then
+                local offset = other.Position - position
+                local distance = offset.Magnitude
+                if distance < 16 and distance > 0.1 and offset.Unit:Dot(heading) > 0.82 then
+                    if distance < 8 then
+                        blocked = true
+                    else
+                        target = math.min(target, (other.Speed or 0) * 0.9)
                     end
                 end
             end
+        end
+        if car.Stopped < 6 then -- after 6 s standing, people are driven past (no blocking forever)
             for _, point in obstacles do
                 local offset = Vector3.new(point.X - position.X, 0, point.Z - position.Z)
                 local distance = offset.Magnitude
@@ -301,11 +352,15 @@ function TrafficCars.step(dt)
         else
             car.S += move
             if car.S >= car.Length - Roads.CROSSING then
-                local link = nextLink(car.To, car.From)
-                if link then
+                -- (the street is picked once: waiting at a busy crossing keeps the choice)
+                local link = car.Next or nextLink(car.To, car.From)
+                if link and crossingFree(car.To, car.From) then
+                    car.Next = nil
                     makeTurn(car, link)
                 else
+                    car.Next = link
                     car.S = car.Length - Roads.CROSSING
+                    car.Speed = 0
                 end
             end
         end
@@ -335,6 +390,9 @@ function TrafficCars.start()
     folder.Name = "Traffic"
     folder.Parent = Workspace
     maxCars = if lowEnd() then L.CarsPhone else L.Cars
+    Graphics.Changed:Connect(function()
+        maxCars = if lowEnd() then L.CarsPhone else L.Cars
+    end)
 end
 
 return TrafficCars

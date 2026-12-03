@@ -28,6 +28,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Format = require(Shared.Format)
 local Locale = require(Shared.Locale)
+local Onboarding = require(Shared.Onboarding)
 local Remotes = require(Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
@@ -66,7 +67,15 @@ end
 local function guideAllows(player)
     local data = DataService.get(player)
     local tutorial = data and data.Tutorial
-    return tutorial == nil or (tutorial.Step or 1) >= D.MinGuideStep
+    return tutorial == nil or (tutorial.Step or 1) >= (Onboarding.INDEX[D.MinGuideStep] or Onboarding.DONE)
+end
+
+-- Guide step Patrol: the first runner is scripted, so every new player sees one early.
+local function scriptedRunner(player)
+    local ok, due = pcall(function()
+        return require(script.Parent.TutorialService).runnerDue(player)
+    end)
+    return ok and due == true
 end
 
 -- Studio-only test hook: the Player attribute DevDriver = "Runner" / "Excuse" makes every
@@ -135,7 +144,11 @@ function DriverService.onInspect(player, case)
     if not case.DriverRolled then
         case.DriverRolled = true
         local runner = D.Runner
-        if case.Violation and not case.Vip and (forced(player, "Runner") or (guideAllows(player) and levelOf(player) >= runner.UnlockLevel
+        local scripted = case.Violation and not case.Vip and scriptedRunner(player)
+        if scripted then
+            require(script.Parent.TutorialService).runnerShown(player)
+        end
+        if case.Violation and not case.Vip and (scripted or forced(player, "Runner") or (guideAllows(player) and levelOf(player) >= runner.UnlockLevel
             and random:NextNumber() < runner.Chance)) then
             case.Runner = { UserId = player.UserId, Deadline = os.clock() + runner.Seconds }
             -- not decided in time: the driver drives off, even with the panel closed

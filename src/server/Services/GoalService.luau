@@ -22,7 +22,11 @@ local Gear = require(Shared.Gear)
 local HQCatalog = require(Shared.HQCatalog)
 local HQLayout = require(Shared.HQLayout)
 local Locale = require(Shared.Locale)
+local Onboarding = require(Shared.Onboarding)
+local PlotLayout = require(Shared.PlotLayout)
+local Progression = require(Shared.Progression)
 local Remotes = require(Shared.Remotes)
+local Secrets = require(Shared.Secrets)
 
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -208,6 +212,21 @@ local function workstationCount(data)
     return HQLayout.count(data.HQ, "Workstation")
 end
 
+-- Levels 5-9 (Config.Juice.SafeCountdownGoal): instead of a plain "Reach level N", the goal
+-- bar counts down to uncle's safe (Shared/Secrets), a reason to keep levelling. nil when off,
+-- already open, at a party owner's office or before SafeCountdownFrom.
+local function safeCountdown(player, data, level)
+    local J = Config.Juice
+    if not J.SafeCountdownGoal or level < (J.SafeCountdownFrom or 5) or PlotLayout.hqPlotOf(player) ~= PlotLayout.plotOf(player) then
+        return nil
+    end
+    if Secrets.status("Safe", level, data.Secrets) ~= "Locked" then
+        return nil
+    end
+    local safeLevel = Secrets.BY_ID.Safe.Level
+    return { Title = K("goal.safe_countdown", { level = safeLevel }), Current = level, Target = safeLevel, Money = false }
+end
+
 function GoalService.nextGoal(player)
     local data = DataService.get(player)
     if not data then
@@ -225,16 +244,33 @@ function GoalService.nextGoal(player)
         -- the first warden is free too (blue pad behind the desk)
         return { Title = K("goal.hire_free"), Current = 0, Target = 1, Money = false }
     end
+    -- the uncle's office: the next repair at the toolbox is the first thing to save for
+    -- (Shared/Onboarding; the guide's Fixup step is the first one)
+    local fixup = Onboarding.nextFixup(level, data.HQ.Fixups)
+    if fixup and PlotLayout.hqPlotOf(player) == PlotLayout.plotOf(player) then
+        return { Title = K("goal.fixup", { name = K("fixup." .. fixup.Id) }), Current = money, Target = fixup.Cost, Money = true }
+    end
+    -- one of uncle's secrets can be opened now (Shared/Secrets): go back to the office
+    if Config.Secrets.Goal and PlotLayout.hqPlotOf(player) == PlotLayout.plotOf(player) then
+        local id = Secrets.nextId(data.Secrets)
+        if id and Secrets.status(id, level, data.Secrets) == "Ready" then
+            return { Title = K("goal.secret." .. id), Current = 0, Target = 1, Money = false }
+        end
+    end
+    -- only a car bought with money counts (a pass / Starter Pack / daily car is a bonus, the
+    -- first patrol car is still the goal), the same rule as the guide (TutorialService)
     local ownsCar = false
     for _, car in Gear.Cars do
-        if data.Owned[car.Id] then
+        if car.Cost > 0 and not car.Pass and not car.Exclusive and data.Owned[car.Id] then
             ownsCar = true
         end
     end
     if not ownsCar then
         local car = Gear.Cars[1]
         if level < car.Level then
-            return { Title = K("goal.level_car", { level = car.Level }), Current = level, Target = car.Level, Money = false }
+            -- something to save for from the first minutes: early tickets pay more than the
+            -- small upgrades cost, so the money bar shows the car's price before it unlocks
+            return { Title = K("goal.save_car", { level = car.Level }), Current = money, Target = car.Cost, Money = true }
         end
         return { Title = K("goal.car"), Current = money, Target = car.Cost, Money = true }
     end
@@ -243,6 +279,10 @@ function GoalService.nextGoal(player)
         local unlocked = company().unlockedAreas(player)[area.Id]
         if not unlocked then
             if level < area.UnlockLevel then
+                local countdown = area.UnlockLevel > Secrets.BY_ID.Safe.Level and safeCountdown(player, data, level)
+                if countdown then
+                    return countdown
+                end
                 return { Title = K("goal.level_area", { level = area.UnlockLevel, area = K("area." .. area.Id) }), Current = level, Target = area.UnlockLevel, Money = false }
             end
             return { Title = K("goal.area", { area = K("area." .. area.Id) }), Current = money, Target = area.UnlockCost, Money = true }
@@ -250,7 +290,11 @@ function GoalService.nextGoal(player)
         _ = state
     end
     if staff < workstationCount(data) then
-        return { Title = K("goal.hire"), Current = money, Target = C.Levels[1].HireFee, Money = true }
+        return { Title = K("goal.hire"), Current = money, Target = Progression.hireFee(1, staff), Money = true }
+    end
+    local countdown = safeCountdown(player, data, level)
+    if countdown then
+        return countdown
     end
     local nextLevel = math.min(level + 1, Config.Progression.MaxLevel)
     return { Title = K("goal.level", { level = nextLevel }), Current = level, Target = nextLevel, Money = false }
@@ -302,7 +346,7 @@ function GoalService.start()
         end
         GameEvents.fire("GoalChanged", player)
     end)
-    for _, event in { "CompanyChanged", "HQChanged", "ProgressChanged", "GearChanged" } do
+    for _, event in { "CompanyChanged", "HQChanged", "ProgressChanged", "GearChanged", "SecretsChanged" } do
         GameEvents.on(event, function(player)
             GameEvents.fire("GoalChanged", player)
         end)

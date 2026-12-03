@@ -39,7 +39,7 @@ local MUTED = Color3.fromRGB(120, 122, 130)
 local TRACK = Color3.fromRGB(38, 40, 46)
 local ACCENT = Color3.fromRGB(255, 204, 0) -- warden yellow, the only UI colour on the screen
 -- key art (source file: assets-src/loading-background.jpg, 2000x1125)
-local BACKGROUND_IMAGE = "rbxassetid://96254091874312"
+local BACKGROUND_IMAGE = "rbxassetid://129454068363784"
 local IMAGE_DIM = 0.55 -- transparency of the black layer over the art: lower = darker
 
 local function new(className, props)

@@ -1,8 +1,8 @@
 --!nonstrict
 -- Office (the property tablet): a simple build shop. Pick a tab, tap BUILD on a card and the
--- item appears in a good free spot right away (HQLayout.autoSpot on the server). "Move"
--- opens build mode for anyone who wants to rearrange or sell. The Style tab holds the
--- floor plan and the colours.
+-- item appears in a good free spot right away (HQLayout.autoSpot on the server). The big
+-- EDIT & MOVE button under the tabs opens build mode, where everything can be moved, turned
+-- or sold. The Style tab holds the floor plan and the colours.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -37,15 +37,17 @@ function Section.build(page, ctx)
     local T = Ui.Theme
     local Kit = require(Client:WaitForChild("Computer"):WaitForChild("ShopKit"))
 
-    -- Top bar: tabs on the left, building chip + Move on the right ---------------------
+    -- Top: the tabs in a row of their own (each an equal share, so none is cut off), and
+    -- under them the big EDIT & MOVE button with the building chip beside it ----------
+    local TAB_HEIGHT, EDIT_HEIGHT, TOP_GAP = 48, 62, 10
     local top = Ui.new("Frame", {
         Name = "Tabs",
         Position = UDim2.fromOffset(16, 10),
-        Size = UDim2.new(1, -32, 0, 56),
+        Size = UDim2.new(1, -32, 0, TAB_HEIGHT),
         BackgroundTransparency = 1,
         Parent = page,
     })
-    local tabRow = Ui.new("Frame", { Size = UDim2.new(1, -250, 1, 0), BackgroundTransparency = 1, Parent = top })
+    local tabRow = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = top })
     local tabList = Ui.list(tabRow, 8, Enum.FillDirection.Horizontal)
     tabList.VerticalAlignment = Enum.VerticalAlignment.Center
 
@@ -53,35 +55,67 @@ function Section.build(page, ctx)
     local B = Kit.Bright
     local WHITE = Color3.new(1, 1, 1)
     local GOOD = Color3.fromRGB(196, 255, 150)
-    local chip = Ui.new("TextLabel", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -122, 0.5, 0),
-        Size = UDim2.fromOffset(124, 46),
-        BackgroundColor3 = B.Panel,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextColor3 = B.PanelInk,
-        TextWrapped = true,
-        Text = "",
-        Parent = top,
+
+    local editRow = Ui.new("Frame", {
+        Name = "EditRow",
+        Position = UDim2.fromOffset(16, 10 + TAB_HEIGHT + TOP_GAP),
+        Size = UDim2.new(1, -32, 0, EDIT_HEIGHT),
+        BackgroundTransparency = 1,
+        Parent = page,
     })
-    Ui.corner(chip, 12)
-    Ui.stroke(chip, B.Ink, 2.5)
-    Kit.chunky(top, "\u{270B} " .. L("office.move"), B.Purple, function()
+    -- Edit & move: build mode, where everything in the office can be moved, turned or sold.
+    -- Big, with a line saying so, because players did not find it as a small "Move".
+    local edit = Kit.chunky(editRow, "", B.Purple, function()
         ctx.close()
         BuildController.open()
     end, {
         Name = "MoveButton",
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -2, 0.5, 0),
-        Size = UDim2.fromOffset(110, 46),
-        TextSize = 17,
+        Size = UDim2.new(1, -196, 1, 0),
     })
+    Ui.text(edit, "\u{270B}", 34, {
+        Name = "Icon",
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 4, 0.5, 0),
+        Size = UDim2.fromOffset(44, 44),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextWrapped = false,
+        ZIndex = 3,
+    })
+    Kit.fitText(Kit.title(edit, K("office.edit_title"), 22, {
+        Name = "Title",
+        Position = UDim2.fromOffset(58, 6),
+        Size = UDim2.new(1, -64, 0, 26),
+        ZIndex = 3,
+    }), 12)
+    Kit.fitText(Ui.text(edit, K("office.edit_desc"), 14, {
+        Name = "Description",
+        Position = UDim2.fromOffset(58, 33),
+        Size = UDim2.new(1, -64, 0, 18),
+        Font = Enum.Font.GothamBold,
+        TextColor3 = Color3.fromRGB(236, 226, 255),
+        TextWrapped = false,
+        ZIndex = 3,
+    }), 9)
+    local chip = Ui.new("TextLabel", {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.fromScale(1, 0),
+        Size = UDim2.new(0, 184, 1, 0),
+        BackgroundColor3 = B.Panel,
+        Font = Enum.Font.GothamBold,
+        TextSize = 15,
+        TextColor3 = B.PanelInk,
+        TextWrapped = true,
+        Text = "",
+        Parent = editRow,
+    })
+    Ui.corner(chip, 12)
+    Ui.stroke(chip, B.Ink, 2.5)
 
+    local bodyTop = 10 + TAB_HEIGHT + TOP_GAP + EDIT_HEIGHT + TOP_GAP
     local body = Ui.new("Frame", {
         Name = "Body",
-        Position = UDim2.fromOffset(0, 74),
-        Size = UDim2.new(1, 0, 1, -74),
+        Position = UDim2.fromOffset(0, bodyTop),
+        Size = UDim2.new(1, 0, 1, -bodyTop),
         BackgroundTransparency = 1,
         Parent = page,
     })
@@ -212,7 +246,9 @@ function Section.build(page, ctx)
     for index, tab in TABS do
         local button = Kit.chunky(tabRow, Locale.format("{icon}  {name}", { icon = tab.Icon, name = K("office.tab." .. tab.Id) }), tab.Color, function()
             selectTab(tab.Id)
-        end, { Name = "Tab_" .. tab.Id, Size = UDim2.fromOffset(90, 48), TextSize = 15, LayoutOrder = index })
+        end, { Name = "Tab_" .. tab.Id, Size = UDim2.new(1 / #TABS, -8 * (#TABS - 1) / #TABS, 0, TAB_HEIGHT), TextSize = 16, LayoutOrder = index })
+        -- one line: a long name shrinks instead of wrapping under its icon
+        button.TextWrapped = false
         button:FindFirstChildOfClass("UIPadding").PaddingLeft = UDim.new(0, 4)
         button:FindFirstChildOfClass("UIPadding").PaddingRight = UDim.new(0, 4)
         button.Edge.Position = UDim2.fromOffset(-4, 0)

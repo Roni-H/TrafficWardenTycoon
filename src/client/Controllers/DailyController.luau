@@ -5,6 +5,7 @@
     server says a reward is waiting (remote DailyRewardOpen), or from the 🎁 button.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -42,6 +43,8 @@ function DailyController.start()
         Name = "DailyReward",
         ResetOnSpawn = false,
         IgnoreGuiInset = true,
+        -- the dim reaches every edge, under a phone's notch too (the window is centred)
+        ScreenInsets = Enum.ScreenInsets.None,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         DisplayOrder = 14,
         Enabled = false,
@@ -231,9 +234,15 @@ function DailyController.start()
 
     local function fit()
         local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-        -- phones: use the whole height, and keep the captions at a readable size
-        local margin = if viewport.Y < Kit.CompactHeight then 8 else 24
-        scale.Scale = math.clamp(math.min((viewport.X - 24) / 900, (viewport.Y - margin) / 470), 0.45, 1.15)
+        -- The window fits under Roblox's top bar (menu / chat buttons), with room for the gift
+        -- that pokes out of its top-left corner; phones keep some of the game visible around it.
+        local phone = viewport.Y < Kit.CompactHeight
+        local inset = GuiService:GetGuiInset().Y
+        local margin = if phone then 12 else 24
+        local width = viewport.X - (if phone then 120 else 24)
+        local height = viewport.Y - inset - margin * 2 - 20
+        scale.Scale = math.clamp(math.min(width / 900, height / 470), 0.45, 1.15)
+        window.Position = UDim2.new(0.5, 0, 0.5, math.floor((inset + 20 * scale.Scale) / 2))
         Kit.textScale(window, if scale.Scale < 0.95 then 1 else scale.Scale)
         Kit.readable(window, scale.Scale)
     end
@@ -272,8 +281,10 @@ function DailyController.start()
     -- never on top of the Starter Pack offer
     Remotes.get("DailyRewardOpen").OnClientEvent:Connect(function()
         task.spawn(function()
-            PopupGate.wait(Config.Popups.DailyAfterSeconds, { "StarterOpen" })
-            DailyController.open()
+            -- steps aside if the player starts an inspection while it is up (PopupGate.show)
+            PopupGate.show(Config.Popups.DailyAfterSeconds, { "StarterOpen" }, DailyController.open, DailyController.close, function()
+                return gui.Enabled
+            end)
         end)
     end)
     local _ = RunService

@@ -1,13 +1,17 @@
 --!nonstrict
 --[[
-    RepairController - guide step Repair, the end of the opening (Shared/Onboarding).
+    RepairController - the toolbox by the uncle's office door (Shared/Onboarding).
 
-    While the player is on the Repair step in their own office, a toolbox and a ladder
-    stand by the front door of the uncle's run-down office, outlined in yellow (the guide's
-    arrow points here too). Hold E at the toolbox: the server (TutorialService RepairSign)
-    takes Config.Intro.RepairCost and moves the guide on, the office is drawn again with
-    the new company sign, and this controller celebrates it - sparkles and a flash on the
-    new sign, a sound, and a short "Open for business!" banner. The toolbox goes away.
+    Guide step Repair: a toolbox and a ladder stand by the front door of the run-down office,
+    outlined in yellow (the guide's arrow points here too). Hold E at the toolbox: the server
+    (TutorialService RepairSign) takes Config.Intro.RepairCost and moves the guide on, the
+    office is drawn again with the new company sign, and this controller celebrates it -
+    sparkles and a flash on the new sign, a sound, and a short "Open for business!" banner.
+
+    After that the toolbox stays while there is an office repair to buy (Config.Intro.Fixups:
+    the junk, the boards, the stains, the grime; the guide's Fixup step is the first one).
+    Its prompt names the repair and the price; buying it clears that piece of the mess at
+    once, with sparkles and a banner. Gone once everything is fixed (or at level 10).
 ]]
 
 local Players = game:GetService("Players")
@@ -26,6 +30,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Client = script.Parent.Parent
 local Util = Client:WaitForChild("Util")
+local Banner = require(Util:WaitForChild("Banner"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
@@ -66,7 +71,7 @@ end
 
 -- Toolbox on the pavement and a ladder against the wall under the broken sign. Built in
 -- the canonical office position, then carried onto the plot.
-local function buildKit(level)
+local function buildKit(level, fixup)
     local model = Instance.new("Model")
     model.Name = "RepairKit"
     local origin = Onboarding.kitPoint(level)
@@ -112,56 +117,19 @@ local function buildKit(level)
     prompt.HoldDuration = 0.6
     prompt.MaxActivationDistance = 12
     prompt.RequiresLineOfSight = false
-    Locale.tagPrompt(prompt, "prompt.repair_sign")
-    prompt.ObjectText = Format.money(Config.Intro.RepairCost)
+    if fixup then
+        Locale.bind(prompt, "ActionText", K("prompt.fixup", { name = K("fixup." .. fixup.Id) }))
+        prompt.ObjectText = Format.money(fixup.Cost)
+    else
+        Locale.tagPrompt(prompt, "prompt.repair_sign")
+        prompt.ObjectText = Format.money(Config.Intro.RepairCost)
+    end
     prompt.Parent = box
     model.Parent = Workspace
     return model, prompt
 end
 
--- Big short line in the upper middle of the screen: title + one line under it.
-local function banner(title, subtitle)
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "RepairBanner"
-    gui.ResetOnSpawn = false
-    gui.IgnoreGuiInset = true
-    gui.DisplayOrder = 40
-    gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-    local group = Instance.new("CanvasGroup")
-    group.AnchorPoint = Vector2.new(0.5, 0.5)
-    group.Position = UDim2.fromScale(0.5, 0.3)
-    group.Size = UDim2.fromOffset(640, 110)
-    group.BackgroundTransparency = 1
-    group.GroupTransparency = 1
-    group.Parent = gui
-    local scale = Instance.new("UIScale")
-    scale.Scale = 0.7
-    scale.Parent = group
-    local function line(token, size, y, color, font)
-        local label = Instance.new("TextLabel")
-        label.BackgroundTransparency = 1
-        label.Position = UDim2.fromOffset(0, y)
-        label.Size = UDim2.new(1, 0, 0, size + 10)
-        label.Font = font
-        label.TextSize = size
-        label.TextColor3 = color
-        label.TextStrokeTransparency = 0.35
-        label.TextStrokeColor3 = Color3.fromRGB(10, 12, 20)
-        Locale.bind(label, "Text", token)
-        label.Parent = group
-    end
-    line(title, 52, 0, YELLOW, Enum.Font.FredokaOne)
-    line(subtitle, 20, 66, Color3.new(1, 1, 1), Enum.Font.GothamBold)
-    local camera = Workspace.CurrentCamera
-    local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 720)
-    local fit = math.clamp(math.min(viewport.X / 700, viewport.Y / 420), 0.5, 1.2)
-    tween(group, 0.25, { GroupTransparency = 0 })
-    tween(scale, 0.5, { Scale = fit }, Enum.EasingStyle.Back)
-    task.delay(2.8, function()
-        tween(group, 0.4, { GroupTransparency = 1 }).Completed:Wait()
-        gui:Destroy()
-    end)
-end
+local banner = Banner.show
 
 -- Sparkles and a white flash on the new sign, then a short banner.
 local function celebrate()
@@ -208,37 +176,97 @@ local function celebrate()
     banner(K("repair.done"), K("repair.done_sub"))
 end
 
+-- An office repair is done: sparkles where the mess was (by the door) and a banner.
+local function celebrateFixup(fixupId, at)
+    Sfx.play("LevelUp")
+    task.delay(0.15, function()
+        Sfx.play("Cash")
+    end)
+    local anchor = Instance.new("Part")
+    anchor.Anchored = true
+    anchor.CanCollide = false
+    anchor.CanQuery = false
+    anchor.CanTouch = false
+    anchor.Transparency = 1
+    anchor.Size = Vector3.new(14, 6, 2)
+    anchor.CFrame = CFrame.new(at + Vector3.new(8, 4, 0))
+    anchor.Parent = Workspace
+    local sparkles = Instance.new("ParticleEmitter")
+    sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    sparkles.Color = ColorSequence.new(YELLOW, Color3.new(1, 1, 1))
+    sparkles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
+    sparkles.Lifetime = NumberRange.new(0.8, 1.4)
+    sparkles.Speed = NumberRange.new(6, 12)
+    sparkles.SpreadAngle = Vector2.new(80, 80)
+    sparkles.LightEmission = 1
+    sparkles.Rate = 0
+    sparkles.Parent = anchor
+    sparkles:Emit(90)
+    task.delay(2.5, function()
+        anchor:Destroy()
+    end)
+    banner(K("fixup.done", { name = K("fixup." .. fixupId) }), K("fixup.done_sub"))
+end
+
+local kitKey = nil -- what the toolbox offers now: "Sign", a fixup id, or nil
+
 local function sync()
     local tutorial = ClientState.get("Tutorial")
-    local wanted = tutorial ~= nil and tutorial.Step == Onboarding.REPAIR_STEP and PlotLayout.myPlot() == PlotLayout.ownPlot()
-    if wanted and not kit then
-        local prompt
-        kit, prompt = buildKit(ClientState.get("Level") or 1)
-        UiBus.set("RepairKit", kit)
-        prompt.Triggered:Connect(function()
-            if busy then
-                return
-            end
-            busy = true
-            local ok, result = pcall(Remotes.getFunction("RepairSign").InvokeServer, Remotes.getFunction("RepairSign"))
-            busy = false
-            if ok and type(result) == "table" and result.ok then
-                task.spawn(celebrate)
-            elseif ok and type(result) == "table" and result.reason then
-                Sfx.play("Error")
-                UiBus.call("Notify", result.reason, { Icon = "\u{1F527}", Tone = "bad" })
-            end
-        end)
-    elseif not wanted and kit then
+    local level = ClientState.get("Level") or 1
+    local own = PlotLayout.myPlot() == PlotLayout.ownPlot()
+    local fixup = nil
+    local wanted = nil
+    if own and tutorial ~= nil and tutorial.Step == Onboarding.REPAIR_STEP then
+        wanted = "Sign"
+    elseif own and (tutorial == nil or tutorial.Step > Onboarding.REPAIR_STEP) then
+        fixup = Onboarding.nextFixup(level, (ClientState.get("HQ") or {}).Fixups)
+        wanted = fixup and fixup.Id
+    end
+    -- the office grows at some levels: the box moves with the door
+    local key = wanted and (wanted .. ":" .. tostring(Onboarding.kitPoint(level)))
+    if key == kitKey then
+        return
+    end
+    kitKey = key
+    if kit then
         kit:Destroy()
         kit = nil
         UiBus.set("RepairKit", nil)
     end
+    if not wanted then
+        return
+    end
+    local prompt
+    kit, prompt = buildKit(level, fixup)
+    UiBus.set("RepairKit", kit)
+    local fixupId = fixup and fixup.Id
+    prompt.Triggered:Connect(function()
+        if busy then
+            return
+        end
+        busy = true
+        local remote = Remotes.getFunction("RepairSign")
+        local at = kit and kit.PrimaryPart and kit.PrimaryPart.Position
+        local ok, result = pcall(remote.InvokeServer, remote, fixupId)
+        busy = false
+        if ok and type(result) == "table" and result.ok then
+            if fixupId then
+                task.spawn(celebrateFixup, fixupId, at or Vector3.zero)
+            else
+                task.spawn(celebrate)
+            end
+        elseif ok and type(result) == "table" and result.reason then
+            Sfx.play("Error")
+            UiBus.call("Notify", result.reason, { Icon = "\u{1F527}", Tone = "bad" })
+        end
+    end)
 end
 
 function RepairController.start()
     PlotLayout.waitOwnPlot()
-    ClientState.observe("Tutorial", sync)
+    for _, key in { "Tutorial", "Level", "HQ" } do
+        ClientState.observe(key, sync)
+    end
     Players.LocalPlayer:GetAttributeChangedSignal("HQPlot"):Connect(sync)
     sync()
 end

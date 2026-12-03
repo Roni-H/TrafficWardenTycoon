@@ -35,6 +35,16 @@ function Progression.upgradeUnlockLevel(upgradeId: string, currentTier: number):
     return upgrade.UnlockLevel + upgrade.LevelStep * currentTier
 end
 
+-- What hiring one more warden of staff level `staffLevel` costs when the company already
+-- has `owned` wardens (office + field): Config.Company.HireCost, HireCostGrowth x more for
+-- every warden after the first (the guide's first warden is free: CompanyService quickHire).
+-- Rounded to 50 so the prices read well.
+function Progression.hireFee(staffLevel: number, owned: number): number
+    local level = C.Levels[staffLevel] or C.Levels[1]
+    local fee = C.HireCost * (level.HireFeeScale or 1) * C.HireCostGrowth ^ math.max(owned - 1, 0)
+    return math.floor(fee / 50 + 0.5) * 50
+end
+
 -- kind: "Employees" | "Vehicles" - how many the company may have at this level.
 function Progression.capacity(kind: string, level: number): number
     local count = 0

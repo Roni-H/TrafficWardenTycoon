@@ -779,8 +779,9 @@ function ACTIONS.hire(player, company, args, free)
         return false, full
     end
     -- the very first warden is free (server-only flag from quickHire), so the office starts at once
-    if not free and not pay(player, company, level.HireFee, "Purchases", K("tx.hire", { name = candidate.Name }), true) then
-        return false, noMoney(level.HireFee)
+    local fee = Progression.hireFee(candidate.Level, #company.Employees)
+    if not free and not pay(player, company, fee, "Purchases", K("tx.hire", { name = candidate.Name }), true) then
+        return false, noMoney(fee)
     end
     table.remove(company.Candidates, index)
 
@@ -951,14 +952,36 @@ function ACTIONS.buyVehicle(player, company, args)
     if not pay(player, company, vehicleType.Cost, "Purchases", K("tx.vehicle", { name = vehicleType.Name }), true) then
         return false, noMoney(vehicleType.Cost)
     end
-    table.insert(company.Vehicles, {
+    local vehicle = {
         Id = newId(company),
         TypeId = vehicleType.Id,
         Plate = randomPlate(),
         Condition = 100,
         BoughtAt = os.time(),
         Services = 0,
-    })
+    }
+    table.insert(company.Vehicles, vehicle)
+    -- A car standing in the garage earns nothing: give it straight to a warden without one,
+    -- field wardens first (they patrol), then the most productive. Reassign on the computer.
+    local driver = nil
+    for _, employee in company.Employees do
+        if not vehicleOf(company, employee.Id) then
+            local better = not driver
+                or (roleOf(employee) == "Field" and roleOf(driver) ~= "Field")
+                or (roleOf(employee) == roleOf(driver) and employee.Level > driver.Level)
+            if better then
+                driver = employee
+            end
+        end
+    end
+    if driver then
+        vehicle.AssignedTo = driver.Id
+        return true, K("done.bought_assigned", {
+            name = vehicleType.Name,
+            driver = driver.Name,
+            bonus = math.round(vehicleType.Bonus * 100),
+        })
+    end
     return true, K("done.bought", { name = vehicleType.Name })
 end
 

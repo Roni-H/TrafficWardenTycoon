@@ -31,6 +31,7 @@ local PartyService = require(Services.PartyService)
 local DailyService = require(Services.DailyService)
 local StarterPackService = require(Services.StarterPackService)
 local LeaderboardService = require(Services.LeaderboardService)
+local LiveConfigService = require(Services.LiveConfigService)
 local AreaGateService = require(Services.AreaGateService)
 local TaskService = require(Services.TaskService)
 local MonetizationService = require(Services.MonetizationService)
@@ -41,6 +42,8 @@ local RebirthService = require(Services.RebirthService)
 local VehicleService = require(Services.VehicleService)
 local RideService = require(Services.RideService)
 local DriverService = require(Services.DriverService)
+local SecretService = require(Services.SecretService)
+local MilestoneService = require(Services.MilestoneService)
 
 -- A single broken service must not stop the rest of the chain from starting
 -- (without this, one error here used to abort every later start() call AND
@@ -52,6 +55,8 @@ local function safeCall(label, fn)
     end
 end
 
+-- Creator Hub configs first, so every service starts with the live values (waits <= 5 s).
+safeCall("LiveConfigService.start", LiveConfigService.start)
 -- Order matters for GameEvents: money is paid before the company books the ticket.
 safeCall("DataService.init", DataService.init)
 safeCall("PlotService.start", PlotService.start) -- plots first: clients wait for their plot
@@ -86,6 +91,8 @@ safeCall("CosmeticService.start", CosmeticService.start)
 safeCall("CodeService.start", CodeService.start)
 safeCall("ParkourService.start", ParkourService.start)
 safeCall("RebirthService.start", RebirthService.start)
+safeCall("SecretService.start", SecretService.start)
+safeCall("MilestoneService.start", MilestoneService.start)
 safeCall("StateService.start", StateService.start)
 safeCall("AdminService.start", AdminService.start)
 

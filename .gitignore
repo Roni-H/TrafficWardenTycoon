@@ -20,3 +20,6 @@ node_modules/
 .DS_Store
 Thumbs.db
 .idea/
+
+# Place copies and restore snapshots (CLAUDE.md: not in git)
+/backups/

@@ -670,6 +670,7 @@ return {
     ["goal.desk"] = "Buy a desk",
     ["clue.title.Position"] = "POSITION",
     ["goal.level_car"] = "Patrol car at level {level}",
+    ["goal.save_car"] = "Save up for a patrol car (level {level})",
     ["quest.Streak"] = "{n} right calls in a row",
     ["quest.Legal"] = "Spot {n} legal cars",
     ["clue.sign.NoParking"] = "No parking",

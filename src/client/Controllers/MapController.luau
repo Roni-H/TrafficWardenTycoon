@@ -10,8 +10,9 @@
     Big map: drag to move, mouse wheel / + - to zoom, click to set a waypoint (click it
     again to remove). The waypoint also shows in the world and on the minimap.
     Minimap: bottom-left with a keyboard, top-right under the round top buttons on touch
-    devices; click it to open the big map. Phones (screen under COMPACT_HEIGHT tall) get no
-    minimap at all - it would cover the top buttons - and the HUD shows a MAP button instead.
+    devices; click it to open the big map. Phones (the compact phone HUD, UiBus "HudPhone", or
+    a touch screen under COMPACT_HEIGHT tall) get no minimap at all; the top bar's "..." menu
+    has MAP instead.
     UiBus state "MinimapBottom" = where the touch minimap ends (0 when there is none), so the
     HUD's side buttons start below it.
     While the player drives (UiBus "Driving", VehicleController) the minimap grows into a
@@ -133,6 +134,13 @@ function MapController.start()
         local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
         local driving = UiBus.get("Driving") == true
         local width, height = size, size
+        if UiBus.get("HudPhone") == true then
+            -- phones (HudController's compact HUD): no minimap at all; the big map is in the
+            -- top bar's "..." menu
+            minimap.Visible = false
+            UiBus.set("MinimapBottom", 0)
+            return
+        end
         if touch then
             size = math.floor(size * 0.75)
             width, height = size, size
@@ -649,6 +657,9 @@ function MapController.start()
         layoutMinimap()
     end)
     UiBus.observe("Driving", function()
+        layoutMinimap()
+    end)
+    UiBus.observe("HudPhone", function()
         layoutMinimap()
     end)
     UiBus.observe("HudLeftBottom", function()

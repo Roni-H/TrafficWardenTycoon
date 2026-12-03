@@ -177,4 +177,8 @@ return {
     ["hq.ext.SkyGarden"] = "hardin sa bubong",
     ["hq.ext.RoofLounge"] = "lounge at bar sa bubong",
     ["hq.ext.RoofPool"] = "pool sa bubong",
+    -- garage: company cars and the warden's own car
+    ["office.garage_buy_car"] = "Bumili ng kotse sa computer ng opisina",
+    ["gear.car_home"] = "Nasa garahe na ulit ang patrol car mo",
+    ["done.bought_assigned"] = "Nabili ang {name} - si {driver} ang magmamaneho: +{bonus}% tiket",
 }

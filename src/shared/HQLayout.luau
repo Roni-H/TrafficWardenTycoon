@@ -119,7 +119,7 @@ function HQLayout.freeSlot(hq, ignoreId: number?): number?
     local taken = HQLayout.slotsTaken(hq)
     for index in HQCatalog.GarageSlots do
         local item = taken[index]
-        if not item or item.Id == ignoreId then
+        if index ~= HQCatalog.PlayerCarSlot and (not item or item.Id == ignoreId) then
             return index
         end
     end
@@ -188,6 +188,10 @@ local function blockedBy(hq, level: number, floor: number, x: number, z: number,
         if overlaps(x, z, w, d, -path, bounds.MinZ, path * 2, bounds.MaxZ - bounds.MinZ + 1) then
             return Locale.token("hq.reason.path")
         end
+        local secret = HQCatalog.SecretZone
+        if overlaps(x, z, w, d, secret.X, secret.Z, secret.W, secret.D) then
+            return Locale.token("hq.reason.secret")
+        end
         return nil
     end
     if floor >= 2 then
@@ -233,6 +237,10 @@ function HQLayout.canPlace(hq, level: number, itemId: string, x: number, z: numb
         end
         local other = HQLayout.slotsTaken(hq)[index]
         if other and other.Id ~= ignoreId then
+            return false, Locale.token("hq.reason.overlap")
+        end
+        -- the warden's own car's slot (a bay already standing there from an old save may stay)
+        if index == HQCatalog.PlayerCarSlot and not (other and other.Id == ignoreId) then
             return false, Locale.token("hq.reason.overlap")
         end
         return true, nil

@@ -1,20 +1,25 @@
 --!nonstrict
 --[[
-    TutorialService - the new-player guide. Short and fast: the player writes tickets within
-    seconds and has a working office within a couple of minutes. The steps follow what the
-    player actually does, so the guide can never get out of step with the game:
+    TutorialService - the new-player guide: the player's first work day (Shared/Onboarding).
+    It switches between the street and the office so there is always one small goal, and the
+    rewards are spread over ~15 minutes instead of all coming at once. The steps follow what
+    the player actually does, so the guide can never get out of step with the game:
 
       1 Inspect    walk to the car the arrow shows, press E (CarInspected)
       2 Decide     pick the right answer (the first car is always a Rare one: big reveal)
       3 Repair     hold E at the toolbox by the door: the uncle's run-down office gets its
                    new company sign (RepairSign, Config.Intro.RepairCost, Shared/Onboarding)
-      4 Desk       walk onto the green desk pad in your office (first desk is free)
-      5 Hire       hold E on the blue pad: hire your first office warden (free)
-      6 Property   open the property tablet and build something / change the look
-      7 Upgrade    buy a first upgrade
-      8 Level5     reach level 5
-      9 PatrolCar  buy a patrol car (GearChanged)
-     10 Level10    reach level 10 -> done
+      4 Patrol     write Config.Intro.PatrolTickets more tickets (Count); one driver runs back
+                   (DriverService, Config.Intro.PatrolRunnerAt)
+      5 Desk       walk onto the green desk pad in your office (first desk is free)
+      6 Hire       hold E on the blue pad: hire your first office warden (free)
+      7 Fixup      buy the first office repair at the toolbox (clear the junk): the first
+                   thing to save up for (RepairSign with a fixup id, data.HQ.Fixups)
+      8 Property   open the property tablet and build something / change the look
+      9 Upgrade    buy a first upgrade
+     10 Level5     reach level 5
+     11 PatrolCar  buy a patrol car (GearChanged)
+     12 Level10    reach level 10 -> done
 
     Progress is saved in data.Tutorial = { Step, Count, V, Graduated }; Step > #STEPS means
     finished. Graduated: after the guide Sgt. Max called the player back to the HQ, said his
@@ -47,22 +52,23 @@ local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local TutorialService = {}
 
-local VERSION = 4
-local STEPS = { "Inspect", "Decide", "Repair", "Desk", "Hire", "Property", "Upgrade", "Level5", "PatrolCar", "Level10" }
+local VERSION = 5
+local STEPS = Onboarding.STEPS
 TutorialService.STEPS = STEPS
-local INDEX = {}
-for index, id in STEPS do
-    INDEX[id] = index
-end
-assert(INDEX.Repair == Onboarding.REPAIR_STEP, "Onboarding.REPAIR_STEP must match TutorialService.STEPS")
+local INDEX = Onboarding.INDEX
 
--- Saves from older guides: step index there -> step index now. v2 -> v3, then v3 -> v4.
+-- Saves from older guides: step index there -> step index in the NEXT version (applied one
+-- version at a time: v2 -> v3 -> v4 -> v5).
 -- v2: Inspect, Decide, Three, Desk, Hire, Upgrade, Level5, PatrolCar, Level10
 -- v3: Inspect, Decide, Desk, Hire, Property, Upgrade, Level5, PatrolCar, Level10
+-- v4: Inspect, Decide, Repair, Desk, Hire, Property, Upgrade, Level5, PatrolCar, Level10
 local MIGRATE = {
     [2] = { 1, 2, 3, 3, 4, 6, 7, 8, 9 },
     -- a v3 save past Decide has its office already: it skips Repair (never run-down)
     [3] = { 1, 2, 4, 5, 6, 7, 8, 9, 10 },
+    -- v5 adds Patrol (after Repair) and Fixup (after Hire); a v4 save already past them goes on
+    -- from the same step it was on
+    [4] = { 1, 2, 3, 5, 6, 8, 9, 10, 11, 12 },
 }
 
 local function state(player)
@@ -154,8 +160,10 @@ local function catchUp(player)
             return
         end
         local ownsCar = false
+        -- only a car bought with money counts: a pass, Starter Pack or daily reward car must
+        -- not skip the step (the guide shows the shop and the first car purchase)
         for _, car in Gear.Cars do
-            if data.Owned and data.Owned[car.Id] then
+            if car.Cost > 0 and not car.Pass and not car.Exclusive and data.Owned and data.Owned[car.Id] then
                 ownsCar = true
             end
         end
@@ -172,7 +180,11 @@ local function catchUp(player)
         elseif step == "Desk" and hasDesk(data) then
             setStep(player, INDEX.Hire)
         elseif step == "Hire" and hasStaff(data) then
-            setStep(player, INDEX.Property)
+            setStep(player, INDEX.Fixup)
+        elseif step == "Fixup" and (PlotLayout.hqPlotOf(player) ~= PlotLayout.plotOf(player)
+            or next(data.HQ.Fixups or {}) ~= nil or Onboarding.pendingFixup(data.Level, data.HQ.Fixups) == nil) then
+            -- a repair is in already, the office is fixed (level), or it is a party owner's office
+            setStep(player, INDEX.Property, true)
         elseif step == "Property" and customised(data) then
             setStep(player, INDEX.Upgrade)
         elseif step == "Upgrade" and next(data.Upgrades) ~= nil then
@@ -202,11 +214,35 @@ local function decided(player, correct)
         advanceFrom(player, "Inspect")
         step = current(player)
     end
-    -- one decision is enough: straight on to the office (a wrong one teaches as well)
+    -- one decision is enough: on to the repair (a wrong one teaches as well)
     if step == "Decide" then
         advanceFrom(player, "Decide")
+    elseif step == "Patrol" and correct then
+        -- only right calls count: the step teaches the job, not luck
+        local tutorial = state(player)
+        tutorial.Count = (tutorial.Count or 0) + 1
+        if tutorial.Count >= Config.Intro.PatrolTickets then
+            advanceFrom(player, "Patrol")
+        else
+            GameEvents.fire("TutorialChanged", player)
+        end
     end
-    local _ = correct
+end
+
+-- Guide step Patrol: true when the case the player is inspecting now should have the
+-- scripted first runner (DriverService). Ticket number PatrolRunnerAt of the step.
+function TutorialService.runnerDue(player): boolean
+    local tutorial = state(player)
+    return tutorial ~= nil and STEPS[tutorial.Step] == "Patrol" and (tutorial.Count or 0) + 1 >= Config.Intro.PatrolRunnerAt
+        and not tutorial.RunnerShown
+end
+
+-- DriverService: the scripted runner happened (shown once per save).
+function TutorialService.runnerShown(player)
+    local tutorial = state(player)
+    if tutorial then
+        tutorial.RunnerShown = true
+    end
 end
 
 function TutorialService.visitInfo(player)
@@ -298,27 +334,46 @@ function TutorialService.start()
         return true
     end
 
-    -- Guide step Repair: the new company sign for the uncle's run-down office.
+    -- The toolbox by the uncle's office door (RepairController): with no argument the new
+    -- company sign (guide step Repair), with a fixup id the next office repair
+    -- (Config.Intro.Fixups, in order; guide step Fixup is the first one).
     local repairing = {} -- [player] = true while a repair is being paid (no double charge)
-    Remotes.getFunction("RepairSign").OnServerInvoke = function(player)
-        if current(player) ~= "Repair" or repairing[player] then
+    Remotes.getFunction("RepairSign").OnServerInvoke = function(player, fixupId)
+        if repairing[player] or (fixupId ~= nil and type(fixupId) ~= "string") then
             return { ok = false }
         end
         local _, data = state(player)
         local plot = PlotLayout.plotOf(player)
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        if not data or not plot or not root then
+        if not data or not plot or not root or PlotLayout.hqPlotOf(player) ~= plot then
             return { ok = false }
+        end
+        local fixup = nil
+        if fixupId == nil then
+            if current(player) ~= "Repair" then
+                return { ok = false }
+            end
+        else
+            -- never the sign's job first: the sign comes before any other repair
+            fixup = Onboarding.nextFixup(data.Level or 1, data.HQ.Fixups)
+            if current(player) and INDEX[current(player)] <= INDEX.Repair or not fixup or fixup.Id ~= fixupId then
+                return { ok = false }
+            end
         end
         local kit = PlotLayout.point(plot, Onboarding.kitPoint(data.Level or 1))
         local offset = root.Position - kit
         if Vector2.new(offset.X, offset.Z).Magnitude > Onboarding.REPAIR_DISTANCE then
             return { ok = false, reason = Locale.token("repair.too_far") }
         end
-        local cost = Config.Intro.RepairCost
+        local cost = if fixup then fixup.Cost else Config.Intro.RepairCost
         repairing[player] = true
         local paid = EconomyService.spend(player, cost)
-        if paid then
+        if paid and fixup then
+            data.HQ.Fixups = data.HQ.Fixups or {}
+            data.HQ.Fixups[fixup.Id] = true
+            GameEvents.fire("HQChanged", player)
+            advanceFrom(player, "Fixup")
+        elseif paid then
             advanceFrom(player, "Repair")
         end
         repairing[player] = nil

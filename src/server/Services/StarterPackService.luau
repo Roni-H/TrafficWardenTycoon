@@ -76,7 +76,9 @@ function StarterPackService.setup(player)
             return
         end
     end
-    if not (data.StarterPack and data.StarterPack.Granted) then
+    -- no pass yet: the offer opens by itself only in Studio (live it would say 'Coming soon')
+    local onSale = S.GamePassId > 0 or RunService:IsStudio()
+    if onSale and not (data.StarterPack and data.StarterPack.Granted) then
         -- the client shows it once the intro is over
         Remotes.get("StarterPackOpen"):FireClient(player)
     end
