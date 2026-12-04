@@ -50,6 +50,7 @@ local AssistantFolder = Client:WaitForChild("Assistant")
 local AssistantRig = require(AssistantFolder:WaitForChild("AssistantRig"))
 local DialoguePanel = require(AssistantFolder:WaitForChild("DialoguePanel"))
 local Util = Client:WaitForChild("Util")
+local CameraHandback = require(Util:WaitForChild("CameraHandback"))
 local CharacterLock = require(Util:WaitForChild("CharacterLock"))
 local ClientState = require(Util:WaitForChild("ClientState"))
 local FrameBudget = require(Util:WaitForChild("FrameBudget"))
@@ -746,8 +747,8 @@ local function goodbye()
             Remotes.getFunction("AssistantGraduate"):InvokeServer()
         end)
     end)
-    camera.CameraType = Enum.CameraType.Custom
-    camera.FieldOfView = savedFov
+    -- back to Roblox's own start view behind the warden (not Max's last shot)
+    CameraHandback.restore(1.2, savedFov)
     hideConnection:Disconnect()
     for child in hidden do
         if child.Parent then

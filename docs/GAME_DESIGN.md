@@ -180,8 +180,8 @@ palvelin `SecretService` + remote `OpenSecret`, client `SecretController`). Joka
    rakentaa). Ei näy ennen kuin kassakaappi on auki JA taso 15 saavutettu; silloin se ilmestyy kerralla
    (ilmoitus + kultainen ääriviiva): multalaikku, punainen X, multakasa ja lapio. Kaivetaan 4 E-painalluksella. Arkku nousee maasta:
    $7 500, nimikyltti TREASURE HUNTER ja kultainen avain.
-3. **Sedän holvi** 2. kerroksen etugallerialla atriumin oikealla puolella (AtriumKeep: sinne ei voi
-   rakentaa), näkyy kun toimistolla on 2. kerros (taso 20). Ilman avainta "🔑 NEEDS A KEY". Tasolla 25:
+3. **Sedän holvi** 2. kerroksen etukulmassa atriumin oikealla puolella, ovi portaille päin
+   (`HQCatalog.VaultKeep`: sinne ei voi rakentaa), näkyy kun toimistolla on 2. kerros (taso 20). Ilman avainta "🔑 NEEDS A KEY". Tasolla 25:
    $25 000, 2x raha 20 min ja aura Uncle's Gold. Viimeinen lappu vihjaa jatkosta.
 
 Avattu salaisuus häivytetään show'n jälkeen eikä palaa (`data.Secrets` muistaa sen myös ylennyksen

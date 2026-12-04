@@ -673,7 +673,12 @@ Kukin pois päältä GameSettingsissä, kaikki kerralla takaisin:
 - [x] Avattu salaisuus (kaappi, arkku, holvi) häivytetään show'n jälkeen ja jää pois (`SecretController`)
 - [x] Oman HQ:n kelluvat tekstit (padit, autotallipaikat, salaisuudet, tyhjä autotalli) näkyvät vain
       omalla tontilla (`Util/HQLabels`, `PlotLayout.plotAt`). Testattu Studiossa: tontilta pois → piiloon
-- [x] Kamera: Robloxin oletus (12,5 studia, ei omaa kamerakoodia; CameraGuard poistettu jo aiemmin)
+- [x] Kamera: intro ja Maxin hyvästit jättivät oman kuvakulmansa (15° / Maxin viimeinen kuva).
+      `Util/CameraHandback` palauttaa Robloxin oman aloituskameran (12,5 studia, 5°); testattu Studiossa
+- [x] Sedän holvi pois kapealta etuparvelta: 2. kerroksen etukulmaan atriumin oikealle puolelle (x 24),
+      paikka varattu rakentamiselta (`HQCatalog.VaultKeep`, `HQLayout`). Ei testattu tasolla 20
+- [x] Liikenneautojen ja parkkiin ajavien autojen renkaat pyörivät (`Traffic/Wheels`: renkaat korin
+      leivottujen renkaiden päälle, pyörivät ajetun matkan mukaan). Testattu Studiossa molemmille
 - [ ] Playtest: salaisuuden avaus tasolla 10 oikealla datalla (häviääkö kaappi siististi)
 - [x] `ComboBonusPerStep` 0,05 / `ComboMaxSteps` 6: oikeat ratkaisut putkeen maksavat +5 % per askel
       (max +30 %), virhe tai karannut kuski nollaa (ViolationService, palvelin laskee). Tuloskortti näyttää "🔥+15%"

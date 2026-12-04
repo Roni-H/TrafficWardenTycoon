@@ -33,9 +33,11 @@ end
 -- Footprints (studs) of the pieces, so HQExterior can keep them free.
 Secrets.SAFE_SIZE = Vector3.new(4, 5, 3.4) * (Config.Secrets.SafeScale or 1)
 Secrets.DIG_SIZE = Vector3.new(7, 3, 7)
--- The vault stands on the front gallery of the 2nd storey, right of the atrium's hole, in the
--- part HQLayout keeps free (HQCatalog.AtriumKeep), so no item is ever built there.
-local VAULT_X, VAULT_Z = 14.8, 64.2
+-- The vault stands in the 2nd storey's front corner right of the atrium's hole, its door
+-- towards the stairs, in the part HQLayout keeps free (HQCatalog.VaultKeep). The middle of
+-- that zone; z from the stage's front wall (the box is 4.4 long along z once turned).
+local VAULT_X = (HQCatalog.VaultKeep.X + HQCatalog.VaultKeep.W / 2) * HQCatalog.CellSize
+local VAULT_FROM_FRONT = 4.2 -- clear of the front wall (the last usable cell ends 2 studs before it)
 -- The X on the front yard's grass, in its corner on the -x side by the street: the middle of
 -- HQCatalog.SecretZone, which HQLayout keeps free of the player's yard items.
 local zone = HQCatalog.SecretZone
@@ -61,7 +63,7 @@ function Secrets.point(id: string, level: number): Vector3?
         if HQLayout.floorsFor(level) < 2 then
             return nil
         end
-        return Vector3.new(VAULT_X, HQCatalog.floorY(2), -VAULT_Z)
+        return Vector3.new(VAULT_X, HQCatalog.floorY(2), -(depthFor(level) - VAULT_FROM_FRONT))
     end
     return nil
 end

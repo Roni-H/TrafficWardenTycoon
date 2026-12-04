@@ -200,6 +200,10 @@ local function blockedBy(hq, level: number, floor: number, x: number, z: number,
         if overlaps(x, z, w, d, keep.X, keep.Z, keep.W, keep.D) then
             return Locale.token("hq.reason.atrium")
         end
+        local vault = HQCatalog.VaultKeep
+        if floor == 2 and overlaps(x, z, w, d, vault.X, bounds.MaxZ - vault.D + 1, vault.W, vault.D) then
+            return Locale.token("hq.reason.secret")
+        end
     elseif HQLayout.hasStairs(level) then
         local stairs = HQCatalog.StairZone
         if overlaps(x, z, w, d, stairs.X, stairs.Z, stairs.W, stairs.D) then

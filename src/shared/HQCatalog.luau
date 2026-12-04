@@ -152,6 +152,11 @@ HQCatalog.StairZone = { X = -9, Z = 15, W = 3, D = 18 }
 -- plus the walkway past the stairs to the front gallery). Void in studs: x -18..18, z 30..62.
 HQCatalog.Atrium = { X = -9, Z = 15, W = 18, D = 16 }
 HQCatalog.AtriumKeep = { X = -12, Z = 14, W = 21, D = 19 }
+-- Uncle's vault (Shared/Secrets) on the 2nd storey: the front corner right of the atrium's
+-- hole, door towards the stairs. Cells x X .. X + W - 1, the last D cells before the front
+-- wall (so it moves with the stage's depth). Nothing is built there on storey 2.
+-- Until 12/2026 it stood on the narrow front gallery, squeezed against the railing.
+HQCatalog.VaultKeep = { X = 10, W = 4, D = 4 }
 -- The side door in the +X wall (the garage side): cells Z .. Z + D - 1 next to that wall.
 HQCatalog.SideDoor = { Z = 4, D = 4 }
 -- The front yard by the street (cells, inclusive): z 86..104 studs from the back wall. It is

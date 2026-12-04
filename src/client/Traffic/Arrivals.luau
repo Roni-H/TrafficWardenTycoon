@@ -12,6 +12,7 @@
     While a car drives in, its solid parts don't collide on this client (a moving anchored
     car would shove the player around). Collision comes back once it is parked and the
     player is not standing inside it, so nobody gets stuck in a car that parked on them.
+    While it drives, spinning wheels (Traffic/Wheels) cover the body's baked ones.
 
         Arrivals.start()   -- watches Workspace.Violations
         Arrivals.step(dt)  -- every frame (LifeController)
@@ -24,8 +25,28 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Roads = require(Shared:WaitForChild("Roads"))
+local Wheels = require(script.Parent:WaitForChild("Wheels"))
 
 local L = Config.Life
+
+-- the spinning wheels of the cars on the move (Wheels), gone again once parked
+local wheelFolder = nil
+local function wheelsFor(model)
+    local body = model.PrimaryPart or model:FindFirstChild("Body")
+    if not body then
+        return nil
+    end
+    if not (wheelFolder and wheelFolder.Parent) then
+        wheelFolder = Instance.new("Folder")
+        wheelFolder.Name = "ArrivalWheels"
+        wheelFolder.Parent = Workspace
+    end
+    local set = Wheels.add(body, wheelFolder)
+    if set then
+        set.Body = body
+    end
+    return set
+end
 
 local Arrivals = {}
 
@@ -146,6 +167,7 @@ local function begin(model)
         Final = final,
         GroundY = ground.Position.Y,
         Solid = ghost(model),
+        Wheels = wheelsFor(model),
     }
     Arrivals.step(0)
 end
@@ -176,12 +198,14 @@ function Arrivals.step(_dt)
     end
     for model, state in driving do
         if not model.Parent then
+            Wheels.remove(state.Wheels)
             driving[model] = nil
             continue
         end
         local t = math.clamp((os.clock() - state.Started) / state.Duration, 0, 1)
         if t >= 1 then
             model:PivotTo(state.Final)
+            Wheels.remove(state.Wheels) -- parked: the body's own wheels are right under them
             driving[model] = nil
             parked[model] = state.Solid
             continue
@@ -195,6 +219,9 @@ function Arrivals.step(_dt)
         end
         local ground = CFrame.lookAt(Vector3.new(position.X, state.GroundY, position.Z), Vector3.new(position.X, state.GroundY, position.Z) + heading.Unit)
         model:PivotTo(ground * state.Offset)
+        if state.Wheels then
+            Wheels.place(state.Wheels, state.Wheels.Body.CFrame)
+        end
     end
 end
 
@@ -226,6 +253,7 @@ function Arrivals.replay(model, seconds)
         Final = final,
         GroundY = ground.Position.Y,
         Solid = ghost(model),
+        Wheels = wheelsFor(model),
     }
     Arrivals.step(0)
     return points[1], points[#points]

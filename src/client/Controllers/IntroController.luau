@@ -51,6 +51,7 @@ local Util = Client:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
 local Sfx = require(Util:WaitForChild("Sfx"))
 local UiBus = require(Util:WaitForChild("UiBus"))
+local CameraHandback = require(Util:WaitForChild("CameraHandback"))
 local CharacterLock = require(Util:WaitForChild("CharacterLock"))
 local Arrivals = require(Client:WaitForChild("Traffic"):WaitForChild("Arrivals"))
 
@@ -469,14 +470,8 @@ function IntroController.play()
                 warn("[Intro] assistant welcome failed:", result)
             end
         end
-        local back = rootPart and rootPart.Parent
-            and CFrame.lookAt(rootPart.Position - rootPart.CFrame.LookVector * 13 + Vector3.new(0, 5, 0), rootPart.Position + Vector3.new(0, 1.5, 0))
-        if back then
-            local t = tween(camera, if skipped then 0.5 else HANDOVER, { CFrame = back, FieldOfView = oldFov }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-            t.Completed:Wait()
-        end
-        camera.FieldOfView = oldFov
-        camera.CameraType = Enum.CameraType.Custom
+        -- back to exactly Roblox's own start view (not a view of our own: Custom keeps it)
+        CameraHandback.restore(if skipped then 0.5 else HANDOVER, oldFov)
         hideConnection:Disconnect()
         for child in hidden do
             if child.Parent then
