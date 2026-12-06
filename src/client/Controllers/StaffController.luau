@@ -27,8 +27,10 @@ local Format = require(Shared:WaitForChild("Format"))
 local Util = script.Parent.Parent:WaitForChild("Util")
 local ClientState = require(Util:WaitForChild("ClientState"))
 local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
+local Graphics = require(Util:WaitForChild("Graphics"))
 
 local MAX_WARDENS = 12 -- field wardens drawn at once (office staff sit at their desks)
+local MAX_WARDENS_LIGHT = 6 -- ... on a phone / the Performance graphics setting
 local SHOW_RADIUS = 320
 -- hidden only a bit further out than shown, so a warden walking along the edge doesn't
 -- flicker in and out (and reload its animations) every frame
@@ -47,6 +49,8 @@ local StaffController = {}
 
 local folder
 local wardens = {} -- [name] = warden
+local rates = {} -- [name] = what that warden earns per second after wages (CompanyService.summary)
+local POP_MAX_SECONDS = 30 -- a pop never claims more than this much time (the warden was out of sight)
 local spotsByArea = {} -- [areaId] = { spot info }
 
 local function part(model, name, size, color, material)
@@ -213,12 +217,18 @@ local function dropTracks(warden)
     warden.Walk, warden.Idle, warden.WasWalking, warden.TracksLoaded = nil, nil, nil, nil
 end
 
--- "+$" over the warden's head when a ticket is written.
+-- "+$" over the warden's head when a ticket is written: what this warden earned since the
+-- last pop at their own rate, the same per-warden Rate the desk wardens' pops use.
 local function popTicket(warden)
-    local income = ClientState.get("Income") or 0
-    local company = ClientState.get("Company")
-    local staff = math.max(company and company.Staff and #company.Staff or 1, 1)
-    local amount = math.max(math.floor(income / staff / 6 + 0.5), 5)
+    local now = os.clock()
+    local elapsed = math.min(now - (warden.LastPop or now - 10), POP_MAX_SECONDS)
+    warden.LastPop = now
+    warden.Owed = (warden.Owed or 0) + (rates[warden.Name] or 0) * elapsed
+    local amount = math.floor(warden.Owed)
+    if amount < 1 then
+        return
+    end
+    warden.Owed -= amount
     local gui = Instance.new("BillboardGui")
     gui.Size = UDim2.fromOffset(140, 34)
     gui.StudsOffsetWorldSpace = Vector3.new(0, 3.5, 0)
@@ -370,13 +380,18 @@ local function newWarden(name, area)
     return warden
 end
 
+local function maxWardens()
+    return if Graphics.light() then MAX_WARDENS_LIGHT else MAX_WARDENS
+end
+
 local function sync()
     local company = ClientState.get("Company")
     local staff = company and company.Staff or {}
     local wanted = {}
     local count = 0
     for _, member in staff do
-        if member.Role == "Field" and member.OnDuty and member.AreaId and count < MAX_WARDENS then
+        rates[member.Name] = member.Rate or 0
+        if member.Role == "Field" and member.OnDuty and member.AreaId and count < maxWardens() then
             wanted[member.Name] = member.AreaId
             count += 1
         end
@@ -412,6 +427,7 @@ function StaffController.start()
     task.defer(function()
         collectSpots()
         ClientState.observe("Company", sync)
+        Graphics.Changed:Connect(sync)
         sync()
         -- more bays stream in: a warden that had nowhere to stand can start now
         local pending = false

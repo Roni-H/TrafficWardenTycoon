@@ -505,7 +505,8 @@ end
 
 -- Tickets per company hour for one employee, and the area they work (nil = not working:
 -- no area or a locked one). Vehicle wear is the tick's business, not this function's.
-local function employeeRate(player, company, employee)
+-- `stats` = StatService.getAll(player), passed in so a loop over the staff reads it once.
+local function employeeRate(player, company, employee, stats)
     local area = employee.AreaId and areasById[employee.AreaId]
     local areaState = area and company.Areas[area.Id]
     if not area or not areaState or not areaState.Unlocked then
@@ -521,13 +522,17 @@ local function employeeRate(player, company, employee)
     local level = levelOf(player)
     local untilLevel = C.EarlyBoostUntil or 1
     local early = 1 + ((C.EarlyBoost or 1) - 1) * math.clamp((untilLevel - level) / math.max(untilLevel - 1, 1), 0, 1)
+    stats = stats or StatService.getAll(player)
+    -- Field wardens walk faster through the bays (FieldOutput) and get the cars first; desk
+    -- wardens get the office's machines instead (OfficeOutput: coffee, control room, ...).
+    local roleOutput = if roleOf(employee) == "Field" then C.FieldOutput or 1 else stats.OfficeOutput or 1
     local rate = C.BaseTicketsPerHour
         * early
         * C.Levels[employee.Level].Productivity
-        * (if roleOf(employee) == "Field" then C.FieldOutput or 1 else 1)
+        * roleOutput
         * (1 + bonus)
         * (1 - 0.06 * (area.Difficulty - 1))
-        * StatService.get(player, "EmployeeOutput")
+        * stats.EmployeeOutput
     return rate, area, vehicle
 end
 
@@ -544,6 +549,36 @@ local function averageReward(player)
     return if total > 0 then weighted / total else 0
 end
 
+-- Expected money per company hour from one employee: what their tickets bring in on average
+-- (before money boosts) and their salary. `reward` = averageReward x reputation. The tick,
+-- offline pay, the HUD's income and the "+$" pops over the staff all use this, so what the
+-- player sees is what the server pays.
+local function expectedHourly(player, company, employee, stats, reward)
+    local rate, area = employeeRate(player, company, employee, stats)
+    local gross = if area then rate * reward * area.IncomeMultiplier else 0
+    return gross, C.Levels[employee.Level].Salary, area ~= nil
+end
+
+-- Net income per real minute of the whole staff, without timed boosts or passes (cash packs
+-- are priced from this, so it must not jump while a boost runs). Never below 0.
+function CompanyService.incomePerMinute(player): number
+    local company = getCompany(player)
+    if not company or #company.Employees == 0 then
+        return 0
+    end
+    local stats = StatService.getAll(player)
+    local reward = averageReward(player) * reputationMultiplier(company)
+    local now = clock()
+    local net = 0
+    for _, employee in company.Employees do
+        if isOnShift(employee, now) then
+            local gross, salary = expectedHourly(player, company, employee, stats, reward)
+            net += gross - salary
+        end
+    end
+    return math.max(math.floor(net * 60 / HOUR_SECONDS + 0.5), 0)
+end
+
 -- Offline earnings (MonetizationService decides how long and what share) ------------------
 
 -- Pays the staff's expected net income (tickets minus wages, no tickets / complaints / wear
@@ -553,18 +588,20 @@ function CompanyService.payOffline(player, seconds, share)
     if not company or #company.Employees == 0 or seconds <= 0 then
         return 0, 0
     end
+    local stats = StatService.getAll(player)
     local reward = averageReward(player) * reputationMultiplier(company)
+    local multiplier = EconomyService.moneyMultiplier(player)
     local net, staff = 0, 0
     for _, employee in company.Employees do
-        local rate, area = employeeRate(player, company, employee)
-        if area then
+        local gross, salary, working = expectedHourly(player, company, employee, stats, reward)
+        if working then
             staff += 1
-            net += rate * reward * area.IncomeMultiplier
         end
-        net -= C.Levels[employee.Level].Salary
+        -- boosts multiply the tickets, not the wages (as in the tick)
+        net += gross * multiplier - salary
     end
     local hours = seconds / HOUR_SECONDS
-    local amount = math.floor(math.max(net, 0) * hours * share * EconomyService.moneyMultiplier(player) + 0.5)
+    local amount = math.floor(math.max(net, 0) * hours * share + 0.5)
     if amount <= 0 or staff == 0 then
         return 0, staff
     end
@@ -593,6 +630,7 @@ local function tick(player)
     end
 
     local salaries, upkeep, income, written = 0, 0, 0, 0
+    local stats = StatService.getAll(player)
     for _, employee in company.Employees do
         employee.OnShift = isOnShift(employee, now)
         if not employee.OnShift then
@@ -600,7 +638,7 @@ local function tick(player)
         end
         salaries += C.Levels[employee.Level].Salary
 
-        local rate, area, vehicle = employeeRate(player, company, employee)
+        local rate, area, vehicle = employeeRate(player, company, employee, stats)
         if not area then
             continue
         end
@@ -735,6 +773,26 @@ local function cycleArea(company, employee)
         end
     end
     return false
+end
+
+-- Staff without a district earn nothing but are still paid. Put each of them in the first
+-- unlocked district with room (a hire when every district was full, a district unlocked
+-- later, an old save). Returns true if anyone moved.
+local function assignIdle(company)
+    local moved = false
+    for _, employee in company.Employees do
+        if not employee.AreaId then
+            for _, area in C.Areas do
+                local state = company.Areas[area.Id]
+                if state and state.Unlocked and employeesInArea(company, area.Id) < area.Capacity then
+                    employee.AreaId = area.Id
+                    moved = true
+                    break
+                end
+            end
+        end
+    end
+    return moved
 end
 
 local ACTIONS = {}
@@ -934,6 +992,7 @@ function ACTIONS.unlockArea(player, company, args)
         return false, noMoney(area.UnlockCost)
     end
     company.Areas[area.Id] = { Unlocked = true, Tickets = 0, Income = 0 }
+    assignIdle(company) -- whoever waited for room starts here at once
     return true, K("done.area", { name = K("area." .. area.Id) })
 end
 
@@ -1313,6 +1372,8 @@ function CompanyService.setup(player)
     if #data.Company.Candidates == 0 then
         refreshCandidates(data.Company)
     end
+    -- saves from before the bigger districts (or with a district unlocked while full)
+    assignIdle(data.Company)
     changed(player)
 end
 
@@ -1404,11 +1465,25 @@ function CompanyService.summary(player)
             open += 1
         end
     end
-    -- Who works for the company, for the wardens walking in the city (client).
+    -- Who works for the company, for the wardens walking in the city and the desks (client).
+    -- Rate = what this one earns per real second after wages, boosts included: the "+$" pops
+    -- over each warden show exactly this, so an office and a field warden compare honestly.
     local staff = {}
     local now = clock()
+    local stats = StatService.getAll(player)
+    local reward = averageReward(player) * reputationMultiplier(company)
+    local multiplier = EconomyService.moneyMultiplier(player)
     for _, employee in company.Employees do
-        table.insert(staff, { Name = employee.Name, AreaId = employee.AreaId, OnDuty = isOnShift(employee, now), Role = roleOf(employee) })
+        local onDuty = isOnShift(employee, now)
+        local gross, salary = expectedHourly(player, company, employee, stats, reward)
+        local rate = if onDuty then math.max(gross * multiplier - salary, 0) / HOUR_SECONDS else 0
+        table.insert(staff, {
+            Name = employee.Name,
+            AreaId = employee.AreaId,
+            OnDuty = onDuty,
+            Role = roleOf(employee),
+            Rate = math.floor(rate * 100 + 0.5) / 100,
+        })
     end
     return {
         Version = versions[player] or 0,

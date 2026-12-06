@@ -326,7 +326,7 @@ HQCatalog.Items = {
     },
     Coffee = {
         Icon = "\u{2615}", Category = "Machine", W = 2, D = 1, UnlockLevel = 5, Max = 2,
-        Cost = 220, CostGrowth = 2, Effects = { EmployeeOutput = { Bonus = 0.05 } },
+        Cost = 220, CostGrowth = 2, Effects = { OfficeOutput = { Bonus = 0.05 } },
         Parts = {
             { V(3.8, 3, 1.8), V(0, 1.5, 0), WOOD, M.WoodPlanks }, { V(1.4, 1.8, 1.2), V(-0.8, 3.9, 0.1), DARK },
             { V(0.5, 0.6, 0.5), V(-0.8, 3.4, -0.4), WHITE }, { V(0.4, 0.5, 0.4), V(0.7, 3.25, 0), WHITE }, { V(0.4, 0.5, 0.4), V(1.3, 3.25, 0), YELLOW },
@@ -374,7 +374,7 @@ HQCatalog.Items = {
     },
     ControlRoom = {
         Icon = "\u{1F4FA}", Category = "Machine", W = 5, D = 3, UnlockLevel = 31, Max = 3,
-        Cost = 5200, CostGrowth = 1.8, Effects = { EmployeeOutput = { Bonus = 0.1 } },
+        Cost = 5200, CostGrowth = 1.8, Effects = { OfficeOutput = { Bonus = 0.1 } },
         Parts = {
             { V(9.4, 5.6, 0.4), V(0, 5.4, 2.5), DARK }, { V(2.8, 2.3, 0.1), V(-3, 6.7, 2.25), SCREEN, M.Neon }, { V(2.8, 2.3, 0.1), V(0, 6.7, 2.25), GREEN, M.Neon }, { V(2.8, 2.3, 0.1), V(3, 6.7, 2.25), SCREEN, M.Neon },
             { V(2.8, 2.3, 0.1), V(-3, 4.1, 2.25), GREEN, M.Neon }, { V(2.8, 2.3, 0.1), V(0, 4.1, 2.25), SCREEN, M.Neon }, { V(2.8, 2.3, 0.1), V(3, 4.1, 2.25), GREEN, M.Neon },
@@ -441,7 +441,7 @@ HQCatalog.Items = {
     },
     DispatchConsole = {
         Icon = "\u{1F4FB}", Category = "Work", W = 4, D = 2, UnlockLevel = 18, Max = 2,
-        Cost = 3000, CostGrowth = 1.8, Effects = { EmployeeOutput = { Bonus = 0.06 } },
+        Cost = 3000, CostGrowth = 1.8, Effects = { OfficeOutput = { Bonus = 0.06 } },
         Parts = {
             { V(7.8, 2.6, 2.2), V(0, 1.3, 0.8), DARK, M.Metal }, { V(7.8, 0.2, 2.4), V(0, 2.7, 0.7), METAL, M.Metal },
             { V(2.4, 1.8, 0.2), V(-2.6, 4, 1.7), BLACK }, { V(2.4, 1.8, 0.2), V(0, 4, 1.7), BLACK }, { V(2.4, 1.8, 0.2), V(2.6, 4, 1.7), BLACK },
@@ -477,7 +477,7 @@ HQCatalog.Items = {
     -- Machines -----------------------------------------------------------------------------
     VendingMachine = {
         Icon = "\u{1F964}", Category = "Machine", W = 2, D = 1, UnlockLevel = 4, Max = 2,
-        Cost = 350, CostGrowth = 1.6, Effects = { EmployeeOutput = { Bonus = 0.02 } }, Light = V(-0.4, 3.8, -0.92),
+        Cost = 350, CostGrowth = 1.6, Effects = { OfficeOutput = { Bonus = 0.02 } }, Light = V(-0.4, 3.8, -0.92),
         Parts = {
             { V(3.6, 6.6, 1.8), V(0, 3.3, 0), RED }, { V(2.4, 4.4, 0.1), V(-0.4, 3.8, -0.92), RGB(170, 225, 255), M.Glass },
             { V(0.8, 2, 0.1), V(1.3, 3.8, -0.92), BLACK }, { V(2.4, 0.6, 0.1), V(-0.4, 1, -0.92), BLACK },
@@ -486,7 +486,7 @@ HQCatalog.Items = {
     },
     Kitchenette = {
         Icon = "\u{1F37D}\u{FE0F}", Category = "Machine", W = 4, D = 1, UnlockLevel = 8, Max = 1,
-        Cost = 800, CostGrowth = 1, Effects = { EmployeeOutput = { Bonus = 0.03 } },
+        Cost = 800, CostGrowth = 1, Effects = { OfficeOutput = { Bonus = 0.03 } },
         Parts = {
             { V(7.8, 3, 1.8), V(0, 1.5, 0), WHITE }, { V(8, 0.25, 2), V(0, 3.1, 0), DARK, M.Slate },
             { V(1.8, 0.1, 1.2), V(-1.8, 3.25, 0), METAL, M.Metal }, { V(0.2, 0.8, 0.2), V(-1.8, 3.6, 0.6), METAL, M.Metal },

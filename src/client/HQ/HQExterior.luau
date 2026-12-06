@@ -49,7 +49,6 @@ end
 
 -- Building helpers --------------------------------------------------------------------
 
-local animated = {} -- moving pieces of the current build (see animate)
 local ctx -- the build in progress: { Ground, Roof, W, D, HalfW, Front, LeftW, RoofY, Level, Tiers, Name }
 
 local function world(x, y, z)
@@ -1199,53 +1198,61 @@ function HQExterior.build(info)
         end
     end
     ctx, claims, region = nil, nil, nil
-    -- remember the few pieces that move, so animate() never walks the whole building
-    animated = {}
+    -- The few pieces that move, with their attributes read once, so animate() never walks
+    -- the whole building. Returned to the caller: every office on the map has its own list
+    -- (one shared list used to belong to whichever office was built last, which then
+    -- animated once per office - six times too fast - while the others stood still).
+    local animated = {}
     for _, folder in { info.Ground, info.Roof } do
         for _, p in folder:GetChildren() do
-            if p:IsA("BasePart") and (p:GetAttribute("Spin") or p:GetAttribute("Sweep") or p:GetAttribute("Laser") or p:GetAttribute("Wave")) then
-                table.insert(animated, p)
+            if p:IsA("BasePart") then
+                local spin, sweep, laser, wave = p:GetAttribute("Spin"), p:GetAttribute("Sweep"), p:GetAttribute("Laser"), p:GetAttribute("Wave")
+                if spin or sweep or laser or wave then
+                    local entry = { Part = p, Spin = spin, Sweep = sweep, Laser = laser, Wave = wave, Beams = {} }
+                    if sweep or laser then
+                        for _, child in p:GetChildren() do
+                            if child:IsA("Attachment") and child.Position.Y > 10 then
+                                table.insert(entry.Beams, child)
+                            end
+                        end
+                    end
+                    table.insert(animated, entry)
+                end
             end
         end
     end
+    return animated
 end
 
 -- Small animations: flags wave, sculptures spin, searchlights sweep, lasers dance.
-function HQExterior.animate(ground, roof, now)
-    local _ = ground and roof
-    do
-        for _, p in animated do
-            if not p.Parent then
-                continue
+-- `animated` = the list build() returned for this office.
+function HQExterior.animate(animated, now)
+    for _, entry in animated do
+        local p = entry.Part
+        if not p.Parent then
+            continue
+        end
+        if entry.Spin then
+            p.CFrame = p.CFrame * CFrame.Angles(0, entry.Spin * 0.05, 0)
+        end
+        if entry.Sweep then
+            local position = V(math.sin(now * 0.6 * entry.Sweep) * 60, 120, math.cos(now * 0.6) * 40 - 20)
+            for _, beam in entry.Beams do
+                beam.Position = position
             end
-            local spin = p:GetAttribute("Spin")
-            if spin then
-                p.CFrame = p.CFrame * CFrame.Angles(0, spin * 0.05, 0)
+        end
+        if entry.Laser then
+            local laser = entry.Laser
+            local position = V(math.sin(now * (1 + laser * 0.4)) * 50, 90, math.cos(now * (0.8 + laser * 0.3)) * 50 - 30)
+            for _, beam in entry.Beams do
+                beam.Position = position
             end
-            local sweep = p:GetAttribute("Sweep")
-            if sweep then
-                for _, child in p:GetChildren() do
-                    if child:IsA("Attachment") and child.Position.Y > 10 then
-                        child.Position = V(math.sin(now * 0.6 * sweep) * 60, 120, math.cos(now * 0.6) * 40 - 20)
-                    end
-                end
-            end
-            local laser = p:GetAttribute("Laser")
-            if laser then
-                for _, child in p:GetChildren() do
-                    if child:IsA("Attachment") and child.Position.Y > 10 then
-                        child.Position = V(math.sin(now * (1 + laser * 0.4)) * 50, 90, math.cos(now * (0.8 + laser * 0.3)) * 50 - 30)
-                    end
-                end
-            end
-            if p:GetAttribute("Wave") then
-                local base = p:GetAttribute("BaseCF")
-                if not base then
-                    p:SetAttribute("BaseCF", p.CFrame)
-                    base = p.CFrame
-                end
-                p.CFrame = base * CFrame.Angles(0, math.sin(now * 2 + p.Position.X) * 0.15, 0)
-            end
+        end
+        if entry.Wave then
+            -- the resting pose is taken on the first frame: the renderer moves the build onto
+            -- its plot after build() returns
+            entry.Base = entry.Base or p.CFrame
+            p.CFrame = entry.Base * CFrame.Angles(0, math.sin(now * 2 + entry.Base.Position.X) * 0.15, 0)
         end
     end
 end

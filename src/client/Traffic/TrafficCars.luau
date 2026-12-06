@@ -7,8 +7,8 @@
     another car, take crossings in turns (one street at a time, never through each other)
     and stop for people and patrol cars in front of them.
 
-    Cost: one anchored, non-colliding MeshPart per car plus 16 small wheel parts (Wheels:
-    they spin), all moved with one BulkMoveTo a frame;
+    Cost: one anchored, non-colliding MeshPart per car (wheels baked in; spinning wheel parts
+    laid over them looked bolted on, so they were dropped), all moved with one BulkMoveTo a frame;
     cars further than CarRadius from the camera are recycled and new ones start out of
     sight (CarSpawnMin). Phones and low graphics settings get fewer cars.
 
@@ -24,7 +24,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Roads = require(Shared:WaitForChild("Roads"))
 local Graphics = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Graphics"))
-local Wheels = require(script.Parent:WaitForChild("Wheels"))
 
 local L = Config.Life
 local SCALE = Config.Violations.CarScale or 0.75
@@ -198,7 +197,6 @@ local function spawnCar(near)
                     Cruise = L.CarSpeed * random:NextNumber(0.85, 1.1),
                     Stopped = 0,
                     Event = near ~= nil,
-                    Wheels = Wheels.add(body, folder), -- spinning wheels over the baked ones
                 }
                 enterStreet(car, from, link)
                 car.S = s
@@ -272,7 +270,6 @@ function TrafficCars.step(dt)
         if stuck or (position - cameraPosition).Magnitude > limit then
             leaveCrossing(car)
             car.Body:Destroy()
-            Wheels.remove(car.Wheels)
             table.remove(cars, index)
         end
     end
@@ -375,7 +372,6 @@ function TrafficCars.step(dt)
         local frame = CFrame.lookAt(at, at + heading) * car.Flip
         table.insert(parts, car.Body)
         table.insert(frames, frame)
-        Wheels.collect(car.Wheels, frame, parts, frames)
     end
     if #parts > 0 then
         Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)

@@ -678,7 +678,9 @@ Kukin pois päältä GameSettingsissä, kaikki kerralla takaisin:
 - [x] Sedän holvi pois kapealta etuparvelta: 2. kerroksen etukulmaan atriumin oikealle puolelle (x 24),
       paikka varattu rakentamiselta (`HQCatalog.VaultKeep`, `HQLayout`). Ei testattu tasolla 20
 - [x] Liikenneautojen ja parkkiin ajavien autojen renkaat pyörivät (`Traffic/Wheels`: renkaat korin
-      leivottujen renkaiden päälle, pyörivät ajetun matkan mukaan). Testattu Studiossa molemmille
+      leivottujen renkaiden päälle, pyörivät ajetun matkan mukaan). Testattu Studiossa molemmille.
+      **Poistettu 6.12.2026**: päälle lisätyt renkaat näyttivät irrallisilta (korin ulkoreunassa, isommat,
+      X-pinnat). Autot liukuvat leivotuilla renkailla
 - [ ] Playtest: salaisuuden avaus tasolla 10 oikealla datalla (häviääkö kaappi siististi)
 - [x] `ComboBonusPerStep` 0,05 / `ComboMaxSteps` 6: oikeat ratkaisut putkeen maksavat +5 % per askel
       (max +30 %), virhe tai karannut kuski nollaa (ViolationService, palvelin laskee). Tuloskortti näyttää "🔥+15%"
@@ -689,6 +691,38 @@ Kukin pois päältä GameSettingsissä, kaikki kerralla takaisin:
       "Reach level N" tilalla. Tekstit 8 kielellä `*_locale_retention`; `rojo build` ok
 - [ ] Playtest: intro uudella pelaajalla (kamera ei leikkaa talojen läpi, tekstit ajallaan), kolikoiden
       lentosuunta tietokoneella ja puhelimella, combo-%, milestone 25:n kohdalla, tavoitepalkki tasolla 5
+
+## Tehty 6.12.2026 – työntekijöiden talous + HQ-suorituskyky – koodi tehty, playtest Studiossa tekemättä
+
+Analyysi: palvelimella Field tienasi ~1,35x Officea, mutta Officen rahapompuissa näkyi koko firman
+tulo jaettuna vain toimistolaisille (~3x liikaa). `GoalService.income` käytti painottamatonta
+keskiarvoa kaikista rikkeistä eikä huomioinut roolia, tasoa, piiriä tai joutilaita.
+
+- [x] Yksi tulokaava: `CompanyService.expectedHourly` → tikki, offline-tulot, `incomePerMinute`
+      (HUD + rahapaketit) ja per-työntekijä `Rate` summaryssa. Pomput (Office ja Field) näyttävät oman Raten
+- [x] Joutilaat: piirit 4/4/4/5/5 (=22), `assignIdle` piirin avauksessa ja latauksessa
+- [x] Officen etu: `OfficeOutput`-stat, 5 toimistokonetta nostaa vain sitä (tekstit 8 kielellä)
+- [x] Bugi: `HQExterior`in animaatiolista oli yhteinen kaikille 6 toimistolle (viimeisin pyöri 6x liian
+      nopeasti, muut jäässä). Nyt oma lista per toimisto, attribuutit luetaan kerran
+- [x] HQ-LOD (`HQRenderer`): kalusteet, partikkelit, animaatio ja valot vain ~260 nastan säteellä;
+      Performance/puhelin: valot vain lähimmässä toimistossa. Oma toimisto ei piirry uudelleen joka sakosta
+- [x] Minikartta: ei `GetChildren`/merkkijonoja joka frame; puhelimella max 30 Hz. Field-NPC:t max 6 puhelimella
+- [ ] Playtest: Office- ja Field-pomput samaa luokkaa, HUD $/min järkevä, piirin avaus siirtää joutilaat,
+      toimistot vaihtavat LOD:ia kävellessä (ei välkettä), build mode näyttää kalusteet, intro ok
+- [x] Stressitesti Studiossa (PC, 6.12.): 6 max-tason HQ:ta (451 kalustetta/HQ), 22 työntekijää, 7 vania,
+      84 autoa. HQ-puisto Quality → Performance: HQ-valot päällä 496 → 124, valaistuksen CPU 3,95 → 2,07 ms,
+      GPU LightMap 1,29 → 0,68 ms, varjot pois, Traffic 0,27 → 0,16 ms. Kaupungissa: kalusteet, valot ja
+      efektit 0 (HQ-osia 16 746 → 5 580), skriptit 0,37 ms/frame. Ennen: 744 valoa päällä aina, kaikkialla.
+      Ei virheitä konsolissa
+- [ ] Stressitesti oikealla puhelimella (Studion PC-mittaus ei kerro puhelimen GPU:sta)
+- [x] Mitattu: 90 parkkiautoa = 1 314 instanssia / 298 osaa, palvelin 0,01–0,09 ms/frame → `Persistent` saa jäädä
+- [x] Autojen kierrätys: katon (90) ollessa täynnä pelaaja, jolla on alle 8 autoa 150 nastan sisällä, saa silti
+      autoja: kauimmainen koskematon auto (>300 nastaa kaikista, 30 s idle) väistyy, vasta kun uudelle löytyi
+      paikka (`RecycleDistance`/`RecycleIdleSeconds`). Testattu: katto 30, teleport kauas → 4 → 8 autoa 3 s:ssa
+- [x] Karkaajan poisajo ja hinaus clientille (`Client/Traffic/Departures`): palvelin asettaa attribuutit
+      (palvelimen aika) ja tuhoaa lopuksi, client liikuttaa. 10 yhtäaikaista poisajoa: 87,5 → 2,6 KB/s/pelaaja
+- [ ] Playtest: oikea hinaus (taso 31+, F-prompt) näyttää samalta kuin ennen; 6 clientin testi
+      (Test → Clients and Servers)
 
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 

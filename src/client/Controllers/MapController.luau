@@ -40,6 +40,11 @@ local Sfx = require(Util:WaitForChild("Sfx"))
 local Waypoint = require(Util:WaitForChild("Waypoint"))
 local UiBus = require(Util:WaitForChild("UiBus"))
 local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("FrameBudget"))
+local Graphics = require(Util:WaitForChild("Graphics"))
+
+-- On a phone / Performance graphics the minimap redraws at most this often (the big map
+-- and other devices every frame): ~90 car markers each frame is real work on a phone.
+local MINIMAP_LIGHT_HZ = 30
 
 local L, K = Locale.get, Locale.token
 local TOGGLE_KEY = Enum.KeyCode.M
@@ -595,6 +600,11 @@ function MapController.start()
     -- Frame loop --------------------------------------------------------------------------
     local lastInfo = 0
     local miniZoom = nil -- eased towards the setting (x DRIVE_ZOOM while driving)
+    local miniAt = 0 -- os.clock() of the last minimap redraw
+    local lightMode = Graphics.light()
+    Graphics.Changed:Connect(function()
+        lightMode = Graphics.light()
+    end)
     RunService.RenderStepped:Connect(FrameBudget.wrap("Map", function(dt)
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local waypoint = Waypoint.get()
@@ -616,7 +626,9 @@ function MapController.start()
             MapMarkers.update(bigRenderer, bigMarkers, BIG_OPTIONS)
             updateLabels()
             updateScaleBar()
-        elseif root and hud.Enabled and minimap.Visible then
+        elseif root and hud.Enabled and minimap.Visible and (not lightMode or os.clock() - miniAt >= 1 / MINIMAP_LIGHT_HZ) then
+            dt = math.max(os.clock() - miniAt, dt or 0) -- the zoom eases over the time since the last redraw
+            miniAt = os.clock()
             local zoom = MINIMAP_ZOOMS[Settings.get("MinimapZoom")] or MINIMAP_ZOOMS[2]
             if UiBus.get("Driving") then
                 zoom *= DRIVE_ZOOM

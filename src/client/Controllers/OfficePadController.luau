@@ -36,6 +36,7 @@ local FrameBudget = require(script.Parent.Parent:WaitForChild("Util"):WaitForChi
 local HQLabels = require(Util:WaitForChild("HQLabels"))
 
 local L = Locale.get
+local POP_SECONDS = 6 -- a desk warden's "+$" pops this often
 
 local HOLD_SECONDS = 0.7
 local PROMPT_HOLD_SECONDS = 0.8
@@ -704,11 +705,12 @@ local function sync()
     end
 
     -- workers at desks
-    local wanted = {}
+    local wanted, members = {}, {}
     for index, desk in deskList do
         local member = staff[index]
         if member then
             wanted[desk.Id] = member.Name
+            members[desk.Id] = member
         end
     end
     for deskId, worker in workers do
@@ -724,9 +726,13 @@ local function sync()
             model.Parent = workersFolder
             -- chair seat is at (0, 1.95, -1.6) in the desk's space; the worker faces +Z
             local seat = deskCFrame(desk) * CFrame.new(0, 1.95, -1.6) * CFrame.Angles(0, math.pi, 0)
-            workers[desk.Id] = { Model = model, Parts = parts, Name = name, Seat = seat, Phase = math.random() * 10, NextPop = os.clock() + math.random() * 5 }
+            workers[desk.Id] = { Model = model, Parts = parts, Name = name, Seat = seat, Phase = math.random() * 10, NextPop = os.clock() + math.random() * 5, Owed = 0 }
         elseif workers[desk.Id] then
             workers[desk.Id].Seat = deskCFrame(desk) * CFrame.new(0, 1.95, -1.6) * CFrame.Angles(0, math.pi, 0)
+        end
+        if workers[desk.Id] then
+            -- this warden's own earnings per second after wages (CompanyService.summary)
+            workers[desk.Id].Rate = members[desk.Id].Rate or 0
         end
     end
 end
@@ -791,12 +797,8 @@ function OfficePadController.start()
             pad.Fill.Size = Vector3.new(0.24, math.max(fill, 0.1), math.max(fill, 0.1))
             pad.Fill.CFrame = pad.Base.CFrame * CFrame.new(0.03, 0, 0)
         end
-        -- workers type; money pops at the rate the company earns
-        local income = ClientState.get("Income") or 0
-        local count = 0
-        for _ in workers do
-            count += 1
-        end
+        -- workers type; each one's money pops at the rate that warden earns (the same
+        -- per-warden Rate the field wardens' pops use, so the two compare honestly)
         table.clear(poseParts)
         table.clear(poseFrames)
         local camera = Workspace.CurrentCamera
@@ -804,9 +806,15 @@ function OfficePadController.start()
         for _, worker in workers do
             if eye and (eye - worker.Seat.Position).Magnitude < 160 then
                 poseWorker(worker.Parts, worker.Seat, t + worker.Phase, poseParts, poseFrames)
-                if os.clock() >= worker.NextPop and income > 0 and count > 0 then
-                    worker.NextPop = os.clock() + 6
-                    popMoney(worker, math.max(math.floor(income / count / 10 + 0.5), 1))
+                if os.clock() >= worker.NextPop and (worker.Rate or 0) > 0 then
+                    worker.NextPop = os.clock() + POP_SECONDS
+                    -- the cents left over carry to the next pop, so the sum stays true
+                    worker.Owed += worker.Rate * POP_SECONDS
+                    local amount = math.floor(worker.Owed)
+                    if amount >= 1 then
+                        worker.Owed -= amount
+                        popMoney(worker, amount)
+                    end
                 end
             end
         end

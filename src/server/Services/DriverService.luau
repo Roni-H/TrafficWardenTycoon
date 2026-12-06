@@ -23,6 +23,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
@@ -107,7 +108,9 @@ local function addXp(player, amount)
     end
 end
 
--- The car drives away (the runner got there first). Server side, so it is the same for all.
+-- The car drives away (the runner got there first). The server only says when and where to;
+-- every client moves the car itself (Client/Traffic/Departures). Moving it here sent the
+-- (always streamed) car to every player every frame.
 function DriverService.driveOff(case)
     local car = case.Car
     if not car or not car.Parent then
@@ -117,22 +120,13 @@ function DriverService.driveOff(case)
     if case.Prompt then
         case.Prompt.Enabled = false
     end
+    local drive = D.DriveOff
+    local forward = (case.GroundCF and case.GroundCF.LookVector) or car:GetPivot().LookVector
     car:SetAttribute("Handled", true)
+    car:SetAttribute("LeaveDir", forward)
+    car:SetAttribute("LeaveAt", Workspace:GetServerTimeNow() + drive.DelaySeconds)
     car:SetAttribute("DrivingOff", true)
-    task.spawn(function()
-        task.wait(0.8) -- the driver gets in
-        local from = car:GetPivot()
-        local forward = (case.GroundCF and case.GroundCF.LookVector) or from.LookVector
-        local started = os.clock()
-        local duration = 3
-        while car.Parent do
-            local t = math.clamp((os.clock() - started) / duration, 0, 1)
-            car:PivotTo(from + forward * (60 * t * t)) -- pulls away, faster and faster
-            if t >= 1 then
-                break
-            end
-            task.wait()
-        end
+    task.delay(drive.DelaySeconds + drive.Seconds + 0.1, function()
         car:Destroy()
     end)
 end

@@ -9,6 +9,11 @@
         (PlotService) keeps up to date. Empty plots stay empty lots.
 
     The drawing itself is HQRendererCore (one instance per office).
+
+    Level of detail: every half second each office is told how much to draw (setDetail).
+    Furniture, particles and animation only within NEAR_RADIUS of the camera; lamps only
+    there too, and on a phone / Performance graphics only in the nearest office. From the
+    city every office is just its shell and outside.
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -22,9 +27,14 @@ local PlotLayout = require(Shared:WaitForChild("PlotLayout"))
 
 local Client = script.Parent.Parent
 local ClientState = require(Client:WaitForChild("Util"):WaitForChild("ClientState"))
+local Graphics = require(Client:WaitForChild("Util"):WaitForChild("Graphics"))
 local Core = require(script.Parent:WaitForChild("HQRendererCore"))
 
 local HQRenderer = {}
+
+local NEAR_RADIUS = 260 -- studs from the camera to an office's middle: drawn in full
+local FAR_RADIUS = 300 -- ... and back to the light version only past this (no flicker at the edge)
+local DETAIL_EVERY = 0.5 -- seconds between detail checks
 
 local mine, minePlot = nil, nil
 local others = {} -- [plotIndex] = renderer
@@ -120,13 +130,67 @@ function HQRenderer.start()
     local player = Players.LocalPlayer
     PlotLayout.waitOwnPlot()
     startMine()
-    for _, key in { "HQ", "HQView", "Level", "Company", "Upgrades", "Tutorial" } do
+    for _, key in { "HQ", "HQView", "Level", "Upgrades", "Tutorial" } do
         ClientState.observe(key, function()
             if mine then
                 mine.render()
             end
         end)
     end
+    -- Company changes with every ticket and every company hour; the office only shows its name
+    local companyName = nil
+    ClientState.observe("Company", function(company)
+        local name = company and company.Name
+        if name ~= companyName then
+            companyName = name
+            if mine then
+                mine.render()
+            end
+        end
+    end)
+    task.spawn(function()
+        local nearBy = {} -- [renderer] = true while drawn in full
+        while true do
+            local camera = Workspace.CurrentCamera
+            if camera then
+                local eye = camera.CFrame.Position
+                -- the character counts too: build mode lifts the camera high over the office
+                local character = Players.LocalPlayer.Character
+                local body = character and character:FindFirstChild("HumanoidRootPart")
+                local light = Graphics.light()
+                local list = { mine }
+                for _, renderer in others do
+                    table.insert(list, renderer)
+                end
+                local nearest, nearestDistance = nil, math.huge
+                for _, renderer in list do
+                    local centre = renderer.center()
+                    local distance = (centre - eye).Magnitude
+                    if body then
+                        distance = math.min(distance, (centre - body.Position).Magnitude)
+                    end
+                    if distance < nearestDistance then
+                        nearest, nearestDistance = renderer, distance
+                    end
+                    if distance < NEAR_RADIUS then
+                        nearBy[renderer] = true
+                    elseif distance > FAR_RADIUS then
+                        nearBy[renderer] = nil
+                    end
+                end
+                for _, renderer in list do
+                    local isNear = nearBy[renderer] == true
+                    renderer.setDetail(isNear, not light or renderer == nearest)
+                end
+                for renderer in nearBy do
+                    if not table.find(list, renderer) then
+                        nearBy[renderer] = nil -- destroyed (plot left, party changed)
+                    end
+                end
+            end
+            task.wait(DETAIL_EVERY)
+        end
+    end)
     -- party: a co-owner builds in the owner's office
     player:GetAttributeChangedSignal("HQPlot"):Connect(function()
         startMine()

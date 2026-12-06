@@ -300,29 +300,10 @@ function GoalService.nextGoal(player)
     return { Title = K("goal.level", { level = nextLevel }), Current = level, Target = nextLevel, Money = false }
 end
 
--- Money per real minute from staff on duty (an estimate: average ticket value).
+-- Money per real minute from staff on duty, after wages and before timed boosts: the same
+-- sum the company tick pays out on average (CompanyService.incomePerMinute).
 function GoalService.income(player)
-    local summary = company().summary(player)
-    if not summary or not summary.Staff then
-        return 0
-    end
-    local onDuty = 0
-    for _, member in summary.Staff do
-        if member.OnDuty then
-            onDuty += 1
-        end
-    end
-    if onDuty == 0 then
-        return 0
-    end
-    local average = 0
-    for _, violation in Config.Violations.Types do
-        average += violation.Reward
-    end
-    average /= #Config.Violations.Types
-    local hourSeconds = C.DayLengthMinutes * 60 / 24
-    local perHour = onDuty * (C.BaseTicketsPerHour * average - C.Levels[1].Salary)
-    return math.max(math.floor(perHour * 60 / hourSeconds + 0.5), 0)
+    return company().incomePerMinute(player)
 end
 
 function GoalService.start()

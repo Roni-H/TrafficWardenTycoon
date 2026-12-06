@@ -1180,24 +1180,64 @@ local function nearCountFor(player)
     return n
 end
 
+local function nearestPlayerDistance(case)
+    local best = math.huge
+    local position = case.Body.Position
+    for _, player in Players:GetPlayers() do
+        local root = rootOf(player)
+        if root then
+            best = math.min(best, (root.Position - position).Magnitude)
+        end
+    end
+    return best
+end
+
+-- At the cap: the parked car nobody is near or busy with (furthest from every player), or nil.
+local function recyclable()
+    local now = os.clock()
+    local best, bestDistance = nil, V.RecycleDistance
+    for _, case in cases do
+        if not case.Despawning and not case.Ticketed and not case.Runner
+            and now - case.Born > V.RecycleIdleSeconds and now - case.LastTouch > V.RecycleIdleSeconds then
+            local distance = nearestPlayerDistance(case)
+            if distance > bestDistance then
+                best, bestDistance = case, distance
+            end
+        end
+    end
+    return best
+end
+
 -- First work close by for anyone with too little of it (a new player at their HQ, someone
--- who just drove across town); otherwise a new car for the player who has the fewest.
+-- who just drove across town; at the cap a far-away car makes room); otherwise a new car
+-- for the player who has the fewest.
 local function spawnTick()
     local players = Players:GetPlayers()
-    if #players == 0 or activeCount() >= maxCars() then
+    if #players == 0 then
         return
     end
     local spawnedNear = false
     for _, player in players do
         local missing = V.NearCount - nearCountFor(player)
         for _ = 1, math.min(missing, V.NearPerTick) do
-            if activeCount() >= maxCars() or not spawnFor(player, true) then
+            local victim = nil
+            if activeCount() >= maxCars() then
+                victim = recyclable()
+                if not victim then
+                    break
+                end
+            end
+            -- the far car only goes once the new one has a spot (no churn where none fits)
+            if not spawnFor(player, true) then
                 break
+            end
+            if victim then
+                despawn(victim)
             end
             spawnedNear = true
         end
     end
-    if spawnedNear then
+    if spawnedNear or activeCount() >= maxCars() then
         return
     end
     local share = math.ceil(maxCars() / #players)
@@ -1209,18 +1249,6 @@ local function spawnTick()
             return
         end
     end
-end
-
-local function nearestPlayerDistance(case)
-    local best = math.huge
-    local position = case.Body.Position
-    for _, player in Players:GetPlayers() do
-        local root = rootOf(player)
-        if root then
-            best = math.min(best, (root.Position - position).Magnitude)
-        end
-    end
-    return best
 end
 
 local function cleanupTick()
@@ -1248,20 +1276,6 @@ end
 -- Extras after a ticket: wheel clamp and tow truck ----------------------------------------
 
 local EX = Config.Extras
-
--- Runs fn(alpha 0..1) every frame for `duration` seconds (server-side animation).
-local function animate(duration, fn)
-    local started = os.clock()
-    while true do
-        local alpha = math.clamp((os.clock() - started) / duration, 0, 1)
-        local smooth = alpha * alpha * (3 - 2 * alpha)
-        fn(smooth)
-        if alpha >= 1 then
-            break
-        end
-        task.wait()
-    end
-end
 
 local function payExtra(player, kind, case)
     local extra = EX[kind]
@@ -1317,36 +1331,31 @@ local function buildTowTruck(cframe)
     return truck
 end
 
+-- The truck backs up to the car, lifts it onto its bed and both leave. On the server the
+-- truck just stands where it stops and the car stays in its bay: every client plays the
+-- moves itself from TowAt (server time) and the attributes (Client/Traffic/Departures).
 local function towAway(case)
     local car, groundCF, size = case.Car, case.GroundCF, case.Size
+    local tow = EX.Tow
     local look = groundCF.LookVector
     -- the truck stops right in front of the car, coming from further up the street
     local stop = groundCF * CFrame.new(0, 0, -(size.Z / 2 + 3 + 12))
-    local start = stop * CFrame.new(0, 0, -60)
-    local truck = buildTowTruck(start)
-    truck.Parent = violationsFolder
-    local from = truck:GetPivot()
-    local to = from * CFrame.new(0, 0, 60)
-    animate(3, function(a)
-        truck:PivotTo(from:Lerp(to, a))
-    end)
-    task.wait(0.4)
-    -- up onto the bed
+    local truck = buildTowTruck(stop)
+    truck.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- the client moves it whole
+    local truckAt = truck:GetPivot()
+    -- where the car sits on the bed
     local carFrom = car:GetPivot()
-    local bedCF = truck:GetPivot() * CFrame.new(0, 2.4 - 1.3 + (carFrom.Position.Y - groundCF.Position.Y), 3.5)
+    local bedCF = truckAt * CFrame.new(0, 2.4 - 1.3 + (carFrom.Position.Y - groundCF.Position.Y), 3.5)
     local carTo = CFrame.new(bedCF.Position) * (carFrom - carFrom.Position)
-    animate(1.6, function(a)
-        local lift = math.sin(a * math.pi) * 1.5
-        car:PivotTo(carFrom:Lerp(carTo, a) + Vector3.new(0, lift, 0))
-    end)
-    task.wait(0.3)
-    -- and away
-    local truckFrom, carStart = truck:GetPivot(), car:GetPivot()
-    animate(4, function(a)
-        local offset = look * (a * 90)
-        truck:PivotTo(truckFrom + offset)
-        car:PivotTo(carStart + offset)
-    end)
+    local startAt = Workspace:GetServerTimeNow() + 0.2 -- a moment for the truck to replicate
+    truck:SetAttribute("TowStop", truckAt)
+    truck:SetAttribute("TowLook", look)
+    truck:SetAttribute("TowAt", startAt)
+    truck.Parent = violationsFolder
+    car:SetAttribute("TowBed", carTo)
+    car:SetAttribute("TowLook", look)
+    car:SetAttribute("TowAt", startAt)
+    task.wait(0.2 + tow.InSeconds + tow.PauseSeconds + tow.LiftSeconds + tow.RestSeconds + tow.AwaySeconds + 0.1)
     truck:Destroy()
     car:Destroy()
 end

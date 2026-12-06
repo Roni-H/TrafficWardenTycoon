@@ -86,6 +86,13 @@ local itemsKey = nil -- accent + name: when it changes every item is built again
 local items = {} -- [id] = { Model, Key }
 local viewFloor = nil -- nil = everything visible
 local currentFloors = 1
+local animatedParts = {} -- HQExterior.build's list of moving pieces for this office
+-- Level of detail (setDetail, driven by HQRenderer): a far office keeps its shell and
+-- outside but not its furniture, lights, particles or animation - six full offices with all
+-- their lights are too much for a phone.
+local near = true
+local lightsOn = true
+local applyDetail -- defined with setDetail below
 local condition = "Fresh" -- HQCatalog.conditionFor: how worn the shell being built looks
 
 local GRIME = Color3.fromRGB(92, 80, 62)
@@ -1434,7 +1441,7 @@ local function render()
     if newExteriorKey ~= exteriorKey then
         exteriorKey = newExteriorKey
         local size = HQCatalog.Stages[stage]
-        local ok, err = pcall(HQExterior.build, {
+        local ok, result = pcall(HQExterior.build, {
             Ground = exteriorGround,
             Roof = exteriorRoof,
             Width = size.Width,
@@ -1452,8 +1459,11 @@ local function render()
             Obstacles = { shell },
             Transform = TRANSFORM,
         })
-        if not ok then
-            warn("[HQRenderer] exterior: " .. tostring(err))
+        if ok then
+            animatedParts = result or {}
+        else
+            animatedParts = {}
+            warn("[HQRenderer] exterior: " .. tostring(result))
         end
         place(exteriorGround)
         place(exteriorRoof)
@@ -1465,6 +1475,9 @@ local function render()
     if roofSignLabel and company then
         roofSignLabel.Text = string.upper(company.Name)
     end
+    if not (near and lightsOn) then
+        applyDetail() -- what was just built came with its lights on
+    end
 end
 
 local function showPart(part, visible)
@@ -1475,7 +1488,11 @@ local function showPart(part, visible)
         end
         part.CanCollide = visible and part:GetAttribute("BaseCollide") and part.Name ~= "Lamp" and part.Name ~= "RoofSign"
         part.CanQuery = visible and part.Name ~= "StairRamp"
-    elseif part:IsA("SurfaceGui") or part:IsA("ProximityPrompt") or part:IsA("Light") or part:IsA("ParticleEmitter") then
+    elseif part:IsA("Light") then
+        part.Enabled = visible and lightsOn
+    elseif part:IsA("ParticleEmitter") or part:IsA("Beam") then
+        part.Enabled = visible and near
+    elseif part:IsA("SurfaceGui") or part:IsA("ProximityPrompt") then
         part.Enabled = visible
     end
 end
@@ -1523,6 +1540,56 @@ function self.floors()
     return currentFloors
 end
 
+-- Lights, particles and beams outside what setViewFloor handles (the walls, the yard).
+local function effectsOutsideViews(folder, skip)
+    for _, thing in folder:GetDescendants() do
+        if skip and thing:IsDescendantOf(skip) then
+            continue
+        end
+        if thing:IsA("Light") then
+            thing.Enabled = lightsOn
+        elseif thing:IsA("ParticleEmitter") or thing:IsA("Beam") then
+            thing.Enabled = near
+        end
+    end
+end
+
+-- Puts the whole office into the current detail level (after setDetail or a rebuild).
+applyDetail = function()
+    if not root then
+        return
+    end
+    if itemFolder then
+        -- out of the world = not drawn at all; syncItems keeps working on the folder
+        itemFolder.Parent = if near then root else nil
+    end
+    -- setViewFloor puts the storeys' lights, particles and beams into the right state
+    self.setViewFloor(viewFloor)
+    if shell then
+        effectsOutsideViews(shell, roof)
+    end
+    if exteriorGround then
+        effectsOutsideViews(exteriorGround)
+    end
+end
+
+-- Where the office stands (the middle of its lot), for the distance checks.
+function self.center()
+    return (TRANSFORM * CFrame.new(ORIGIN)).Position
+end
+
+-- isNear: furniture, particles and animation on. withLights: its lamps shine (HQRenderer
+-- keeps them to the offices close by, on a phone only the nearest). Cheap to call again
+-- with the same values.
+function self.setDetail(isNear, withLights)
+    withLights = isNear and withLights
+    if isNear == near and withLights == lightsOn then
+        return
+    end
+    near, lightsOn = isNear, withLights
+    applyDetail()
+end
+
 function self.getModel(id)
     return items[id] and items[id].Model
 end
@@ -1558,7 +1625,9 @@ function self.start(name)
     root.Parent = Workspace
     task.spawn(function()
         while root.Parent do
-            pcall(HQExterior.animate, exteriorGround, exteriorRoof, os.clock())
+            if near then
+                pcall(HQExterior.animate, animatedParts, os.clock())
+            end
             task.wait(1 / 20)
         end
     end)

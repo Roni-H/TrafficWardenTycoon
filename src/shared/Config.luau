@@ -33,6 +33,9 @@ local Config = {
         ActionDistance = 20, -- photos and tickets need the warden this close to the car
         RequiredPhotos = 3, -- evidence photos needed before a ticket can be written
         EmployeeOutput = S.StaffOutput, -- multiplier on employees' tickets per hour
+        -- extra multiplier for desk (Office) staff only: the office's machines raise it
+        -- (HQCatalog Effects), the way patrol cars raise field wardens'
+        OfficeOutput = 1,
         EmployeeSlots = 0, -- workstations placed in the office
         VehicleSlots = 0, -- garage bays placed in the office
         PenaltyFactor = 1, -- multiplier on the warden's own penalties and court fees
@@ -338,6 +341,11 @@ local Config = {
         NearCount = S.CarsNearPlayer,
         NearRadius = 150,
         NearPerTick = 3,
+        -- At MaxCount that still holds: the untouched car furthest from every player (past
+        -- RecycleDistance studs, idle RecycleIdleSeconds) leaves to make room. Without this,
+        -- players who drive around leave full streets behind them and the next street is empty.
+        RecycleDistance = 300,
+        RecycleIdleSeconds = 30,
         ExpireSeconds = S.CarLifetimeSeconds, -- an untouched car drives off after this long
         TicketHoldSeconds = 1.5,
         DecidedDespawnSeconds = 2, -- a car judged legal / judged wrong drives off this fast
@@ -398,6 +406,16 @@ local Config = {
         Tow = {
             UnlockLevel = 31, Reward = 180, Xp = 15,
             Violations = { Hydrant = true, DisabledBay = true, NoParking = true, DoubleParked = true, LoadingZone = true },
+            -- The tow, in seconds and studs. The server only waits this long; every client moves
+            -- the truck and the car itself (Client/Traffic/Departures), so nothing is sent per frame.
+            InSeconds = 3, -- the truck backs up to the car from InDistance away
+            InDistance = 60,
+            PauseSeconds = 0.4,
+            LiftSeconds = 1.6, -- the car goes up onto the bed
+            LiftHeight = 1.5,
+            RestSeconds = 0.3,
+            AwaySeconds = 4, -- and both leave, AwayDistance along the street
+            AwayDistance = 90,
         },
         LingerSeconds = 25, -- how long a ticketed car waits for an extra action
     },
@@ -410,6 +428,9 @@ local Config = {
         -- Runner: the driver sprints back while you inspect. Decide before they reach the
         -- car: "Caught in the act!" pays the ticket + RunnerBonus. Too slow: the car drives off.
         Runner = { UnlockLevel = 2, Chance = S.RunnerChance, Seconds = S.RunnerSeconds, GraceSeconds = 0.6, Bonus = 0.5, Xp = 15 },
+        -- A car whose driver got away: they get in (DelaySeconds), then it pulls away Distance
+        -- studs in Seconds. Moved on every client (Client/Traffic/Departures), not the server.
+        DriveOff = { DelaySeconds = 0.8, Seconds = 3, Distance = 60 },
         -- Excuse: after a ticket the driver turns up with a story. One clue shows whether it
         -- is true. Each outcome changes the (already paid) fine by Factor x the fine.
         Excuse = {
@@ -593,13 +614,16 @@ local Config = {
         },
         SupervisorLevel = 4, -- this staff level and up can handle complaints (see Settings)
 
-        -- Map districts (Shared/CityAreas draws their borders). Old saves used Mall /
-        -- Residential / Harbour / Airport: CompanyService renames them (AreaRenames).
+        -- Map districts (Shared/CityAreas draws their borders). Capacity = staff working there;
+        -- together they hold the most staff a company can have (12 desk + 10 field at level 50),
+        -- and City Center alone the 4 of levels 6-9, or hires sit idle on full pay.
+        -- Old saves used Mall / Residential / Harbour / Airport: CompanyService renames them
+        -- (AreaRenames).
         Areas = {
-            { Id = "CityCenter", UnlockLevel = 1, Difficulty = 1, UnlockCost = 0, Capacity = 3, IncomeMultiplier = 1, ParkingSpots = 146, TicketMultiplier = 1 },
-            { Id = "Downtown", UnlockLevel = 10, Difficulty = 2, UnlockCost = 1500, Capacity = 3, IncomeMultiplier = 1.25, ParkingSpots = 111, TicketMultiplier = 1.6 },
+            { Id = "CityCenter", UnlockLevel = 1, Difficulty = 1, UnlockCost = 0, Capacity = 4, IncomeMultiplier = 1, ParkingSpots = 146, TicketMultiplier = 1 },
+            { Id = "Downtown", UnlockLevel = 10, Difficulty = 2, UnlockCost = 1500, Capacity = 4, IncomeMultiplier = 1.25, ParkingSpots = 111, TicketMultiplier = 1.6 },
             { Id = "Northside", UnlockLevel = 20, Difficulty = 3, UnlockCost = 3500, Capacity = 4, IncomeMultiplier = 1.5, ParkingSpots = 116, TicketMultiplier = 2.4 },
-            { Id = "ArenaDistrict", UnlockLevel = 30, Difficulty = 4, UnlockCost = 7000, Capacity = 4, IncomeMultiplier = 1.8, ParkingSpots = 160, TicketMultiplier = 3.4 },
+            { Id = "ArenaDistrict", UnlockLevel = 30, Difficulty = 4, UnlockCost = 7000, Capacity = 5, IncomeMultiplier = 1.8, ParkingSpots = 160, TicketMultiplier = 3.4 },
             { Id = "Westside", UnlockLevel = 40, Difficulty = 5, UnlockCost = 14000, Capacity = 5, IncomeMultiplier = 2.3, ParkingSpots = 132, TicketMultiplier = 4.8 },
         },
         AreaRenames = { Mall = "Downtown", Residential = "Northside", Harbour = "ArenaDistrict", Airport = "Westside" },

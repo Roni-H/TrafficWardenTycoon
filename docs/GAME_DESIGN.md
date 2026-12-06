@@ -136,6 +136,12 @@ ja Patrol-askeleen 3. sakolla juoksija tulee aina (`Config.Intro.PatrolRunnerAt`
   ruutuunsa noin 5 sekunnissa (`GameSettings.ParkArriveSeconds` = 6). Palvelin pitää napin pois päältä
   siihen asti (`ArriveUntil`), eikä autoa voi skannata tai tarkastaa sitä ennen. Yli 260 studin päässä
   oleva pelaaja näkee auton jo valmiiksi parkissa.
+- **Autot riittävät kaikille**: kun katto (90) on täynnä ja jonkun lähellä (150 studia) on alle 8
+  autoa, kauimmainen koskematon auto (yli 300 studia kaikista, 30 s ilman kosketusta) väistyy uuden
+  tieltä. Muuten ympäri ajavat pelaajat jättäisivät täydet kadut taakseen ja seuraava katu olisi tyhjä.
+- **Autot lähtevät** (`Departures`): karkaajan auto ja hinausauto liikkuvat jokaisen pelaajan
+  omalla koneella palvelimen kellon mukaan (palvelin vain asettaa ajat ja poistaa lopuksi), joten
+  verkossa ei kulje mitään joka frame. Ajat: `Config.Drivers.DriveOff` ja `Config.Extras.Tow`.
 - **Tapahtumat** (`EventService`): uusi tapahtuma 6 minuutin välein (ensimmäinen 2 min jälkeen), 3 min
   kerrallaan. Tyypit: Market day (taso 3), Street festival (7), Rush hour (12), Football match (20)
   ja Arena concert (30). Tapahtuma valitsee alueen, jonka joku pelaajista on avannut. Jokaisella
@@ -255,6 +261,16 @@ jälkeen.
   (HQCatalog.Yard, 18 nastaa syvä), johon pelaaja rakentaa pihaesineitä (suihkulähde, puut,
   penkit, nimikyltti …). Keskipolku ovelle pysyy vapaana.
 - **Sivuovi** +X-seinässä vie suoraan parkkipaikan 8 garage bay -ruutuun.
+- **Office vs. Field -työntekijät** (6.12.2026): Field kirjoittaa 1,3x sakkoja (`FieldOutput`) ja saa
+  autot ensin (+20…45 %). Office saa toimiston koneet: kahvikone, Control Room, Dispatch Console,
+  Vending Machine ja Kitchenette nostavat vain Office-työntekijöiden tehoa (stat `OfficeOutput`,
+  täysin kalustettuna noin x1,59). EV Charger ja rakennuspäivitykset (`EmployeeOutput`) koskevat
+  kaikkia. Piirien kapasiteetti 4/4/4/5/5 = 22 = suurin henkilöstö (12 + 10); piirittömät
+  työntekijät sijoitetaan automaattisesti, kun piiri avataan tai peli latautuu.
+- **"+$"-pomput** työntekijöiden päällä näyttävät juuri sen työntekijän oman nettotulon
+  (`CompanyService.summary` → `Staff[].Rate`, $/s palkan jälkeen, boostit mukana). HUD:n
+  "$/min" ja rahapakettien hinta tulevat `CompanyService.incomePerMinute`ista (sama kaava kuin
+  palkkatikki, ilman väliaikaisia boosteja).
 - Tyylit: seinät, lattia, katto, julkisivu, pihan pohja ja brändiväri.
 - Rakennustila: välilehdet (Työ, Koneet, Huonekalut, Koristeet, Piha, Tyyli), 3D-esikatselut,
   kerrosvalitsin, zoom ja WASD. Matot ja nurmet ovat "Flat": huonekalut voivat olla päällä.

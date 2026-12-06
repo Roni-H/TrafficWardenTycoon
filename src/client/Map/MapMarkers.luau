@@ -34,6 +34,53 @@ local function isMyComputer(screen)
 end
 local MapMarkers = {}
 
+-- update() runs every frame for the minimap: keep it free of per-frame lookups and garbage.
+-- The parked cars are watched instead of listed with GetChildren each frame, and the marker
+-- keys are made once per car.
+local watchedFolder, carList, carConnections = nil, {}, {}
+local carKeys = setmetatable({}, { __mode = "k" }) -- [car model] = "car<plate>"
+
+local function parkedCars(folder)
+    if folder ~= watchedFolder then
+        for _, connection in carConnections do
+            connection:Disconnect()
+        end
+        watchedFolder, carConnections = folder, {}
+        carList = if folder then folder:GetChildren() else {}
+        if folder then
+            table.insert(carConnections, folder.ChildAdded:Connect(function(car)
+                table.insert(carList, car)
+            end))
+            table.insert(carConnections, folder.ChildRemoved:Connect(function(car)
+                local index = table.find(carList, car)
+                if index then
+                    -- order doesn't matter: swap with the last one
+                    carList[index] = carList[#carList]
+                    carList[#carList] = nil
+                end
+            end))
+        end
+    end
+    return carList
+end
+
+local staffController = nil
+local function staffPositions()
+    if not staffController then
+        local controllers = script.Parent.Parent:FindFirstChild("Controllers")
+        local module = controllers and controllers:FindFirstChild("StaffController")
+        if not module then
+            return nil
+        end
+        local ok, result = pcall(require, module)
+        if not ok then
+            return nil
+        end
+        staffController = result
+    end
+    return staffController.positions()
+end
+
 MapMarkers.Colors = {
     Self = Color3.fromRGB(64, 150, 255),
     Player = Color3.fromRGB(245, 245, 247),
@@ -215,14 +262,20 @@ function MapMarkers.update(renderer, layer, options)
 
     local violations = Workspace:FindFirstChild("Violations")
     if violations then
-        for _, car in violations:GetChildren() do
+        for _, car in parkedCars(violations) do
             local plate = car:GetAttribute("Plate")
-            if plate and car.PrimaryPart and not car:GetAttribute("Ticketed") then
-                local position = car.PrimaryPart.Position
+            local body = plate and car.PrimaryPart
+            if body and not car:GetAttribute("Ticketed") then
+                local position = body.Position
                 local point = renderer:worldToView(position.X, position.Z)
                 if inView(point, 8) then
                     local selected = plate == options.SelectedPlate
-                    local dot = layer:get("car" .. plate, function()
+                    local key = carKeys[car]
+                    if not key then
+                        key = "car" .. plate
+                        carKeys[car] = key
+                    end
+                    local dot = layer:get(key, function()
                         local marker = MapMarkers.dot(COLORS.Car, options.CarSize, options.OnCar ~= nil)
                         if options.OnCar then
                             marker.Activated:Connect(function()
@@ -241,10 +294,8 @@ function MapMarkers.update(renderer, layer, options)
     end
 
     -- Your hired field wardens walking their areas (StaffController simulates them).
-    local okStaff, staff = pcall(function()
-        return require(script.Parent.Parent:WaitForChild("Controllers"):WaitForChild("StaffController")).positions()
-    end)
-    if okStaff and staff then
+    local staff = staffPositions()
+    if staff then
         for name, position in staff do
             local point = renderer:worldToView(position.X, position.Z)
             if inView(point, 8) then
