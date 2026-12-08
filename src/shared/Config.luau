@@ -80,6 +80,18 @@ local Config = {
         MaxHours = 8760, -- one year
     },
 
+    -- The server's check on where players say they are (MovementGuard). A character is moved by
+    -- its own client, so a cheat could teleport to every car; every CheckSeconds the horizontal
+    -- move is compared with the fastest the player can go (walking / a ride / any patrol car).
+    AntiCheat = {
+        CheckSeconds = 0.5,
+        SpeedSlack = 1.4, -- x the fastest possible speed (lag, being pushed, a jump off a ramp)
+        FreeStuds = 16, -- per check on top: the client's own small moves (unstuck, out of the car)
+        MaxGapSeconds = 2, -- a lagging client's catch-up counts as at most this long
+        SuspectSeconds = 6, -- after a too-far move: anything that needs being near refuses
+        GraceSeconds = 1.5, -- after a server teleport (MovementGuard.allow)
+    },
+
     -- Personal rides (RideService / RideController): the skateboard and the e-scooter. Speeds
     -- in studs/s (walking is Stats.WalkSpeed = 16, the patrol car tops out near 80). A ride is
     -- never slower than walking + MinOverWalk, so walk-speed upgrades keep paying off.

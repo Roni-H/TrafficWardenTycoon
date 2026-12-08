@@ -20,6 +20,7 @@ local Remotes = require(Shared.Remotes)
 
 local CompanyService = require(script.Parent.CompanyService)
 local DataService = require(script.Parent.DataService)
+local MovementGuard = require(script.Parent.MovementGuard)
 
 local K = Locale.token
 local CHECK_SECONDS = 1
@@ -64,8 +65,10 @@ local function moveBack(player, root)
                 part.AssemblyAngularVelocity = Vector3.zero
             end
         end
+        MovementGuard.allow(player)
         vehicle:PivotTo(CFrame.lookAlong(back, look.Unit))
     else
+        MovementGuard.allow(player)
         character:PivotTo(target + Vector3.new(0, 0.5, 0))
     end
 end

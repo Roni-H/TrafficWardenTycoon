@@ -25,6 +25,7 @@ local Locale = require(Shared.Locale)
 local PlotLayout = require(Shared.PlotLayout)
 
 local DataService = require(script.Parent.DataService)
+local MovementGuard = require(script.Parent.MovementGuard)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local PlotService = {}
@@ -188,6 +189,7 @@ function PlotService.teleportHome(player)
     local character = player.Character
     local cframe = PlotService.spawnFor(player)
     if character and cframe then
+        MovementGuard.allow(player)
         character:PivotTo(cframe)
     end
 end

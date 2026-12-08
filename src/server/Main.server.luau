@@ -44,6 +44,7 @@ local RideService = require(Services.RideService)
 local DriverService = require(Services.DriverService)
 local SecretService = require(Services.SecretService)
 local MilestoneService = require(Services.MilestoneService)
+local MovementGuard = require(Services.MovementGuard)
 
 -- A single broken service must not stop the rest of the chain from starting
 -- (without this, one error here used to abort every later start() call AND
@@ -62,6 +63,7 @@ safeCall("DataService.init", DataService.init)
 safeCall("PlotService.start", PlotService.start) -- plots first: clients wait for their plot
 safeCall("ClockService.start", ClockService.start)
 safeCall("EconomyService.start", EconomyService.start)
+safeCall("MovementGuard.start", MovementGuard.start) -- before anything pays for being near
 safeCall("UpgradeService.init", UpgradeService.init)
 safeCall("GearService.init", GearService.init)
 safeCall("MonetizationService.init", MonetizationService.init)

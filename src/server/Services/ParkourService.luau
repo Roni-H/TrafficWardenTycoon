@@ -30,6 +30,7 @@ local Locale = require(Shared.Locale)
 local Remotes = require(Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
+local MovementGuard = require(script.Parent.MovementGuard)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local MonetizationService = require(script.Parent.MonetizationService)
 
@@ -91,6 +92,7 @@ local function moveTo(player, part)
         humanoid.Sit = false
         task.wait()
     end
+    MovementGuard.allow(player)
     root.AssemblyLinearVelocity = Vector3.zero
     -- sensors carry a Spawn attribute (the floor point to stand on); pads use their top
     local spawn = part:GetAttribute("Spawn")

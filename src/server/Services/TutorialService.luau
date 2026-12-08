@@ -46,6 +46,7 @@ local PlotLayout = require(ReplicatedStorage.Shared.PlotLayout)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
+local MovementGuard = require(script.Parent.MovementGuard)
 local EconomyService = require(script.Parent.EconomyService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
@@ -362,7 +363,7 @@ function TutorialService.start()
         end
         local kit = PlotLayout.point(plot, Onboarding.kitPoint(data.Level or 1))
         local offset = root.Position - kit
-        if Vector2.new(offset.X, offset.Z).Magnitude > Onboarding.REPAIR_DISTANCE then
+        if Vector2.new(offset.X, offset.Z).Magnitude > Onboarding.REPAIR_DISTANCE or not MovementGuard.trusted(player) then
             return { ok = false, reason = Locale.token("repair.too_far") }
         end
         local cost = if fixup then fixup.Cost else Config.Intro.RepairCost

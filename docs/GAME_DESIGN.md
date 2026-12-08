@@ -331,6 +331,9 @@ kun id on 0, Studio antaa tuotteen ilmaiseksi testiin.
 ## Tekninen suunta
 
 - Palvelin päättää kaiken (raha, sakot, päivitykset); client vain näyttää ja pyytää
+- Huijaamiseen varaudutaan jokaisessa ominaisuudessa alusta asti: clientin arvoihin ei luoteta
+  (`Guard`), etäisyydet katsotaan palvelimella (`MovementGuard` palauttaa liian nopeasti liikkuvan
+  hahmon ja estää sen toiminnot hetkeksi), pelipassit tarkistetaan Robloxilta. Säännöt: CLAUDE.md
 - Kartta tehdään Studiossa paloina (`map/*.rbxm`); autopaikat merkitään tagilla `ViolationSpot`
 - Kaikki balansointiluvut `src/shared/Config.luau`:ssa
 - HQ:n talli: paikka 1 on pelaajan oman partioauton koti, paikat 2-8 Garage Bayt yritysautoille

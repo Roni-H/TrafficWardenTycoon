@@ -724,6 +724,20 @@ keskiarvoa kaikista rikkeistä eikä huomioinut roolia, tasoa, piiriä tai jouti
 - [ ] Playtest: oikea hinaus (taso 31+, F-prompt) näyttää samalta kuin ennen; 6 clientin testi
       (Test → Clients and Servers)
 
+### Huijauksenesto (6.12.2026)
+
+- [x] Auditoitu kaikki palvelimen sisääntulot (remotet, promptit, Touched, sijainti, pelipassit)
+- [x] Pelipassit myönnetään vain `Guard.ownsPass`-tarkistuksen jälkeen (huijari voi laukaista
+      `PromptGamePassPurchaseFinished`in itse): Monetization, VIP (Gear), Starter Pack
+- [x] `EconomyService` hylkää NaN/inf-summat (NaN olisi myrkyttänyt tallennetun saldon)
+- [x] `MovementGuard`: liian nopea liike (teleport, speedhack) → hahmo takaisin ja 6 s "liian kaukana"
+      sakoille, kuville, lisätoimille, salaisuuksille, korjaukselle ja rakentamiselle
+      (`Config.AntiCheat`). Palvelimen omat siirrot kutsuvat `MovementGuard.allow`
+- [x] Lisätoimien (lukko, hinaus) promptit ja vihjenäkymä tarkistavat etäisyyden palvelimella
+- [ ] Playtest: kävely, laudat ja kaikki autot ajaen eivät laukaise MovementGuardia (Output: `[MovementGuard]`);
+      teleport kauas → takaisin, sakko "liian kaukana"
+- [ ] QuestSkip-cooldown tallennettuun dataan (nyt vain palvelimen muistissa)
+
 ## Suositeltu järjestys julkaisuun (katsaus 28.11.2026)
 
 1. ~~Max Players = 6 (kriittinen, ks. Vaihe 4)~~ ✅ tarkistettu 2.12.2026 (jo 6)

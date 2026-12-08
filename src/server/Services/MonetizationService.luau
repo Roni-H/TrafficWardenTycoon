@@ -45,6 +45,7 @@ local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
+local Guard = require(script.Parent.Parent.Guard)
 
 local K = Locale.token
 local OFF = Monetization.Offline
@@ -517,7 +518,8 @@ function MonetizationService.start()
 
     MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, gamePassId, purchased)
         local pass = passByGameId[gamePassId]
-        if purchased and pass then
+        -- A cheat can fire this event itself with purchased = true: ask Roblox before granting.
+        if purchased and pass and Guard.ownsPass(player, gamePassId) then
             grantPass(player, pass.Id)
         end
     end)

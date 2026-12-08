@@ -13,6 +13,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 
 local DataService = require(script.Parent.DataService)
+local Guard = require(script.Parent.Parent.Guard)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 
 local EconomyService = {}
@@ -77,6 +78,13 @@ function EconomyService.setup(player, data)
     leaderstats.Parent = player
 end
 
+-- Every amount passes through here: NaN or inf (from a bad formula or a value a client
+-- slipped in) would compare false everywhere and poison the saved balance for good.
+local function whole(amount): number?
+    local number = Guard.finite(amount)
+    return number and math.floor(number)
+end
+
 function EconomyService.getMoney(player): number
     local data = DataService.get(player)
     return data and data.Money or 0
@@ -84,8 +92,8 @@ end
 
 function EconomyService.addMoney(player, amount: number): boolean
     local data = DataService.get(player)
-    amount = math.floor(amount)
-    if not data or amount <= 0 then
+    amount = whole(amount)
+    if not data or not amount or amount <= 0 then
         return false
     end
     data.Money += amount
@@ -97,8 +105,8 @@ end
 -- Returns true and deducts the amount if the player can afford it.
 function EconomyService.spend(player, amount: number): boolean
     local data = DataService.get(player)
-    amount = math.floor(amount)
-    if not data or amount < 0 or data.Money < amount then
+    amount = whole(amount)
+    if not data or not amount or amount < 0 or data.Money < amount then
         return false
     end
     data.Money -= amount
@@ -111,8 +119,8 @@ end
 -- afford them: the balance may go negative (company debt). Purchases use spend() instead.
 function EconomyService.charge(player, amount: number): boolean
     local data = DataService.get(player)
-    amount = math.floor(amount)
-    if not data or amount <= 0 then
+    amount = whole(amount)
+    if not data or not amount or amount <= 0 then
         return false
     end
     data.Money -= amount
@@ -151,7 +159,8 @@ end
 -- Adds play time to the money boost; a stronger boost replaces a weaker one.
 function EconomyService.addBoost(player, multiplier: number, minutes: number)
     local data = DataService.get(player)
-    if not data then
+    multiplier, minutes = Guard.finite(multiplier), Guard.finite(minutes)
+    if not data or not multiplier or not minutes or multiplier < 1 or minutes <= 0 then
         return
     end
     data.Boosts = data.Boosts or { MoneyMultiplier = 1, MoneySeconds = 0 }

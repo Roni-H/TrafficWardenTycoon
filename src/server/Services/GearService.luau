@@ -36,6 +36,7 @@ local DataService = require(script.Parent.DataService)
 local VehicleService = require(script.Parent.VehicleService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
+local Guard = require(script.Parent.Parent.Guard)
 
 local K = Locale.token
 
@@ -910,7 +911,8 @@ end
 
 function GearService.start()
     MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
-        if purchased and passId == Gear.VipGamePassId then
+        -- A cheat can fire this event itself with purchased = true: ask Roblox before granting.
+        if purchased and passId == Gear.VipGamePassId and Guard.ownsPass(player, passId) then
             grantVip(player)
         end
     end)

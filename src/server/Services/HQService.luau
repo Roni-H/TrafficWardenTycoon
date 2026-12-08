@@ -27,6 +27,7 @@ local PlotLayout = require(Shared.PlotLayout)
 
 local CompanyService = require(script.Parent.CompanyService)
 local DataService = require(script.Parent.DataService)
+local MovementGuard = require(script.Parent.MovementGuard)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
 
@@ -309,7 +310,7 @@ local function nearLot(player, owner)
     local plot = (owner or player):GetAttribute("Plot")
     local fromOrigin = Vector3.new(0, 0, -HQCatalog.Stages[#HQCatalog.Stages].Depth / 2)
     local centre = if plot then PlotLayout.point(plot, fromOrigin) else HQCatalog.Origin + fromOrigin
-    return (root.Position - centre).Magnitude <= Config.HQ.ActionRange
+    return (root.Position - centre).Magnitude <= Config.HQ.ActionRange and MovementGuard.trusted(player)
 end
 
 -- A co-owner builds in the party owner's office with the shared company money.

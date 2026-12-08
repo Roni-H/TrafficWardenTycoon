@@ -24,6 +24,8 @@ local Config = require(Shared.Config)
 local Locale = require(Shared.Locale)
 local Remotes = require(Shared.Remotes)
 
+local MovementGuard = require(script.Parent.MovementGuard)
+
 local K = Locale.token
 local V = Config.Vehicle
 
@@ -59,6 +61,10 @@ local function placeOutside(car, seat, character)
     local exit = seat:GetAttribute("Exit")
     if not chassis or not root or typeof(exit) ~= "Vector3" then
         return
+    end
+    local player = Players:GetPlayerFromCharacter(character)
+    if player then
+        MovementGuard.allow(player) -- a server move, not the player's
     end
     local free, freeLook = CarExit.spot(car, seat, character)
     if free then

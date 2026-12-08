@@ -24,6 +24,7 @@ local Remotes = require(Shared.Remotes)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
+local Guard = require(script.Parent.Parent.Guard)
 
 local K = Locale.token
 local S = Config.StarterPack
@@ -100,7 +101,8 @@ function StarterPackService.start()
         return { ok = false, reason = K("starter.soon") }
     end
     MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
-        if purchased and passId == S.GamePassId and S.GamePassId > 0 then
+        -- A cheat can fire this event itself with purchased = true: ask Roblox before granting.
+        if purchased and passId == S.GamePassId and S.GamePassId > 0 and Guard.ownsPass(player, passId) then
             grant(player)
         end
     end)

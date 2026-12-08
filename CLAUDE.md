@@ -41,6 +41,19 @@ docs/                                              design, roadmap, teamwork
 - **Server is authoritative.** Money, tickets, upgrades, data: server only. The client sends
   *requests* through RemoteEvents and the server validates everything (types, ranges,
   distance, cost, cooldowns). Never trust client arguments.
+- **Assume cheaters from the first line of every feature.** A client can fire any remote with
+  any value (NaN, inf, wrong types, huge strings), trigger any ProximityPrompt / Touched from
+  anywhere, move its own character (and the car it drives) anywhere, and fire
+  `PromptGamePassPurchaseFinished` itself. So:
+  - check arguments with `src/server/Guard.luau` (`Guard.finite`, `Guard.int`, `Guard.string`);
+    a number that reaches money must be finite (EconomyService also refuses NaN/inf);
+  - "is the player close enough" goes through `MovementGuard.near(player, pos, dist)` or
+    checks `MovementGuard.trusted(player)` (Services/MovementGuard puts back characters that
+    move faster than they can and distrusts them for a few seconds);
+  - every server teleport of a character calls `MovementGuard.allow(player)` first;
+  - game passes are granted only after `Guard.ownsPass` (UserOwnsGamePassAsync);
+  - rate-limit remotes that do work, and keep anything that pays once (rewards, codes,
+    cooldowns) in saved data, not only in server memory.
 - **One service per system** in `src/server/Services/` (module with `init()`/`start()`),
   started from `Main.server.luau`. Client equivalent: `Controllers/`. Keep `Main` files thin.
 - **Only `EconomyService` changes money/tickets**; only `DataService` touches DataStores.

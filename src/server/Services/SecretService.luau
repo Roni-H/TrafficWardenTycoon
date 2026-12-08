@@ -23,6 +23,7 @@ local Remotes = require(Shared.Remotes)
 local Secrets = require(Shared.Secrets)
 
 local DataService = require(script.Parent.DataService)
+local MovementGuard = require(script.Parent.MovementGuard)
 local EconomyService = require(script.Parent.EconomyService)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local GearService = require(script.Parent.GearService)
@@ -81,7 +82,7 @@ local function request(player, id)
     end
     local offset = root.Position - PlotLayout.point(plot, Secrets.point(id, level))
     local far = if id == "Vault" then offset.Magnitude else Vector2.new(offset.X, offset.Z).Magnitude
-    if far > Config.Secrets.Distance then
+    if far > Config.Secrets.Distance or not MovementGuard.trusted(player) then
         return { ok = false, reason = Locale.token("secret.too_far") }
     end
     if definition.Digs then

@@ -47,6 +47,7 @@ local Remotes = require(Shared.Remotes)
 
 local EconomyService = require(script.Parent.EconomyService)
 local DataService = require(script.Parent.DataService)
+local MovementGuard = require(script.Parent.MovementGuard)
 local GameEvents = require(script.Parent.Parent.GameEvents)
 local StatService = require(script.Parent.StatService)
 local EventService = require(script.Parent.EventService)
@@ -1360,6 +1361,12 @@ local function towAway(case)
     car:Destroy()
 end
 
+-- The clamp / tow prompts pay money: the warden has to be at the car, and trusted there
+-- (a prompt can be fired by a cheat from anywhere).
+local function nearExtra(player, case)
+    return case.Body.Parent ~= nil and MovementGuard.near(player, case.Body.Position, V.PromptDistance + 6)
+end
+
 -- Adds the extra-action prompts after a ticket. Returns true if any was offered.
 offerExtras = function(case, player, violation)
     local level = playerLevel(player)
@@ -1387,7 +1394,7 @@ offerExtras = function(case, player, violation)
     if canClamp then
         local prompt = makePrompt("prompt.clamp", Enum.KeyCode.E, Vector2.zero)
         prompt.Triggered:Connect(function(who)
-            if who ~= player or case.Clamped or case.Towing then
+            if who ~= player or case.Clamped or case.Towing or not nearExtra(who, case) then
                 return
             end
             case.Clamped = true
@@ -1399,7 +1406,7 @@ offerExtras = function(case, player, violation)
     if canTow then
         local prompt = makePrompt("prompt.tow", Enum.KeyCode.F, Vector2.new(0, if canClamp then 80 else 0))
         prompt.Triggered:Connect(function(who)
-            if who ~= player or case.Towing then
+            if who ~= player or case.Towing or not nearExtra(who, case) then
                 return
             end
             case.Towing = true
@@ -1420,9 +1427,11 @@ end
 
 -- Phone ---------------------------------------------------------------------------------
 
+-- How far the player is from the car; "infinitely" far while MovementGuard doesn't trust
+-- where their client says they are (they just teleported or raced), so nothing pays then.
 local function distanceTo(player, case)
     local root = rootOf(player)
-    if not root or not case.Body.Parent then
+    if not root or not case.Body.Parent or not MovementGuard.trusted(player) then
         return math.huge
     end
     return (root.Position - case.Body.Position).Magnitude
@@ -1748,6 +1757,10 @@ local function inspectView(player, plateArg)
     local case = getCase(plateArg)
     -- one decision per car: a car this warden already judged can't be opened again
     if not case or case.Ticketed or case.Cleared[player.UserId] or case.Failed[player.UserId] then
+        return nil
+    end
+    -- opened from the car's own prompt: only at the car (not a list of every car's clues)
+    if distanceTo(player, case) > math.max(V.PromptDistance, StatService.get(player, "ActionDistance")) + 10 then
         return nil
     end
     case.LastTouch = os.clock()
